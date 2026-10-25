@@ -1,19 +1,34 @@
-# Esquema PostgreSQL del integrante 5
+# Modelo de datos de NONNO
 
-Flyway aplica `V1__requests.sql`, `V2__request_events.sql` y `V3__request_text_constraints.sql` en orden. No se editan migraciones aplicadas; cualquier cambio posterior usa una nueva versión.
+Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PLAN_IMPLEMENTACION_EQUIPO.md`. PostgreSQL almacena la comunidad conectada; el envío de SMS y sus contactos se guardan solo en Android para funcionar sin internet. Flyway ejecuta `V1` a `V7` en orden. `sql/` conserva copias idénticas; Docker las monta para migrar automáticamente.
 
-## `requests`
+## Tablas del servidor
 
-Una fila por solicitud confirmada por el servidor. `id` es UUID opaco; `owner_id` identifica al adulto mayor y `volunteer_id` al voluntario asignado. Estos UUID aún no tienen clave foránea porque la tabla de usuarios pertenece al integrante 1. `(owner_id, operation_id)` es único: el cliente conserva `operation_id` para repetir un envío sin crear duplicados. `payload_hash` detecta un reintento con datos distintos.
+| Área | Tablas | Datos y reglas principales |
+|---|---|---|
+| Identidad | `users`, `elder_profiles`, `volunteer_profiles` | Cuenta, rol, nombre visible, credenciales con hash y datos propios de cada rol. Las claves compuestas impiden asignar el perfil del rol contrario. La declaración del voluntario no representa una verificación oficial. |
+| Privacidad y sesión | `user_consents`, `auth_sessions` | Historial de consentimiento para datos y ubicación; hash de token de renovación, vencimiento y revocación. No se almacenan tokens de sesión en claro. |
+| Solicitudes | `requests`, `request_events` | Dueño, operación idempotente, texto, coordenadas exactas, estado, voluntario, fechas y eventos confirmados. Dueño y asignado tienen claves foráneas a los perfiles correspondientes. |
+| Archivos privados | `private_files`, `profile_photos`, `request_voice_notes` | Referencia a archivo del VPS, propietario, tipo, tamaño, formato y checksum. Las claves compuestas impiden asociar un archivo de otra persona o del tipo equivocado. El contenido no se guarda en PostgreSQL. |
+| Descubrimiento | `volunteer_locations`, `volunteer_interests`, `request_dismissals` | Ubicación temporal del voluntario, categorías de interés y descartes personales que no cancelan la solicitud. |
+| Confianza | `ratings`, `incident_reports` | Una calificación por solicitud finalizada y vinculada a sus participantes; reportes de seguridad o conducta con seguimiento. |
+| Avisos | `notification_devices`, `notification_jobs`, `notification_attempts` | Dispositivos FCM, cola con clave de deduplicación e intentos de entrega. El token FCM se diseña como valor cifrado más hash para búsqueda. |
 
-`status` admite `PENDIENTE`, `ACEPTADA`, `FINALIZADA` y `CANCELADA`. Las restricciones exigen voluntario para estados aceptado/finalizado y ubicación dentro de latitud/longitud válidas. Categoría y descripción son `TEXT` con límites de longitud comprobados; los cambios de estado válidos se controlan en el servicio y mediante actualizaciones condicionales. Las fechas son `TIMESTAMPTZ`; las coordenadas son `DOUBLE PRECISION`. La ubicación exacta solo se consulta por dueño o voluntario asignado.
+`request_discovery` es una vista de solicitudes pendientes con coordenadas redondeadas a dos decimales. Omite descripción, ubicación exacta y datos personales. El servicio futuro de búsqueda debe aplicar autorización, consentimiento vigente, radio, disponibilidad y descartes antes de mostrarla. `flyway_schema_history` es la tabla interna de migraciones.
 
-Índices: clave primaria `id`, unicidad de operación, listado del dueño por fecha, solicitudes pendientes por fecha y tareas del voluntario por actualización. No hay índice geográfico todavía: la búsqueda cercana es responsabilidad del integrante 3 y requiere acordar precisión/consentimiento.
+## Relaciones y decisiones de diseño
 
-## `request_events`
+- Los identificadores expuestos a clientes son UUID. `notification_attempts` usa `BIGINT GENERATED ALWAYS AS IDENTITY` porque es un registro interno. Las fechas son `TIMESTAMPTZ`; el radio de servicio es `NUMERIC` y las coordenadas `DOUBLE PRECISION` con límites.
+- `requests(owner_id, operation_id)` es único. La aceptación y los eventos conservan las transacciones existentes. Los estados admitidos siguen siendo `PENDIENTE`, `ACEPTADA`, `FINALIZADA` y `CANCELADA`.
+- `V4` crea cuentas `MIGRATED` sin credenciales para conservar las solicitudes que existían antes de la tabla `users`. No deben habilitar inicio de sesión hasta que el integrante de identidad implemente el alta real. El generador de JWT local crea este tipo de cuenta solo para pruebas.
+- `V5` permite una descripción vacía en la base para una futura solicitud solo con nota de voz. La API textual actual aún exige descripción; el flujo de audio deberá validar que exista texto o una nota válida antes de confirmar la solicitud.
+- `ratings` comprueba en la base que la solicitud esté finalizada y que dueño y voluntario coincidan. Los índices cubren claves foráneas y consultas previstas; no se añade PostGIS al prototipo.
+- Los consentimientos, archivos, FCM y reportes tienen estructura persistente, pero sus rutas y servicios aún deben implementarse por los integrantes responsables. El esquema no afirma que esas funciones de aplicación ya operen.
 
-Registro durable de cambios confirmados. `sequence` es `BIGINT GENERATED ALWAYS AS IDENTITY` y sirve como cursor creciente; `id` es UUID para deduplicar mensajes. `request_id` referencia `requests(id)`, con índice para recuperar el historial. `status` y `occurred_at` conservan el cambio observado. La visibilidad se obtiene mediante la solicitud relacionada, evitando duplicar dueño y voluntario en cada evento.
+## Datos que permanecen en Android
 
-El WebSocket entrega eventos persistidos con `sequence` mayor al cursor enviado por el cliente. El dueño recibe el historial de su solicitud; el voluntario asignado recibe los cambios desde `ACEPTADA`, sin el evento previo de creación. Ante desconexión, el cliente consulta REST para conocer el estado definitivo. La tabla interna `flyway_schema_history` solo guarda las migraciones aplicadas.
+Los PDF asignan `GrupoContacto`, `ContactoEmergencia`, `ConfiguracionAlerta`, `AlertaLocal` y `ResultadoDestinatario` a Room en el dispositivo. Incluyen grupos seleccionados, contacto principal, mensaje y SIM, activación, estado por destinatario y reintentos. No hay tablas PostgreSQL equivalentes: enviarlos al VPS rompería la independencia de internet y duplicaría información sensible. La solicitud comunitaria pendiente de sincronización también vive en Room hasta que Ktor confirma `requests` con su `operation_id`.
 
-Antes de insertar un evento, el repositorio toma bloqueos de transacción por participante. Así, dos cambios concurrentes visibles para la misma persona no pueden confirmar fuera del orden de `sequence` y dejar un hueco irrecuperable en su cursor.
+## Migraciones y restauración
+
+No edite `V1` a `V7` una vez aplicadas. Agregue `V8__...sql` en `backend/src/main/resources/db/migration/` y copie el mismo archivo a `sql/`. Docker ejecuta el servicio `migrate` antes de iniciar el backend y el backend vuelve a validar las migraciones al arrancar. Estas migraciones crean estructura, no restauran datos: para datos reales utilice `backend/deploy/backup.sh` y `restore-check.sh`.

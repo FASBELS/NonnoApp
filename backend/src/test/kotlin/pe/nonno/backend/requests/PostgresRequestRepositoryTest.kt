@@ -3,6 +3,7 @@ package pe.nonno.backend.requests
 import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.sql.Database
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import pe.nonno.backend.ensureTestAccount
 import java.sql.DriverManager
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -36,13 +37,14 @@ class PostgresRequestRepositoryTest {
                 .defaultSchema(schema)
                 .schemas(schema)
                 .load()
-            assertEquals(3, flyway.migrate().migrationsExecuted)
+            assertEquals(7, flyway.migrate().migrationsExecuted)
             assertEquals(0, flyway.migrate().migrationsExecuted)
 
             val database = Database.connect(scopedUrl, driver = "org.postgresql.Driver", user = user, password = password)
             val repository = PostgresRequestRepository(database)
             val service = RequestService(repository)
             val owner = Actor(UUID.randomUUID(), Role.ELDER)
+            ensureTestAccount(scopedUrl, user, password, owner.id, owner.role)
             val first = service.create(owner, draft()).request
             assertEquals(first.id, service.create(owner, draft(first.operationId)).request.id)
             assertFailsWith<RequestError.Conflict> {
@@ -87,6 +89,8 @@ class PostgresRequestRepositoryTest {
 
             val volunteerA = Actor(UUID.randomUUID(), Role.VOLUNTEER)
             val volunteerB = Actor(UUID.randomUUID(), Role.VOLUNTEER)
+            ensureTestAccount(scopedUrl, user, password, volunteerA.id, volunteerA.role)
+            ensureTestAccount(scopedUrl, user, password, volunteerB.id, volunteerB.role)
             val start = CountDownLatch(1)
             val pool = Executors.newFixedThreadPool(2)
             try {

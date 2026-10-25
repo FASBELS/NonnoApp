@@ -25,6 +25,7 @@ import org.jetbrains.exposed.sql.Database
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import pe.nonno.backend.requests.PostgresRequestRepository
 import pe.nonno.backend.requests.RequestService
+import pe.nonno.backend.requests.Role
 import java.sql.DriverManager
 import java.time.Instant
 import java.util.Date
@@ -45,6 +46,7 @@ class RequestApiIntegrationTest {
         val password = System.getenv("NONNO_TEST_DB_PASSWORD") ?: System.getenv("NONNO_DB_PASSWORD")
         require(!password.isNullOrBlank()) { "Database test password is required" }
         val schema = "nonno_api_test_${UUID.randomUUID().toString().replace("-", "")}"
+        val scopedUrl = "$baseUrl${if ('?' in baseUrl) '&' else '?'}currentSchema=$schema"
         DriverManager.getConnection(baseUrl, user, password).use { connection ->
             connection.createStatement().use { it.execute("CREATE SCHEMA $schema") }
         }
@@ -52,17 +54,25 @@ class RequestApiIntegrationTest {
             Flyway.configure().dataSource(baseUrl, user, password)
                 .defaultSchema(schema).schemas(schema).load().migrate()
             val database = Database.connect(
-                "$baseUrl${if ('?' in baseUrl) '&' else '?'}currentSchema=$schema",
+                scopedUrl,
                 driver = "org.postgresql.Driver", user = user, password = password
             )
             val service = RequestService(PostgresRequestRepository(database))
+            val ownerId = UUID.randomUUID()
+            val volunteerId = UUID.randomUUID()
+            val otherVolunteerId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            listOf(
+                ownerId to Role.ELDER,
+                volunteerId to Role.VOLUNTEER,
+                otherVolunteerId to Role.VOLUNTEER,
+                otherId to Role.ELDER
+            ).forEach { (id, role) -> ensureTestAccount(scopedUrl, user, password, id, role) }
             testApplication {
                 application { module(AppComponents({ true }, service, jwt)) }
-                val ownerId = UUID.randomUUID()
-                val volunteerId = UUID.randomUUID()
                 val ownerToken = token(ownerId, "ELDER")
                 val volunteerToken = token(volunteerId, "VOLUNTEER")
-                val otherToken = token(UUID.randomUUID(), "ELDER")
+                val otherToken = token(otherId, "ELDER")
                 val operationId = UUID.randomUUID()
                 val body = """{"operationId":"$operationId","category":"compras","description":"Necesito alimentos","location":{"latitude":-12.0464,"longitude":-77.0428}}"""
 
@@ -135,7 +145,7 @@ class RequestApiIntegrationTest {
                 assertEquals(HttpStatusCode.OK, accepted.status)
                 assertEquals("ACEPTADA", json.readTree(accepted.bodyAsText())["status"].asText())
                 assertEquals(HttpStatusCode.Conflict, client.put("/v1/requests/$id/accept") {
-                    header(HttpHeaders.Authorization, "Bearer ${token(UUID.randomUUID(), "VOLUNTEER")}")
+                    header(HttpHeaders.Authorization, "Bearer ${token(otherVolunteerId, "VOLUNTEER")}")
                 }.status)
                 assertEquals(HttpStatusCode.OK, client.get("/v1/requests/$id") {
                     header(HttpHeaders.Authorization, "Bearer $volunteerToken")

@@ -6,6 +6,7 @@ data class ServerConfig(
     val databaseUrl: String,
     val databaseUser: String,
     val databasePassword: String,
+    val migrationLocation: String,
     val jwt: JwtSettings
 ) {
     companion object {
@@ -20,6 +21,7 @@ data class ServerConfig(
                 databaseUrl = env["NONNO_DB_URL"] ?: "jdbc:postgresql://127.0.0.1:5432/nonno",
                 databaseUser = env["NONNO_DB_USER"] ?: "nonno",
                 databasePassword = password,
+                migrationLocation = env["NONNO_MIGRATION_LOCATION"] ?: "classpath:db/migration",
                 jwt = JwtSettings(
                     issuer = env["NONNO_JWT_ISSUER"] ?: "nonno-local",
                     audience = env["NONNO_JWT_AUDIENCE"] ?: "nonno-app",

@@ -1,3 +1,14 @@
+x-backend-environment: &backend-environment
+  NONNO_HOST: 0.0.0.0
+  NONNO_PORT: 8080
+  NONNO_DB_URL: jdbc:postgresql://postgres:5432/nonno
+  NONNO_DB_USER: nonno
+  NONNO_DB_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD}
+  NONNO_JWT_SECRET: ${NONNO_JWT_SECRET:?Set NONNO_JWT_SECRET}
+  NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno}
+  NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
+  NONNO_MIGRATION_LOCATION: filesystem:/opt/nonno/sql
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -14,29 +25,40 @@ services:
       timeout: 3s
       retries: 10
 
-  backend:
+  migrate:
     build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    restart: unless-stopped
+      context: ../..
+      dockerfile: backend/deploy/Dockerfile
+    image: nonno-backend:deploy
+    command: ["--migrate-only"]
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      NONNO_HOST: 0.0.0.0
-      NONNO_PORT: 8080
-      NONNO_DB_URL: jdbc:postgresql://postgres:5432/nonno
-      NONNO_DB_USER: nonno
-      NONNO_DB_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD}
-      NONNO_JWT_SECRET: ${NONNO_JWT_SECRET:?Set NONNO_JWT_SECRET}
-      NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno}
-      NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
+    environment: *backend-environment
+    volumes:
+      - ../../sql:/opt/nonno/sql:ro
+
+  backend:
+    image: nonno-backend:deploy
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment: *backend-environment
+    volumes:
+      - ../../sql:/opt/nonno/sql:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"

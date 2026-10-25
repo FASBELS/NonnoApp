@@ -7,7 +7,7 @@ Estos archivos preparan el despliegue del backend del integrante 5. No hay VPS n
 1. Crear un VPS Linux con Docker Engine y Compose, apuntar un dominio al VPS y habilitar TCP 80/443. Mantener PostgreSQL sin puerto público: `compose.yaml` lo conecta solo a la red interna.
 2. Obtener un certificado TLS válido para el dominio antes de iniciar Nginx. Colocar `fullchain.pem` y `privkey.pem` **como archivos reales** en un directorio legible por Docker; no montar solo enlaces simbólicos de Let's Encrypt que apunten fuera del directorio.
 3. Copiar `env.example` a `.env` en esta carpeta y sustituir cada valor. El archivo `.env` está ignorado por Git. Generar contraseñas y secreto JWT independientes de los usados en desarrollo. El emisor y la audiencia deben coincidir con el contrato del integrante 1.
-4. Compilar la distribución con JDK 21 desde la raíz del repositorio: `./gradlew :backend:test :backend:installDist`. Revisar las pruebas antes de transferir `backend/build/install/backend` y esta carpeta al VPS.
+4. Compilar la distribución con JDK 21 desde la raíz del repositorio: `./gradlew :backend:test :backend:installDist`. Transferir al VPS la misma estructura relativa de `backend/build/install/backend`, `backend/deploy/`, `sql/` y `.dockerignore`. El contexto de construcción de Docker es la raíz del repositorio.
 
 ## Arranque y comprobación
 
@@ -20,7 +20,7 @@ curl -fsS https://TU_DOMINIO/health/live
 curl -fsS https://TU_DOMINIO/health/ready
 ```
 
-Flyway aplica las migraciones al iniciar. Un fallo de base o una migración inválida detiene el backend; revisar `docker compose logs backend` sin copiar secretos a incidencias. Nginx termina TLS y transmite WebSocket. El servicio Ktor no publica puertos directamente en el host.
+Compose mantiene PostgreSQL en un volumen, ejecuta el contenedor `migrate` con los SQL de `sql/` y espera a que termine correctamente antes de iniciar el contenedor Ktor. El backend vuelve a validar Flyway en cada arranque; las migraciones pendientes también se aplican sobre volúmenes existentes. Un fallo impide iniciar la API: revisar `docker compose logs migrate backend` sin copiar secretos a incidencias. Nginx espera a que la API responda en `/health/ready`, termina TLS y transmite WebSocket. Ni Ktor ni PostgreSQL publican puertos directamente en el host.
 
 ## Respaldo y restauración
 

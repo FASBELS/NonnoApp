@@ -1,6 +1,6 @@
 # Backend de NONNO
 
-API Ktor en Kotlin/JVM. Usa PostgreSQL para solicitudes y eventos; no requiere Android Studio. El esquema está descrito en `backend/SCHEMA.md`. Esta guía contiene el contrato HTTP actual.
+API Ktor en Kotlin/JVM. PostgreSQL contiene el esquema comunitario completo descrito en `backend/SCHEMA.md`; esta guía distingue las rutas que ya funcionan de las estructuras previstas para las próximas integraciones. No requiere Android Studio.
 
 ## Arranque local
 
@@ -10,25 +10,24 @@ Requiere JDK 21 y Docker Compose o PostgreSQL 17. Desde la raíz del repositorio
 $env:JAVA_HOME = 'C:\ruta\a\jdk-21'
 $env:NONNO_DB_PASSWORD = Read-Host 'Clave local de PostgreSQL'
 $env:NONNO_JWT_SECRET = Read-Host 'Secreto JWT de al menos 32 caracteres'
-docker compose -f backend/compose.yaml up -d --wait
-$env:NONNO_PORT = '8088' # opcional si 8080 está ocupado
-./gradlew.bat :backend:run
+./gradlew.bat :backend:installDist
+docker compose -f backend/compose.yaml up -d --build --wait
 ```
 
-La base local predeterminada es `jdbc:postgresql://127.0.0.1:5432/nonno`, usuario `nonno`. `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET` son obligatorias. Si el volumen de PostgreSQL ya existe, use la contraseña con la que fue creado: cambiar la variable no modifica esa contraseña. Otras variables: `NONNO_DB_URL`, `NONNO_DB_USER`, `NONNO_HOST`, `NONNO_PORT`, `NONNO_JWT_ISSUER` y `NONNO_JWT_AUDIENCE`. El servidor escucha solo en `127.0.0.1` por defecto. Flyway migra la base antes de aceptar conexiones.
+Compose inicia PostgreSQL, ejecuta `migrate` con los SQL montados desde `sql/` y solo después inicia el contenedor Ktor. La base local es `jdbc:postgresql://127.0.0.1:5432/nonno`, usuario `nonno`. `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET` son obligatorias. Si el volumen ya existe, use la contraseña con la que fue creado: cambiar la variable no cambia esa contraseña. Para ejecutar Ktor fuera de Docker, inicie solo la base con `docker compose -f backend/compose.yaml up -d postgres`, configure `NONNO_PORT=8088` y ejecute `./gradlew.bat :backend:run`; Flyway usa las migraciones empaquetadas. `NONNO_MIGRATION_LOCATION` permite elegir la carpeta de migraciones; Docker usa `/opt/nonno/sql`.
 
 Compruebe `http://127.0.0.1:8088/health/live` (`ok`) y `/health/ready` (`ready`), ajustando el puerto si usa otro.
 
 ## Probar solicitudes
 
-En otra consola, configure el mismo `JAVA_HOME` y `NONNO_JWT_SECRET`. Genere tokens locales de prueba, uno por rol:
+En otra consola, configure el mismo `JAVA_HOME`, `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET`. Genere tokens locales de prueba, uno por rol:
 
 ```powershell
 ./gradlew.bat :backend:devToken --args=ELDER
 ./gradlew.bat :backend:devToken --args=VOLUNTEER
 ```
 
-Copie los tokens impresos a `$elderToken` y `$volunteerToken`. El generador está en fuentes de prueba y **no** expone un endpoint para emitir tokens. El integrante 1 sustituirá este mecanismo local por el inicio de sesión real al cerrar el contrato JWT.
+Copie los tokens impresos a `$elderToken` y `$volunteerToken`. El generador también crea cuentas `MIGRATED` de prueba y sus perfiles para cumplir las claves foráneas; **no** expone un endpoint público de emisión. El integrante 1 sustituirá este mecanismo local por el registro y el inicio de sesión reales.
 
 ```powershell
 $body = @{
@@ -38,7 +37,7 @@ $body = @{
   location = @{ latitude = -12.0464; longitude = -77.0428 }
 } | ConvertTo-Json -Depth 3
 $headers = @{ Authorization = "Bearer $elderToken" }
-$request = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8088/v1/requests' -Headers $headers -ContentType 'application/json' -Body $body
+$request = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8088/v1/requests' -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
 $request
 Invoke-RestMethod -Uri "http://127.0.0.1:8088/v1/requests/$($request.id)" -Headers $headers
 ```
@@ -69,6 +68,8 @@ $env:NONNO_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:5432/nonno'
 ```
 
 Las pruebas de integración crean y eliminan un esquema temporal. Si no define `NONNO_TEST_DB_URL`, quedan marcadas como omitidas. Puede usar `NONNO_TEST_DB_USER` y `NONNO_TEST_DB_PASSWORD` para una base de pruebas distinta. Cada cambio de esquema requiere un nuevo `V...__...sql`; no edite versiones aplicadas.
+
+Las siete migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Las tablas nuevas preparan identidad, archivos, búsqueda, calificaciones, reportes y FCM; sus servicios HTTP todavía no están implementados.
 
 En una medición local del 24/10/2026, 30 consultas secuenciales autenticadas a `GET /v1/requests?limit=20&offset=0` sobre `127.0.0.1`, con Ktor y PostgreSQL en Docker, dieron percentil 95 de 106 ms y máximo de 360 ms. Es una comprobación de humo con un solo cliente, no una prueba de carga ni una garantía del objetivo de 2 segundos en VPS.
 

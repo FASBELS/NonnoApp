@@ -8,8 +8,8 @@ NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android 
 |---|---|
 | `app/` | Aplicación Android en Kotlin con Jetpack Compose. |
 | `backend/` | Servidor Kotlin/JVM con Ktor, Exposed, Flyway y PostgreSQL. |
-| `backend/src/main/resources/db/migration/` | Migraciones versionadas de solicitudes y eventos. |
-| `sql/` | Copia de las migraciones PostgreSQL para consulta y resguardo. |
+| `backend/src/main/resources/db/migration/` | Migraciones versionadas de todo el servidor. |
+| `sql/` | Copia idéntica que Docker monta para ejecutar Flyway. |
 | `backend/deploy/` | Preparación de Docker Compose, Nginx con TLS y respaldos. |
 | `docs/` | Plan del equipo e historial de implementación. |
 
@@ -23,12 +23,11 @@ Se necesita JDK 21 y Docker Compose, o una instancia PostgreSQL 17 equivalente. 
 $env:JAVA_HOME = 'C:\ruta\a\jdk-21'
 $env:NONNO_DB_PASSWORD = Read-Host 'Clave para PostgreSQL local'
 $env:NONNO_JWT_SECRET = Read-Host 'Secreto JWT de al menos 32 caracteres'
-docker compose -f backend/compose.yaml up -d --wait
-$env:NONNO_PORT = '8088'
-./gradlew.bat :backend:run
+./gradlew.bat :backend:installDist
+docker compose -f backend/compose.yaml up -d --build --wait
 ```
 
-Visita `http://127.0.0.1:8088/health/ready` para comprobar la conexión. Flyway aplica las migraciones al iniciar. Usa el mismo secreto en otra consola para generar JWT locales con `./gradlew.bat :backend:devToken --args=ELDER` y `--args=VOLUNTEER`. La [guía del backend](backend/README.md) contiene ejemplos HTTP, rutas, estados, variables de entorno y pruebas. Los tokens de prueba no sustituyen el inicio de sesión pendiente del integrante 1.
+Visita `http://127.0.0.1:8088/health/ready` para comprobar la conexión. Compose inicia PostgreSQL, ejecuta las siete migraciones desde `sql/` y después arranca Ktor. Usa el mismo secreto y clave de base en otra consola para generar JWT locales con `./gradlew.bat :backend:devToken --args=ELDER` y `--args=VOLUNTEER`. La [guía del backend](backend/README.md) contiene ejemplos HTTP, rutas, estados, variables de entorno y pruebas. Los tokens de prueba no sustituyen el inicio de sesión pendiente del integrante 1.
 
 ## Compilar y probar
 
@@ -41,4 +40,4 @@ Define `NONNO_TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/nonno` y la clave de 
 
 ## Estado actual
 
-La API ya ofrece creación idempotente, consulta privada, aceptación atómica, cancelación, finalización y eventos WebSocket autenticados. Las tablas actuales son `requests`, `request_events` y el historial interno de Flyway; consulta [el esquema](backend/SCHEMA.md). Faltan la integración de identidad real, archivos, búsqueda cercana, calificaciones, FCM y las pantallas planificadas por los otros integrantes. La configuración HTTPS está preparada, pero no hay VPS ni dominio desplegados. Los cambios realizados y sus verificaciones constan en [docs/CHANGELOG.md](docs/CHANGELOG.md).
+La API ya ofrece creación idempotente, consulta privada, aceptación atómica, cancelación, finalización y eventos WebSocket autenticados. PostgreSQL tiene las 18 tablas comunitarias previstas; consulta [el esquema](backend/SCHEMA.md). Las rutas de identidad real, archivos, búsqueda cercana, calificaciones y FCM todavía deben integrarse. Los contactos y resultados de SMS se diseñan para Room, no para el VPS. La configuración HTTPS está preparada, pero no hay VPS ni dominio desplegados. Los cambios realizados y sus verificaciones constan en [docs/CHANGELOG.md](docs/CHANGELOG.md).

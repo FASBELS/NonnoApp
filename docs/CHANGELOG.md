@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## 2026-10-24 — Esquema comunitario completo y migración Docker
+
+- Se revisaron los dos entregables PDF referenciados por el plan. `V4` añade usuarios, perfiles por rol, consentimiento y sesiones, y enlaza las solicitudes existentes mediante claves foráneas sin borrar sus datos. Las cuentas heredadas quedan `MIGRATED` y sin credenciales de inicio de sesión.
+- `V5` prepara archivos privados del VPS, fotos de perfil y notas de voz con límites de tamaño y formato. Las relaciones compuestas impiden asociar archivos de otra persona o de otro tipo. La base admite descripción vacía para un futuro flujo solo con audio; la API textual actual continúa validando texto.
+- `V6` añade ubicación temporal e intereses del voluntario, descartes personales, la vista de ubicación aproximada `request_discovery`, calificaciones limitadas a servicios finalizados y reportes de incidentes. `V7` añade dispositivos FCM, trabajos de notificación deduplicables e intentos de entrega.
+- PostgreSQL contiene 18 tablas de aplicación y una vista. Los contactos, grupos, configuración, activaciones y resultados de SMS siguen siendo datos locales Android, conforme al requisito de operar sin internet. El esquema completo, relaciones y límites de integración están en `backend/SCHEMA.md`.
+- Las siete migraciones se copiaron a `sql/`. Los Compose de desarrollo y despliegue mantienen PostgreSQL y Ktor en contenedores; `migrate` aplica automáticamente los SQL montados antes de iniciar la API, incluso con un volumen existente. Ktor vuelve a validar Flyway al arrancar.
+- Se actualizaron los tokens locales de prueba para crear cuentas y perfiles compatibles con las nuevas claves foráneas. Las 15 pruebas del backend pasan con PostgreSQL de prueba y comprueban migraciones, roles, propiedad de archivos, calificaciones, notificaciones y sincronía entre los SQL de Flyway y Docker.
+- Se probó Docker sobre el volumen existente y sobre una base vacía: en ambos casos `migrate` terminó antes que Ktor; la base nueva recibió siete migraciones y 18 tablas. También se verificó por HTTP una creación (`201`), su reintento (`200`) y cancelación. Las rutas de identidad, archivos, búsqueda, calificaciones y FCM todavía requieren sus servicios de aplicación.
+
 ## 2026-10-24 — Copia del esquema SQL
 
 - Se añadió `sql/` en la raíz con copias idénticas de `V1__requests.sql`, `V2__request_events.sql` y `V3__request_text_constraints.sql` para consulta y resguardo.

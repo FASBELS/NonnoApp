@@ -35,7 +35,10 @@ data class AppComponents(
     val jwt: JwtSettings
 )
 
-fun main() {
+fun main(args: Array<String>) {
+    require(args.isEmpty() || args.contentEquals(arrayOf("--migrate-only"))) {
+        "Use --migrate-only or start without arguments"
+    }
     val config = ServerConfig.fromEnvironment()
     val dataSource = HikariDataSource(HikariConfig().apply {
         jdbcUrl = config.databaseUrl
@@ -48,7 +51,11 @@ fun main() {
     })
     try {
         val database = Database.connect(dataSource)
-        Flyway.configure().dataSource(dataSource).load().migrate()
+        val flyway = Flyway.configure().dataSource(dataSource)
+            .locations(config.migrationLocation).load()
+        require(flyway.info().all().isNotEmpty()) { "No database migrations found" }
+        flyway.migrate()
+        if (args.isNotEmpty()) return
         val components = AppComponents(
             databaseReady = {
                 runCatching { dataSource.connection.use { it.isValid(2) } }.getOrDefault(false)

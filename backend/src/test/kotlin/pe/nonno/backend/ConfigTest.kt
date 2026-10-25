@@ -26,5 +26,6 @@ class ConfigTest {
         assertEquals("127.0.0.1", config.host)
         assertEquals(8080, config.port)
         assertEquals("jdbc:postgresql://127.0.0.1:5432/nonno", config.databaseUrl)
+        assertEquals("classpath:db/migration", config.migrationLocation)
     }
 }

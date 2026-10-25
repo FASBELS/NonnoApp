@@ -12,6 +12,15 @@ fun main(args: Array<String>) {
     val userId = args.getOrNull(1)?.let(UUID::fromString) ?: UUID.randomUUID()
     val secret = System.getenv("NONNO_JWT_SECRET")?.takeIf { it.length >= 32 }
         ?: error("NONNO_JWT_SECRET must have at least 32 characters")
+    val databasePassword = System.getenv("NONNO_DB_PASSWORD")
+        ?: error("NONNO_DB_PASSWORD is required for a local test account")
+    ensureTestAccount(
+        System.getenv("NONNO_DB_URL") ?: "jdbc:postgresql://127.0.0.1:5432/nonno",
+        System.getenv("NONNO_DB_USER") ?: "nonno",
+        databasePassword,
+        userId,
+        role
+    )
     val token = JWT.create()
         .withIssuer(System.getenv("NONNO_JWT_ISSUER") ?: "nonno-local")
         .withAudience(System.getenv("NONNO_JWT_AUDIENCE") ?: "nonno-app")
