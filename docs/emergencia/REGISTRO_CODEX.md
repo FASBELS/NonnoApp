@@ -13,3 +13,5 @@
 - Catálogo oficial vacío hasta disponer del Entregable 2. Contrato de llamada futura mediante `ACTION_DIAL`.
 - Se respeta la prioridad de entregar el contrato antes de implementación real. Room, SmsManager, receptores, actividad de prueba y widget siguen pendientes. No hay prueba de SMS en teléfono real.
 - Avances registrados exclusivamente en este archivo por instrucción del usuario; no se escriben CHANGELOG, INTEGRANTE_4 ni archivos de handoff.
+- Publicación completada: commit `bf5e50e` enviado a `origin/codex/emergencia-base`; contrato disponible en `https://github.com/FASBELS/NonnoApp/blob/codex/emergencia-base/docs/emergencia/CONTRATO_INTERNO.md`. `git diff --cached --check` pasó antes del commit. No se afirma que los mocks hayan compilado ni se hayan probado en Android.
+- Siguiente paso bloqueado por E-01 de `EMERGENCIA_CODEX.md`: «Sin SDK, detente y avisa». Para el siguiente hito deben existir SDK/ANDROID_HOME válidos y una compilación base correcta. Se detiene aquí la implementación real, después de publicar el contrato prioritario pedido por el usuario.
