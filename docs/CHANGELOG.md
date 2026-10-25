@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 2026-10-24 — Limpieza de la plantilla Android
+
+- La pantalla inicial muestra el nombre del proyecto desde `strings.xml`; se retiró el saludo genérico de Android.
+- Se eliminaron dos pruebas de ejemplo que no verificaban comportamiento de NONNO y comentarios de plantilla sin uso en el tema Compose.
+- Se revisaron los archivos Kotlin actuales de `app/` y `backend/` en busca de código sin uso, marcadores pendientes y validaciones ausentes. La aplicación Android continúa siendo una base de Compose; sus funcionalidades planificadas aún deben implementarse.
+- La compilación Android no pudo comprobarse en este equipo porque no hay SDK Android configurado; la revisión de estos cambios fue estática.
+
 ## 2026-10-24 — Esquema comunitario completo y migración Docker
 
 - Se revisaron los dos entregables PDF referenciados por el plan. `V4` añade usuarios, perfiles por rol, consentimiento y sesiones, y enlaza las solicitudes existentes mediante claves foráneas sin borrar sus datos. Las cuentas heredadas quedan `MIGRATED` y sin credenciales de inicio de sesión.
