@@ -1,0 +1,11 @@
+**/build/test-results/
+**/build/reports/
+**/build/tmp/
+**/build/classes/
+**/build/kotlin/
+**/build/libs/
+**/build/distributions/
+src/
+README.md
+SCHEMA.md
+compose.yaml

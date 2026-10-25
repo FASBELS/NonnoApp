@@ -8,6 +8,14 @@ lifecycleRuntimeKtx = "2.6.1"
 activityCompose = "1.8.0"
 kotlin = "2.2.10"
 composeBom = "2026.02.01"
+ktorServer = "3.3.3"
+exposed = "0.61.0"
+flyway = "11.20.0"
+postgresJdbc = "42.7.8"
+jackson = "2.18.3"
+hikari = "6.3.3"
+logback = "1.5.18"
+junitJupiter = "5.11.4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

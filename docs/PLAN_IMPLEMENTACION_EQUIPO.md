@@ -190,7 +190,7 @@ Estas entregas se realizan al inicio y tienen prioridad sobre completar todas la
 
 ### 4.3 Contratos mínimos para evitar esperas y retrabajo
 
-Los responsables consolidarán los acuerdos en `docs/CONTRATOS_INTEGRACION.md` durante la primera etapa. Este archivo se creará al implementar; no implica que las APIs ya existan.
+Los responsables consolidarán los acuerdos en la documentación de cada módulo durante la primera etapa. La guía actual de solicitudes está en `backend/README.md`; los demás contratos se documentarán cuando sus servicios existan.
 
 - **Integrantes 1 y 5:** formato de credenciales y usuario autenticado, identificación de roles, propagación del JWT y errores de sesión o permisos. Las pruebas aisladas pueden simular identidad; la integración conectada debe validar autenticación real.
 - **Integrantes 2, 3 y 5:** campos mínimos de solicitud, categorías, representación de ubicación, identificadores, estados y operaciones disponibles por rol. `Pendiente de sincronización` es una condición local; no se confunde con el estado `pendiente` confirmado por el servidor.

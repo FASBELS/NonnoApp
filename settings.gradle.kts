@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NonnoApp"
 include(":app")
+include(":backend")
