@@ -69,10 +69,18 @@ $env:NONNO_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:5432/nonno'
 
 Las pruebas de integración crean y eliminan un esquema temporal. Si no define `NONNO_TEST_DB_URL`, quedan marcadas como omitidas. Puede usar `NONNO_TEST_DB_USER` y `NONNO_TEST_DB_PASSWORD` para una base de pruebas distinta. Cada cambio de esquema requiere un nuevo `V...__...sql`; no edite versiones aplicadas.
 
-Las siete migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Las tablas nuevas preparan identidad, archivos, búsqueda, calificaciones, reportes y FCM; sus servicios HTTP todavía no están implementados.
+Las siete migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Búsqueda, descartes y calificaciones ya tienen servicios HTTP; identidad, archivos, reportes y FCM todavía requieren su implementación.
 
 En una medición local del 24/10/2026, 30 consultas secuenciales autenticadas a `GET /v1/requests?limit=20&offset=0` sobre `127.0.0.1`, con Ktor y PostgreSQL en Docker, dieron percentil 95 de 106 ms y máximo de 360 ms. Es una comprobación de humo con un solo cliente, no una prueba de carga ni una garantía del objetivo de 2 segundos en VPS.
 
 ## Integraciones pendientes
 
-El servidor ya verifica JWT con `sub` UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. El integrante 1 debe confirmar esos nombres y compartir el método de firma. Los integrantes 2 y 3 conservan la propiedad de archivos privados, búsqueda cercana, calificaciones y FCM. No hay VPS ni dominio configurados; `backend/deploy/` contiene la preparación para ese paso.
+El avance del integrante 3 añade búsqueda cercana, descartes personales y calificaciones. Consulta [sus contratos, ejemplos, privacidad y dependencias](../docs/INTEGRANTE_3.md). La búsqueda requiere consentimiento de ubicación vigente; los tokens locales no lo crean automáticamente.
+
+El servidor ya verifica JWT con `sub` UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. El integrante 1 debe confirmar esos nombres y compartir el método de firma. Archivos privados, FCM e identidad real siguen pendientes de sus propietarios. No hay VPS ni dominio configurados; `backend/deploy/` contiene la preparación para ese paso.
+
+## Gateway de direcciones
+
+`POST /v1/places/search` recibe `{"query":"Plaza de Armas, Arequipa"}` y devuelve `{items:[{name,latitude,longitude}],attribution}`. La API principal exige JWT de cualquiera de los roles. Centraliza Nominatim con caché persistente y límite compartido entre usuarios. Solo debe desplegarse una instancia de este gateway para la aplicación. `NONNO_GEOCODING_PROVIDER_URL` permite cambiar el proveedor compatible sin actualizar Android.
+
+Para probar únicamente direcciones sin PostgreSQL ni JWT: `gradlew.bat :backend:runGeocoding` desde la raíz. Escucha solo en `127.0.0.1:8090`; en el celular debug se conecta por `adb reverse`. El script raíz `probar-buscador.cmd` prepara esa conexión, instala la app y ejecuta el servicio. No publicar ese servidor de desarrollo en internet. Contratos, configuración, privacidad y política de Nominatim en [INTEGRANTE_3.md](../docs/INTEGRANTE_3.md).

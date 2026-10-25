@@ -1,5 +1,48 @@
 # Historial de cambios
 
+## 2026-10-25 — Primer avance del integrante 3
+
+### Backend: búsqueda, descartes y calificaciones
+
+- Se implementó búsqueda cercana por radio y categoría, con paginación y consentimiento de ubicación. Las posiciones aproximadas protegen la descripción, identidad y coordenadas exactas antes de aceptar una solicitud.
+- Se añadieron descartes personales idempotentes, sin cancelar solicitudes ni afectar a otros voluntarios, y calificaciones de servicios finalizados: solo puede calificar el adulto mayor propietario, una vez, con puntuación de 1 a 5 y comentario opcional.
+- Se reutilizó el esquema existente sin modificar migraciones aplicadas. Se conservaron autenticación JWT, detalle privado y aceptación atómica del backend de solicitudes.
+
+### Android: módulo del voluntario y navegación
+
+- Se añadieron repositorio, ViewModel y flujos de búsqueda, filtros, lista, detalle, aceptación, descarte y tareas asignadas, con estados de carga, error y lista vacía y manejo de conflictos al aceptar.
+- El módulo utiliza solicitudes ficticias identificadas como demostración. El cliente REST HTTPS queda preparado para recibir una sesión real; mapa, GPS y búsqueda de direcciones utilizan servicios reales.
+- El inicio muestra un menú principal provisional con el botón «Probar módulo del voluntario» y regreso al menú. El mapa queda dentro del módulo para su posterior integración en la navegación definitiva.
+
+### Mapas, ubicación y direcciones
+
+- Se integró MapLibre Native con OpenStreetMap, atribución visible y enlazada, identificación propia y caché HTTP, sin claves de Google Maps ni configuración de facturación.
+- Se añadió ubicación actual puntual con permisos precisos o aproximados y manejo de permisos denegados o posición no disponible, sin seguimiento en segundo plano. Los marcadores conservan posiciones aproximadas hasta la aceptación autorizada.
+- Se sustituyeron los campos de coordenadas por un selector de pantalla completa con pin central: permite mover el mapa, usar la ubicación actual, confirmar o cancelar sin cambiar la zona anterior.
+- El buscador Nominatim funciona por botón y presenta una lista de resultados. Elegir una dirección centra el mapa y permite ajustar el pin antes de confirmar, sin autocompletado ni consultas al mover el mapa.
+- Se creó un gateway común con consultas espaciadas, caché persistente, identificación, proveedor configurable y manejo de fallos. La ruta principal exige autenticación; el servidor de prueba escucha únicamente en localhost.
+- Se separó MapLibre mediante contratos neutrales de cámara, puntos, marcadores y eventos e inyección desde MainActivity. Un futuro proveedor Google Maps podrá añadirse conservando las pantallas y el selector.
+
+### Diseño y comportamiento de las pantallas
+
+- Se adaptó la estética a las capturas Canva: blanco y celeste, títulos azul marino, botones azules y detalles pastel. Se añadieron cabecera ilustrada, ondas, sol, hojas y emblema, conservando NONNO y fijando el estilo claro. Se retiró la franja decorativa sobre la navegación inferior.
+- El mapa incorpora un panel deslizable de solicitudes que sube casi hasta el borde superior y oculta la cabecera. Al bajarlo reaparecen cabecera y mapa; la navegación inferior y la atribución permanecen visibles.
+- Lista y Mis tareas utilizan una pantalla independiente con desplazamiento normal, detalle propio y regreso explícito al mapa. Atrás respeta los niveles y el mapa vuelve con el panel bajo.
+- Se separaron estilos, ilustraciones, lista, contenido del mapa y menú provisional en archivos propios para facilitar cambios de diseño e integración.
+
+### Ejecución local, verificación y documentación
+
+- Se configuraron SDK Android y JDK 21 completo, evitando el JRE de VS Code sin las herramientas necesarias. Se compiló e instaló la APK de depuración en el celular mediante ADB.
+- Se añadió probar-buscador.cmd para instalar la app, configurar la conexión USB y arrancar el gateway local. HTTP se permite únicamente en localhost para debug; este modo requiere PC, USB e internet.
+- La verificación final Android completó compilación, siete pruebas unitarias y Lint. El backend inicial pasó 19 pruebas con PostgreSQL temporal; tras añadir el buscador pasaron 21 pruebas y se omitieron cuatro de integración por no disponer de PostgreSQL en esa ejecución. Se comprobó una consulta real de direcciones en Arequipa.
+- Se actualizaron README, guías del backend, plan compartido, docs/INTEGRANTE_3.md y docs/MAPAS.md con contratos, privacidad, instrucciones de prueba y cambio futuro del proveedor. Docker conserva la caché del buscador.
+
+### Pendientes de integración
+
+- Conectar sesión, roles y navegación definitiva del integrante 1 y archivos/audio del integrante 2. La demostración aún no representa un flujo completo con usuarios reales.
+- Añadir el formulario Android de calificación, integrar el selector en el formulario del adulto mayor y conectar FCM, WebSocket Android y recordatorios según los responsables del equipo.
+- Publicar backend y gateway con HTTPS para utilizarlos sin PC ni USB y completar la validación manual de interfaz, gestos, GPS y permisos en dispositivos. Se mantiene MapLibre; Google Maps queda como alternativa futura.
+
 ## 2026-10-24 — Limpieza de la plantilla Android
 
 - La pantalla inicial muestra el nombre del proyecto desde `strings.xml`; se retiró el saludo genérico de Android.

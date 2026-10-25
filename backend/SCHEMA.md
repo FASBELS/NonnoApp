@@ -14,7 +14,7 @@ Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PL
 | Confianza | `ratings`, `incident_reports` | Una calificación por solicitud finalizada y vinculada a sus participantes; reportes de seguridad o conducta con seguimiento. |
 | Avisos | `notification_devices`, `notification_jobs`, `notification_attempts` | Dispositivos FCM, cola con clave de deduplicación e intentos de entrega. El token FCM se diseña como valor cifrado más hash para búsqueda. |
 
-`request_discovery` es una vista de solicitudes pendientes con coordenadas redondeadas a dos decimales. Omite descripción, ubicación exacta y datos personales. El servicio futuro de búsqueda debe aplicar autorización, consentimiento vigente, radio, disponibilidad y descartes antes de mostrarla. `flyway_schema_history` es la tabla interna de migraciones.
+`request_discovery` es una vista de solicitudes pendientes con coordenadas redondeadas a dos decimales. Omite descripción, ubicación exacta y datos personales. El servicio de búsqueda del integrante 3 aplica autorización por rol, consentimiento vigente, radio aproximado, categoría y descartes. Disponibilidad e intereses del perfil siguen pendientes de integración. `flyway_schema_history` es la tabla interna de migraciones.
 
 ## Relaciones y decisiones de diseño
 
@@ -23,7 +23,7 @@ Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PL
 - `V4` crea cuentas `MIGRATED` sin credenciales para conservar las solicitudes que existían antes de la tabla `users`. No deben habilitar inicio de sesión hasta que el integrante de identidad implemente el alta real. El generador de JWT local crea este tipo de cuenta solo para pruebas.
 - `V5` permite una descripción vacía en la base para una futura solicitud solo con nota de voz. La API textual actual aún exige descripción; el flujo de audio deberá validar que exista texto o una nota válida antes de confirmar la solicitud.
 - `ratings` comprueba en la base que la solicitud esté finalizada y que dueño y voluntario coincidan. Los índices cubren claves foráneas y consultas previstas; no se añade PostGIS al prototipo.
-- Los consentimientos, archivos, FCM y reportes tienen estructura persistente, pero sus rutas y servicios aún deben implementarse por los integrantes responsables. El esquema no afirma que esas funciones de aplicación ya operen.
+- La búsqueda, los descartes y las calificaciones tienen servicios implementados; consulta `docs/INTEGRANTE_3.md`. La gestión de consentimientos, archivos, FCM y reportes conserva estructura persistente, pero sus rutas y servicios aún deben implementarse por los integrantes responsables.
 
 ## Datos que permanecen en Android
 
