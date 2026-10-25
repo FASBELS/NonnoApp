@@ -9,6 +9,7 @@ NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android 
 | `app/` | Aplicación Android en Kotlin con Jetpack Compose. |
 | `backend/` | Servidor Kotlin/JVM con Ktor, Exposed, Flyway y PostgreSQL. |
 | `backend/src/main/resources/db/migration/` | Migraciones versionadas de solicitudes y eventos. |
+| `sql/` | Copia de las migraciones PostgreSQL para consulta y resguardo. |
 | `backend/deploy/` | Preparación de Docker Compose, Nginx con TLS y respaldos. |
 | `docs/` | Plan del equipo e historial de implementación. |
 

@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 2026-10-24 — Copia del esquema SQL
+
+- Se añadió `sql/` en la raíz con copias idénticas de `V1__requests.sql`, `V2__request_events.sql` y `V3__request_text_constraints.sql` para consulta y resguardo.
+- La guía `sql/README.md` identifica las migraciones de `backend/src/main/resources/db/migration/` como fuente de verdad. Esta copia solo contiene el esquema; los respaldos de datos se hacen con `backend/deploy/backup.sh`.
+- No cambió la estructura de PostgreSQL ni se añadió una migración nueva.
+
 ## 2026-10-24 — Base del backend de solicitudes (integrante 5)
 
 ### Organización y arranque
