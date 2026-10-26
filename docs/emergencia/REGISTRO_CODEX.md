@@ -59,3 +59,8 @@
 - Pasada forzada final `:app:lintDebug --rerun-tasks`: BUILD SUCCESSFUL, informes HTML/SARIF regenerados sin el aviso interno anterior y sin errores de Lint. No se deshabilitaron comprobaciones ni se añadió baseline.
 - Integración publicada en `origin/codex/emergencia-base`, commit `2478513`, junto a los snapshots de UI y la actualización aislada de AndroidX Test. APK final comprobado por SHA-256 sin cambios después de la verificación. La copia original de Antigravity conserva sus cambios locales intactos; este trabajo no fusiona ni sobrescribe main.
 - Cierre de esta solicitud: UI real y widget integrados, requisitos guardados aplicados, E-40 documentado, APK listo, 40 pruebas JVM y 2 instrumentadas aprobadas y Lint sin errores. Pendientes externos explícitos: pruebas físicas asumidas por el humano, futura sesión/navegación autenticada para verificar logout real y futura migración Room común cuando exista.
+
+## Confirmación de prueba física y cambio de rama
+
+- El usuario confirmó «listo, sí funciona» después de las instrucciones de prueba del SOS entre dos celulares. Se registra como confirmación humana del funcionamiento probado; no se infieren modelos, operador, múltiples SIM ni casos de fallo que no se hayan comunicado.
+- El usuario solicitó conservar íntegramente el contenido e historial de codex/emergencia-base en adrian/emergencia-base, publicar la nueva rama y eliminar la anterior tanto localmente como en origin. Punto de partida verificado: 0c747027b77ce9ae6fa07daee85ebd1556aa85ec, worktree limpio. Este registro se añade antes del cambio de rama; no se modifica el código ni el APK.
