@@ -43,6 +43,13 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.register<JavaExec>("runGeocoding") {
+    group = "application"
+    description = "Runs the localhost-only address search gateway for USB Android testing"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("pe.nonno.backend.GeocodingDevServerKt")
+}
+
 tasks.register<JavaExec>("devToken") {
     group = "verification"
     description = "Creates a local test JWT for an ELDER or VOLUNTEER"

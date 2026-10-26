@@ -1,6 +1,7 @@
 package pe.nonno.backend
 
 import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -32,7 +33,9 @@ import kotlin.time.Duration.Companion.seconds
 data class AppComponents(
     val databaseReady: () -> Boolean,
     val requestService: RequestService,
-    val jwt: JwtSettings
+    val jwt: JwtSettings,
+    val volunteerService: VolunteerService? = null,
+    val geocodingService: GeocodingService? = null
 )
 
 fun main(args: Array<String>) {
@@ -49,6 +52,7 @@ fun main(args: Array<String>) {
         poolName = "nonno-postgres"
         addDataSourceProperty("tcpKeepAlive", "true")
     })
+    var geocoding: GeocodingService? = null
     try {
         val database = Database.connect(dataSource)
         val flyway = Flyway.configure().dataSource(dataSource)
@@ -56,17 +60,21 @@ fun main(args: Array<String>) {
         require(flyway.info().all().isNotEmpty()) { "No database migrations found" }
         flyway.migrate()
         if (args.isNotEmpty()) return
+        geocoding = GeocodingService.fromEnvironment()
         val components = AppComponents(
             databaseReady = {
                 runCatching { dataSource.connection.use { it.isValid(2) } }.getOrDefault(false)
             },
             requestService = RequestService(PostgresRequestRepository(database)),
-            jwt = config.jwt
+            jwt = config.jwt,
+            volunteerService = VolunteerService(JdbcVolunteerRepository { dataSource.connection }),
+            geocodingService = geocoding
         )
         embeddedServer(Netty, host = config.host, port = config.port) {
             module(components)
         }.start(wait = true)
     } finally {
+        geocoding?.close()
         dataSource.close()
     }
 }
@@ -76,6 +84,7 @@ fun Application.module(components: AppComponents) {
         jackson {
             registerModule(JavaTimeModule())
             disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
         }
     }
     install(StatusPages) {
@@ -108,6 +117,8 @@ fun Application.module(components: AppComponents) {
         authenticate("nonno-jwt") {
             requestRoutes(components.requestService)
             requestEventRoute(components.requestService)
+            components.volunteerService?.let { volunteerRoutes(it) }
+            components.geocodingService?.let { placeSearchRoutes(it) }
         }
     }
 }

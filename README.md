@@ -1,6 +1,6 @@
 # NONNO
 
-NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android permite solicitar apoyo y atender solicitudes, mientras una API mantiene los estados y eventos. El [plan del equipo](docs/PLAN_IMPLEMENTACION_EQUIPO.md) también contempla una función de emergencia local por SMS. El repositorio está en desarrollo; la app Android conserva por ahora su pantalla inicial de Compose y el backend de solicitudes ya funciona localmente.
+NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android permite solicitar apoyo y atender solicitudes, mientras una API mantiene los estados y eventos. El [plan del equipo](docs/PLAN_IMPLEMENTACION_EQUIPO.md) también contempla una función de emergencia local por SMS. El repositorio está en desarrollo; Android inicia en un menú provisional con acceso al flujo de voluntario en modo demostración y ofrece un cliente REST preparado para integrar la sesión real. El backend implementa solicitudes, búsqueda cercana, descartes y calificaciones.
 
 ## Estructura y tecnologías
 
@@ -38,6 +38,10 @@ Visita `http://127.0.0.1:8088/health/ready` para comprobar la conexión. Compose
 
 Define `NONNO_TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/nonno` y la clave de prueba antes de ejecutar las pruebas de integración del backend; estas crean un esquema temporal. Para compilar Android se requiere el SDK configurado con `compileSdk 37`; Android Studio sirve para abrir el proyecto y usar las vistas previas de Compose. Para instalar en un dispositivo conectado: `./gradlew.bat :app:installDebug`.
 
+## Probar el mapa y el buscador en un celular
+
+Desde CMD, con el celular autorizado por USB, ejecutar `probar-buscador.cmd`. El script instala la app y mantiene abierto el gateway local de Nominatim para buscar direcciones. La PC necesita internet y el celular debe seguir conectado por USB. En el menú provisional, abrir «Probar módulo del voluntario» para ver solicitudes ficticias sobre un mapa real. Los [detalles y condiciones de uso](docs/INTEGRANTE_3.md) explican el flujo y la integración de producción.
+
 ## Estado actual
 
-La API ya ofrece creación idempotente, consulta privada, aceptación atómica, cancelación, finalización y eventos WebSocket autenticados. PostgreSQL tiene las 18 tablas comunitarias previstas; consulta [el esquema](backend/SCHEMA.md). Las rutas de identidad real, archivos, búsqueda cercana, calificaciones y FCM todavía deben integrarse. Los contactos y resultados de SMS se diseñan para Room, no para el VPS. La configuración HTTPS está preparada, pero no hay VPS ni dominio desplegados. Los cambios realizados y sus verificaciones constan en [docs/CHANGELOG.md](docs/CHANGELOG.md).
+La API ofrece creación idempotente, consulta privada, aceptación atómica, cancelación, finalización, eventos WebSocket, búsqueda cercana con ubicación aproximada, descartes personales y calificaciones. PostgreSQL tiene las 18 tablas comunitarias previstas; consulta [el esquema](backend/SCHEMA.md). Identidad real, archivos y FCM siguen pendientes. Android incluye mapa MapLibre/OpenStreetMap, ubicación del dispositivo y lista, detalle y aceptación con solicitudes ficticias; la conexión real requiere integrar sesión y navegación. Los [contratos y pendientes del integrante 3](docs/INTEGRANTE_3.md) detallan el avance. Contactos y resultados SMS se diseñan para Room, no para el VPS. HTTPS está preparado, pero no hay VPS ni dominio desplegados. Consulta también [docs/CHANGELOG.md](docs/CHANGELOG.md).

@@ -50,4 +50,7 @@
     <string name="consent_error">Debes aceptar el tratamiento de datos para continuar</string>
 
     <string name="welcome_logo_description">NONNO, siempre cerca</string>
+    <!-- Entrada provisional para conservar la demostración del integrante 3 -->
+    <string name="volunteer_demo_action">Explorar demostración del voluntario</string>
+    <string name="back_to_demo_menu">Volver al menú de demostración</string>
 </resources>

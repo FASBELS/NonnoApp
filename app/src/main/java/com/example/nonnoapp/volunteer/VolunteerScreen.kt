@@ -1,0 +1,60 @@
+package com.example.nonnoapp.volunteer
+
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Composable
+fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerRepository? = null,
+    placeSearchRepository: PlaceSearchRepository? = null) {
+    val source = repository ?: remember { DemoVolunteerRepository() }
+    val context = LocalContext.current
+    val places = placeSearchRepository ?: remember(source) {
+        (source as? HttpVolunteerRepository)?.placeSearch ?: defaultPlaceSearchRepository(context)
+    }
+    val model: VolunteerViewModel = viewModel(key = if (source.demonstration) "volunteer-demo" else "volunteer-" + System.identityHashCode(source), factory = remember(source) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = VolunteerViewModel(source) as T
+        }
+    })
+    val state by model.state.collectAsState()
+    var radius by rememberSaveable { mutableStateOf("10") }
+    var category by rememberSaveable { mutableStateOf("") }
+    var myLocation by remember { mutableStateOf<SearchArea?>(null) }
+    var chosenPoint by remember { mutableStateOf<SearchArea?>(null) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    fun chooseArea(area: SearchArea) {
+        chosenPoint = area
+        model.searchArea(area, radius, category)
+    }
+    fun explore(newRadius: String = radius, newCategory: String = category) {
+        val center = chosenPoint ?: state.area ?: SearchArea(-12.0464, -77.0428)
+        model.search(center.latitude.toString(), center.longitude.toString(), newRadius, newCategory)
+    }
+    LaunchedEffect(model) {
+        if (model.demonstration && state.area == null) explore()
+    }
+    VolunteerAppearance {
+        if (pickerOpen) LocationPickerDialog(
+            initialPoint = chosenPoint ?: state.area ?: myLocation ?: SearchArea(-12.0464, -77.0428),
+            onDismiss = { pickerOpen = false },
+            onConfirm = { pickerOpen = false; chooseArea(it) }, placeSearchRepository = places)
+        if (filtersOpen) VolunteerFilters(radius, category, onDismiss = { filtersOpen = false }, onApply = { km, filter ->
+            radius = km
+            category = filter.trim()
+            filtersOpen = false
+            explore(km, filter.trim())
+        })
+        VolunteerHomeContent(state, model.demonstration, radius, category, myLocation, modifier,
+            onChooseZone = { pickerOpen = true }, onFilters = { filtersOpen = true },
+            onLocation = { myLocation = it; chooseArea(it) }, onOpen = model::open,
+            onAccept = model::accept, onDismiss = model::dismiss, onBack = model::back,
+            onRefresh = { model.refresh() }, onExplore = { explore() }, onTasks = model::showAssigned)
+    }
+}

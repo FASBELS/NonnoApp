@@ -13,6 +13,13 @@ import com.example.nonnoapp.features.auth.presentation.LoginScreen
 import com.example.nonnoapp.features.auth.presentation.RegisterScreen
 import com.example.nonnoapp.features.auth.presentation.WelcomeScreen
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.nonnoapp.MainMenuPlaceholder
+import com.example.nonnoapp.volunteer.VolunteerScreen
 
 @Composable
 fun AppNavigation(
@@ -36,6 +43,9 @@ fun AppNavigation(
     ) {
         composable(AppDestinations.WELCOME) {
             WelcomeScreen(
+                onVolunteerDemoClick = {
+                    navController.navigate(AppDestinations.DEMO_MENU) { launchSingleTop = true }
+                },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {
                         launchSingleTop = true
@@ -47,6 +57,30 @@ fun AppNavigation(
                     }
                 }
             )
+        }
+
+        // The demo remains separate from authentication and does not create a session.
+        composable(AppDestinations.DEMO_MENU) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = { navController.popBackStack() }) {
+                    Text(stringResource(R.string.back_action))
+                }
+                MainMenuPlaceholder(
+                    onOpenVolunteerTest = {
+                        navController.navigate(AppDestinations.VOLUNTEER_DEMO) { launchSingleTop = true }
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
+            }
+        }
+
+        composable(AppDestinations.VOLUNTEER_DEMO) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = { navController.popBackStack() }) {
+                    Text(stringResource(R.string.back_to_demo_menu))
+                }
+                VolunteerScreen(modifier = Modifier.fillMaxWidth().weight(1f))
+            }
         }
 
         composable(AppDestinations.LOGIN) {

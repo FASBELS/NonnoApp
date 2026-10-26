@@ -8,6 +8,8 @@ x-backend-environment: &backend-environment
   NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno}
   NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
   NONNO_MIGRATION_LOCATION: filesystem:/opt/nonno/sql
+  NONNO_GEOCODING_CACHE_DIR: /opt/nonno/geocoding-cache
+  NONNO_GEOCODING_PROVIDER_URL: ${NONNO_GEOCODING_PROVIDER_URL:-https://nominatim.openstreetmap.org/search}
 
 services:
   postgres:
@@ -47,6 +49,7 @@ services:
     environment: *backend-environment
     volumes:
       - ../../sql:/opt/nonno/sql:ro
+      - geocoding_cache:/opt/nonno/geocoding-cache
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/ready"]
       interval: 5s
@@ -68,3 +71,4 @@ services:
 
 volumes:
   postgres_data:
+  geocoding_cache:

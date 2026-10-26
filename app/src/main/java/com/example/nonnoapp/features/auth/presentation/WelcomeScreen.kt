@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +37,8 @@ import com.example.nonnoapp.core.ui.theme.NonnoAppTheme
 fun WelcomeScreen(
     onLoginClick: () -> Unit,
     onRegisterClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onVolunteerDemoClick: () -> Unit = {}
 ) {
     val navy = MaterialTheme.colorScheme.onSurface
     val blue = MaterialTheme.colorScheme.primary
@@ -104,6 +106,11 @@ fun WelcomeScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = onVolunteerDemoClick) {
+                Text(stringResource(R.string.volunteer_demo_action), textAlign = TextAlign.Center)
+            }
+
         }
     }
 }
