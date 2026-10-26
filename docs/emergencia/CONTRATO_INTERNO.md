@@ -16,8 +16,9 @@ val calls: CallHelper = container.callHelper
 
 `from(context)` devuelve la misma instancia dentro del proceso. No conserva el contexto recibido.
 `EmergencyContainer.fake()` crea una instancia independiente para previews y pruebas; conservarla con `remember` o en el propietario del ViewModel.
-Ambas fábricas usan exclusivamente `Fake*` en esta entrega y exponen `demonstration == true`.
-UI debe mostrar «Demostración: no se enviarán SMS ni se realizarán llamadas».
+`from(context)` usa Room, el motor SMS persistente, SIM y ACTION_DIAL reales; expone `demonstration == false`.
+`fake()` sigue usando exclusivamente los cuatro `Fake*` y expone `demonstration == true`.
+En las previews y pantallas de demostración UI debe mostrar «Demostración: no se enviarán SMS ni se realizarán llamadas».
 
 Las colecciones del repositorio son `Flow`; recogerlas con el ciclo de vida de la pantalla.
 `AlertEngine.state` y `SimLineProvider.state` son `StateFlow` de solo lectura.
@@ -31,7 +32,7 @@ No se necesita sesión, red, Retrofit, GPS ni backend.
 - `ContactoEmergencia.seleccionado` incluye directamente al contacto. Un grupo seleccionado incluye todos sus miembros. Se toma la unión; no se duplica un destinatario por aparecer en varios grupos.
 - El contacto principal es opcional e independiente de la selección SMS. UI recoge `primaryContact` y pasa su teléfono a `CallHelper.dial`.
 - Borrar un contacto lo retira de todos los grupos y limpia el principal si corresponde. Borrar un grupo no borra sus contactos. Borrar IDs inexistentes es idempotente.
-- Los grupos solo admiten IDs de contactos existentes. Los mocks rechazan IDs/nombres/teléfonos vacíos; la validación telefónica completa corresponde a la futura implementación real.
+- Los grupos solo admiten IDs de contactos existentes. Los mocks rechazan IDs/nombres/teléfonos vacíos. Room acepta celulares peruanos de nueve dígitos que empiezan en 9 o números internacionales explícitos (+ u 00); almacena el formato internacional para deduplicación. No se infieren prefijos de teléfonos fijos.
 - Se permite guardar configuración incompleta como borrador. `activate` decide si puede enviarse.
 - `subscriptionId == null` representa la línea SMS predeterminada del sistema. Un ID explícito no cambia silenciosamente de línea.
 - `historial` (`history`) se ordena de más reciente a más antiguo. Cada alerta guarda una copia de mensaje, domicilio, línea y destinatarios: editar/borrar contactos no reescribe activaciones anteriores.
@@ -53,7 +54,7 @@ Un rechazo no crea historial ni sustituye la alerta visible. UI debe representar
 | `AlertaNoEncontrada(alertaId)` | Actualizar historial; no reintentar un ID inexistente. |
 | `SinDestinatariosFallidos` | Deshabilitar reintento cuando no hay errores. |
 
-UI solicita `SEND_SMS`; en la futura telefonía real `READ_PHONE_STATE` será opcional para enumerar SIM.
+UI solicita `SEND_SMS`; `READ_PHONE_STATE` es opcional para enumerar SIM.
 Después de permisos o cambios de SIM llamar a `SimLineProvider.refresh()`.
 `EstadoLineas.motivo` comunica por qué no se enumeran líneas; denegar lectura no equivale automáticamente a impedir usar la línea predeterminada.
 Los mocks nunca inspeccionan permisos Android: los escenarios se configuran mediante `FakeSimLineProvider.simulate`.
@@ -68,11 +69,13 @@ Los mocks nunca inspeccionan permisos Android: los escenarios se configuran medi
 `retryFailed(alertaId)` reutiliza el ID y la copia de destinatarios/mensaje/línea del historial.
 Solo cambia `ERROR` a `EN_PROCESO`, incrementa `intento` y limpia su error.
 Conserva destinatarios exitosos y sus intentos. Revalida permiso/línea y rechaza si otra alerta sigue en proceso.
-En producción, fallar una parte de un SMS multipartes hará fallar al destinatario; los mocks simulan el resultado agregado y no dividen mensajes.
+En producción, fallar una parte de un SMS multipartes hace fallar al destinatario cuando terminan los resultados de envío de todas sus partes (o vence el plazo). Los mocks de UI simulan el resultado agregado y no dividen mensajes.
+La alerta real fija la suscripción usada al activar, incluso cuando la configuración utiliza la línea predeterminada. El reintento usa esa misma suscripción, no cambia de SIM silenciosamente.
+Sin resultados de envío tras 120 segundos se registra ERROR con aviso de resultado desconocido; se recupera al abrir/activar y periódicamente mientras vive el proceso. Reintentar ese caso es manual y puede duplicar un SMS que se hubiera enviado. No se reenvía automáticamente tras reiniciar.
 
 ## Llamadas y números oficiales
 
-`CallHelper.dial` queda definido para abrir `ACTION_DIAL` en el adaptador real: el usuario confirma la llamada en el marcador; no requiere `CALL_PHONE`.
+`CallHelper.dial` abre `ACTION_DIAL` en el adaptador real: el usuario confirma la llamada en el marcador; no requiere `CALL_PHONE`.
 `FakeCallHelper` solo devuelve `Simulada` y guarda `lastDialed` para pruebas; no abre aplicaciones.
 `officialNumbers` está vacío hasta recibir los números del Entregable 2. No se incorporan números supuestos.
 `dialOfficial` devuelve `NoDisponible` si el ID no existe.
@@ -287,10 +290,15 @@ Para simular doble activación: llamar a `activate` dos veces sin completar los 
 Para simular fallo parcial: configurar varios contactos, terminar uno con `ENVIADO` y otro con `ERROR`, y ejecutar `retryFailed`.
 La transición de `ENVIADO` a `ENTREGA_REPORTADA` es explícita; no hay temporizador que invente entrega.
 
-## Sustitución futura de adaptadores
+## Adaptadores reales e integración
 
 La UI depende de `domain/` y de las propiedades de `EmergencyContainer`, sin importar `Fake*` fuera de previews/pruebas.
-La fábrica sustituirá las dependencias por Room, motor SMS, proveedor SIM y llamadas reales conservando las firmas.
-El widget y `EmergencyActivity` consumirán el mismo contenedor; si falla validación, llevarán al flujo de resolución de UI.
-La persistencia de alerta activa, normalización telefónica, SMS multipartes, callbacks Android, widget y envío real quedan fuera de este contrato con mocks.
+Las firmas de dominio se conservan. `from(context)` entrega `RoomEmergencyRepository`, `PersistentAlertEngine`, `AndroidSimLineProvider` y `AndroidCallHelper`.
+El widget y `EmergencyActivity` consumen el mismo contenedor. La actividad mínima resuelve permisos y configuración de prueba sin sesión; el equipo de UI puede conectar su ruta sin alterar el motor.
+El proveedor acepta el layout final `emergency_widget` con un TextView `emergency_widget_activate`. Mientras no existan ambos recursos usa una vista estándar Android y el descriptor operativo `emergency_widget_core_info.xml`.
 El historial de demostración y las SIM ficticias no se migran como resultados de telefonía real.
+
+Para ejecutar el motor real con transporte falso en emulador, usar `EmergencyContainer.local(context, FakeSmsGateway(), fakeLines)`. Esta fábrica no reemplaza el singleton y separa los datos simulados en `nonno-emergency-simulated.db`. Ambos archivos Room viven en `noBackupFilesDir`; no se respaldan automáticamente ni se borran al cerrar sesión.
+`FakeSmsGateway.dispatched` captura las partes; inyectar reportes con `(container.alertEngine as PersistentAlertEngine).report(SmsReport(token, indice, SmsReportKind.SENT, true))`. La fábrica `fake()` de UI mantiene su comportamiento original.
+
+Para consolidar Room, incorporar las ocho entidades de `EmergencyDatabase` y el DAO en la base común y migrar los datos desde `nonno-emergency.db` preservando IDs, historial, partes y reserva activa. No usar migración destructiva ni sustituir la base independiente hasta acordar y probar esa migración.

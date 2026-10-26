@@ -83,9 +83,9 @@ abstract class EmergencyDatabase : RoomDatabase() {
     abstract fun dao(): EmergencyDao
 
     companion object {
-        fun open(context: Context): EmergencyDatabase = Room.databaseBuilder(
+        fun open(context: Context, name: String = "nonno-emergency.db"): EmergencyDatabase = Room.databaseBuilder(
             context.applicationContext, EmergencyDatabase::class.java,
-            java.io.File(context.noBackupFilesDir, "nonno-emergency.db").absolutePath
+            java.io.File(context.noBackupFilesDir, name).absolutePath
         ).build() // No destructive migration: a future consolidation must preserve contacts/history.
     }
 }
