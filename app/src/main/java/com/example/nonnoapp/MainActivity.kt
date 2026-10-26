@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +33,8 @@ import com.example.nonnoapp.ui.theme.NonnoAppTheme
 import com.example.nonnoapp.volunteer.VolunteerScreen
 import com.example.nonnoapp.maps.LocalMapProvider
 import com.example.nonnoapp.maps.maplibre.MapLibreMapProvider
+import com.example.nonnoapp.emergency.EmergencyContainer
+import com.example.nonnoapp.emergency.ui.EmergencyScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +58,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NonnoHome(modifier: Modifier = Modifier) {
     var showVolunteerTest by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showVolunteerTest) { showVolunteerTest = false }
+    var showEmergencyTest by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showVolunteerTest || showEmergencyTest) {
+        showVolunteerTest = false
+        showEmergencyTest = false
+    }
     if (showVolunteerTest) {
         Column(modifier.fillMaxSize()) {
             TextButton(onClick = { showVolunteerTest = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF1B73D1))) {
@@ -63,8 +70,21 @@ private fun NonnoHome(modifier: Modifier = Modifier) {
             }
             VolunteerScreen(modifier = Modifier.fillMaxWidth().weight(1f))
         }
+    } else if (showEmergencyTest) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val container = remember(context) { EmergencyContainer.from(context.applicationContext) }
+        Column(modifier.fillMaxSize()) {
+            TextButton(onClick = { showEmergencyTest = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFC62828))) {
+                Text("← Menú principal")
+            }
+            EmergencyScreen(container = container, modifier = Modifier.fillMaxWidth().weight(1f))
+        }
     } else {
-        MainMenuPlaceholder(onOpenVolunteerTest = { showVolunteerTest = true }, modifier = modifier)
+        MainMenuPlaceholder(
+            onOpenVolunteerTest = { showVolunteerTest = true },
+            onOpenEmergencyTest = { showEmergencyTest = true },
+            modifier = modifier,
+        )
     }
 }
 
