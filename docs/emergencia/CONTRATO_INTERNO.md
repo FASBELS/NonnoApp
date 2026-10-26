@@ -1,4 +1,4 @@
-# Contrato interno de Emergencia — v1
+# Contrato interno de Emergencia — v2 (Entregable 2)
 
 Paquete: `com.example.nonnoapp.emergency`, junto a `volunteer/` y `maps/`.
 Las firmas Kotlin reproducidas abajo son la API que consume el equipo de UI.
@@ -29,7 +29,7 @@ No se necesita sesión, red, Retrofit, GPS ni backend.
 ## Semántica de datos
 
 - UI genera IDs estables, no vacíos (por ejemplo `UUID.randomUUID().toString()`). Guardar un ID existente lo actualiza.
-- `ContactoEmergencia.seleccionado` incluye directamente al contacto. Un grupo seleccionado incluye todos sus miembros. Se toma la unión; no se duplica un destinatario por aparecer en varios grupos.
+- Según `REQUISITOS_ENTREGABLE.md`, `ContactoEmergencia.seleccionado` habilita al contacto, pero solo recibe SMS si también pertenece a algún grupo seleccionado. `selectedEmergencyRecipients` aplica esta regla y deduplica por teléfono normalizado; motor y contador UI usan la misma función. Marcar solo un contacto o incluir un contacto deshabilitado en un grupo no basta.
 - El contacto principal es opcional e independiente de la selección SMS. UI recoge `primaryContact` y pasa su teléfono a `CallHelper.dial`.
 - Borrar un contacto lo retira de todos los grupos y limpia el principal si corresponde. Borrar un grupo no borra sus contactos. Borrar IDs inexistentes es idempotente.
 - Los grupos solo admiten IDs de contactos existentes. Los mocks rechazan IDs/nombres/teléfonos vacíos. Room acepta celulares peruanos de nueve dígitos que empiezan en 9 o números internacionales explícitos (+ u 00); almacena el formato internacional para deduplicación. No se infieren prefijos de teléfonos fijos.
@@ -77,7 +77,7 @@ Sin resultados de envío tras 120 segundos se registra ERROR con aviso de result
 
 `CallHelper.dial` abre `ACTION_DIAL` en el adaptador real: el usuario confirma la llamada en el marcador; no requiere `CALL_PHONE`.
 `FakeCallHelper` solo devuelve `Simulada` y guarda `lastDialed` para pruebas; no abre aplicaciones.
-`officialNumbers` está vacío hasta recibir los números del Entregable 2. No se incorporan números supuestos.
+`officialNumbers` contiene PNP 105, SAMU 106, Defensa Civil 115 y Bomberos 116, según el archivo de requisitos. Son accesos al marcador, sin envío SMS ni llamadas automáticas.
 `dialOfficial` devuelve `NoDisponible` si el ID no existe.
 
 ## Firmas exactas
@@ -239,7 +239,7 @@ interface SimLineProvider {
 package com.example.nonnoapp.emergency.domain
 
 interface CallHelper {
-    /** Supplied from the approved deliverable. Empty until that source is available. */
+    /** Official dialer shortcuts from REQUISITOS_ENTREGABLE.md. */
     val officialNumbers: List<NumeroOficial>
     /** Production adapter opens ACTION_DIAL; caller provides the primary contact number. */
     fun dial(telefono: String): ResultadoLlamada
@@ -254,12 +254,12 @@ interface CallHelper {
 | `data/FakeEmergencyRepository.kt` | CRUD local, grupos, principal, configuración e historial observable. Inicialmente vacío. |
 | `data/FakeAlertEngine.kt` | `activate`, `retryFailed` y `simulateRecipientResult(destinatarioId, estado, error = null)`. |
 | `telephony/FakeSimLineProvider.kt` | `simulate(EstadoLineas)`; `refresh()` conserva el escenario simulado. |
-| `telephony/FakeCallHelper.kt` | `lastDialed`, respuestas `Simulada` y catálogo oficial inyectable, vacío por defecto. |
+| `telephony/FakeCallHelper.kt` | `lastDialed`, respuestas `Simulada` y catálogo oficial inyectable. Las fábricas de preview incluyen los cuatro números del entregable. |
 | `EmergencyContainer.kt` | `from(context)` compartido y `fake()` independiente. Expone interfaces y la marca `demonstration`. |
 
 ### Escenario mínimo, sin dispositivo ni permisos reales
 
-Este código se ejecuta en una coroutine. Los textos entre ángulos son datos ficticios de UI, nunca números que se envíen a telefonía.
+Este código se ejecuta en una coroutine y exclusivamente con la fábrica fake. El teléfono es un dato de prueba que nunca se pasa a telefonía real.
 
 ```kotlin
 val container = EmergencyContainer.fake()
@@ -267,7 +267,8 @@ val repo = container.repository
 val fakeLines = container.simLineProvider as FakeSimLineProvider
 val fakeEngine = container.alertEngine as FakeAlertEngine
 
-repo.saveContact(ContactoEmergencia("demo-contacto", "Contacto de prueba", "<telefono-ficticio>", true))
+repo.saveContact(ContactoEmergencia("demo-contacto", "Contacto de prueba", "+51999111222", true))
+repo.saveGroup(GrupoContacto("demo-grupo", "Grupo de prueba", setOf("demo-contacto"), true))
 repo.setPrimaryContact("demo-contacto")
 repo.saveConfiguration(ConfiguracionAlerta("Necesito ayuda", "Referencia de domicilio de prueba"))
 fakeLines.simulate(EstadoLineas(
@@ -295,7 +296,7 @@ La transición de `ENVIADO` a `ENTREGA_REPORTADA` es explícita; no hay temporiz
 La UI depende de `domain/` y de las propiedades de `EmergencyContainer`, sin importar `Fake*` fuera de previews/pruebas.
 Las firmas de dominio se conservan. `from(context)` entrega `RoomEmergencyRepository`, `PersistentAlertEngine`, `AndroidSimLineProvider` y `AndroidCallHelper`.
 El widget y `EmergencyActivity` consumen el mismo contenedor. La actividad mínima resuelve permisos y configuración de prueba sin sesión; el equipo de UI puede conectar su ruta sin alterar el motor.
-El proveedor acepta el layout final `emergency_widget` con un TextView `emergency_widget_activate`. Mientras no existan ambos recursos usa una vista estándar Android y el descriptor operativo `emergency_widget_core_info.xml`.
+El proveedor usa el layout `emergency_widget` de Antigravity. Toda su superficie abre `EmergencyActivity`, que muestra la misma pantalla Compose del menú y consume cada petición del widget una sola vez durante recreaciones de actividad.
 El historial de demostración y las SIM ficticias no se migran como resultados de telefonía real.
 
 Para ejecutar el motor real con transporte falso en emulador, usar `EmergencyContainer.local(context, FakeSmsGateway(), fakeLines)`. Esta fábrica no reemplaza el singleton y separa los datos simulados en `nonno-emergency-simulated.db`. Ambos archivos Room viven en `noBackupFilesDir`; no se respaldan automáticamente ni se borran al cerrar sesión.

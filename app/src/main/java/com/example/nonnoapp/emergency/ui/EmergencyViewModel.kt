@@ -6,6 +6,7 @@ import com.example.nonnoapp.emergency.EmergencyContainer
 import com.example.nonnoapp.emergency.domain.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 // ── UI state data classes ──────────────────────────────────────────────────────
@@ -21,6 +22,8 @@ data class EmergencyUiState(
     val isDemonstration: Boolean = true,
     val feedback: String? = null,
     val isActivating: Boolean = false,
+    val isLoaded: Boolean = false,
+    val officialNumbers: List<NumeroOficial> = emptyList(),
 )
 
 /** Which screen / section is shown inside the emergency flow. */
@@ -52,6 +55,10 @@ class EmergencyViewModel(
 
     private val _feedback = MutableStateFlow<String?>(null)
     private val _isActivating = MutableStateFlow(false)
+    private val _resolution = MutableStateFlow<EmergencySection?>(null)
+    val resolution = _resolution.asStateFlow()
+    private val _smsPermissionRequired = MutableStateFlow(false)
+    val smsPermissionRequired = _smsPermissionRequired.asStateFlow()
 
     val uiState: StateFlow<EmergencyUiState> = combine(
         repo.contacts,
@@ -66,6 +73,8 @@ class EmergencyViewModel(
             primaryContact = primary,
             configuration = config,
             history = history,
+            isLoaded = true,
+            officialNumbers = callHelper.officialNumbers,
         )
     }.combine(engine.state) { base, alertState ->
         base.copy(alertState = alertState, isDemonstration = alertState.demostracion)
@@ -75,7 +84,19 @@ class EmergencyViewModel(
         base.copy(feedback = fb)
     }.combine(_isActivating) { base, activating ->
         base.copy(isActivating = activating)
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), EmergencyUiState())
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), EmergencyUiState(isDemonstration = container.demonstration))
+
+    init { refreshLines() }
+
+    fun refreshLines() { operation { lineProvider.refresh() } }
+    fun consumeResolution() { _resolution.value = null }
+    fun consumePermissionRequest() { _smsPermissionRequired.value = false }
+
+    private fun operation(block: suspend () -> Unit) = scope.launch {
+        try { block() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { _feedback.value = "No se pudo completar la operación local. Inténtalo de nuevo." }
+    }
 
     // ── Actions ─────────────────────────────────────────────────────────────
 
@@ -84,7 +105,7 @@ class EmergencyViewModel(
     // ── Contacts ────────────────────────────────────────────────────────────
 
     fun saveContact(nombre: String, telefono: String, seleccionado: Boolean, existingId: String? = null) {
-        scope.launch {
+        operation {
             val id = existingId ?: UUID.randomUUID().toString()
             val result = repo.saveContact(ContactoEmergencia(id, nombre.trim(), telefono.trim(), seleccionado))
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
@@ -93,7 +114,7 @@ class EmergencyViewModel(
     }
 
     fun deleteContact(contactId: String) {
-        scope.launch {
+        operation {
             val result = repo.deleteContact(contactId)
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
             else _feedback.value = "Contacto eliminado"
@@ -101,7 +122,7 @@ class EmergencyViewModel(
     }
 
     fun setPrimaryContact(contactId: String?) {
-        scope.launch {
+        operation {
             val result = repo.setPrimaryContact(contactId)
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
         }
@@ -110,7 +131,7 @@ class EmergencyViewModel(
     // ── Groups ──────────────────────────────────────────────────────────────
 
     fun saveGroup(nombre: String, contactIds: Set<String>, seleccionado: Boolean, existingId: String? = null) {
-        scope.launch {
+        operation {
             val id = existingId ?: UUID.randomUUID().toString()
             val result = repo.saveGroup(GrupoContacto(id, nombre.trim(), contactIds, seleccionado))
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
@@ -119,7 +140,7 @@ class EmergencyViewModel(
     }
 
     fun deleteGroup(groupId: String) {
-        scope.launch {
+        operation {
             val result = repo.deleteGroup(groupId)
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
             else _feedback.value = "Grupo eliminado"
@@ -129,7 +150,7 @@ class EmergencyViewModel(
     // ── Configuration ───────────────────────────────────────────────────────
 
     fun saveConfiguration(mensaje: String, domicilio: String, subscriptionId: Int? = null) {
-        scope.launch {
+        operation {
             val result = repo.saveConfiguration(ConfiguracionAlerta(mensaje.trim(), domicilio.trim(), subscriptionId))
             if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
             else _feedback.value = "Configuración guardada"
@@ -139,24 +160,39 @@ class EmergencyViewModel(
     // ── Alert activation ────────────────────────────────────────────────────
 
     fun activateAlert(origen: OrigenAlerta = OrigenAlerta.PANTALLA) {
-        scope.launch {
-            _isActivating.value = true
-            when (val result = engine.activate(origen)) {
-                is ResultadoActivacion.Iniciada -> _feedback.value = "¡Alerta enviada!"
-                is ResultadoActivacion.Rechazada -> _feedback.value = describeFault(result.fallo)
-            }
-            _isActivating.value = false
+        if (_isActivating.value) return
+        _isActivating.value = true
+        operation {
+            try {
+                when (val result = engine.activate(origen)) {
+                    is ResultadoActivacion.Iniciada -> _feedback.value = "Alerta iniciada. Revisa el estado de cada destinatario."
+                    is ResultadoActivacion.Rechazada -> {
+                        _feedback.value = describeFault(result.fallo)
+                        if (result.fallo is FalloValidacion.FaltaConfiguracion) {
+                            _resolution.value = if (MotivoConfiguracion.SIN_DESTINATARIOS in result.fallo.motivos)
+                                EmergencySection.CONTACTS else EmergencySection.CONFIG
+                        } else if (result.fallo is FalloValidacion.FaltaPermiso) {
+                            _resolution.value = EmergencySection.HOME
+                            _smsPermissionRequired.value = true
+                        } else if (result.fallo is FalloValidacion.SinLinea) {
+                            _resolution.value = EmergencySection.CONFIG
+                        }
+                    }
+                }
+            } finally { _isActivating.value = false }
         }
     }
 
     fun retryFailed(alertaId: String) {
-        scope.launch {
-            _isActivating.value = true
-            when (val result = engine.retryFailed(alertaId)) {
-                is ResultadoActivacion.Iniciada -> _feedback.value = "Reintentando envío…"
-                is ResultadoActivacion.Rechazada -> _feedback.value = describeFault(result.fallo)
-            }
-            _isActivating.value = false
+        if (_isActivating.value) return
+        _isActivating.value = true
+        operation {
+            try {
+                when (val result = engine.retryFailed(alertaId)) {
+                    is ResultadoActivacion.Iniciada -> _feedback.value = "Reintentando envío…"
+                    is ResultadoActivacion.Rechazada -> _feedback.value = describeFault(result.fallo)
+                }
+            } finally { _isActivating.value = false }
         }
     }
 

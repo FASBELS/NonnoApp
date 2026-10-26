@@ -21,7 +21,18 @@ class AndroidCallHelperTest {
         assertEquals(Intent.ACTION_DIAL, intent.action)
         assertEquals("tel", intent.data!!.scheme)
         assertEquals("+51999111222", intent.data!!.schemeSpecificPart)
-        assertTrue(helper.officialNumbers.isEmpty())
+        assertEquals(setOf("105", "106", "115", "116"), helper.officialNumbers.map { it.telefono }.toSet())
+    }
+
+    @Test fun allOfficialShortcutsOpenDialerAndWaitForUserConfirmation() {
+        val app = RuntimeEnvironment.getApplication()
+        val helper = AndroidCallHelper(app)
+        helper.officialNumbers.forEach { number ->
+            assertEquals(ResultadoLlamada.MarcadorAbierto, helper.dialOfficial(number.id))
+            val intent = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_DIAL, intent.action)
+            assertEquals(number.telefono, intent.data!!.schemeSpecificPart)
+        }
     }
 
     @Test fun refusesUnknownOfficialNumbersAndUnsafeDialStrings() {

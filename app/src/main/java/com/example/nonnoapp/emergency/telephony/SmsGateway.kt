@@ -6,6 +6,7 @@ data class SmsReport(val token: String, val partIndex: Int, val kind: SmsReportK
 
 /** The engine can run unchanged with a capturing gateway on JVM/emulator. */
 interface SmsGateway {
+    val demonstration: Boolean get() = false
     fun resolveSubscriptionId(configured: Int?): Int?
     fun divideMessage(message: String, subscriptionId: Int): List<String>
     suspend fun send(dispatch: SmsDispatch)
@@ -13,6 +14,7 @@ interface SmsGateway {
 
 /** Never accesses telephony. Reports are explicitly injected into PersistentAlertEngine.report(). */
 class FakeSmsGateway(private val segmentLength: Int = 70) : SmsGateway {
+    override val demonstration = true
     val dispatched = java.util.Collections.synchronizedList(mutableListOf<SmsDispatch>())
     var failFor: Set<String> = emptySet()
     init { require(segmentLength > 0) }

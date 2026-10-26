@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import com.example.nonnoapp.emergency.domain.*
 
-class AndroidCallHelper(context: Context, numbers: List<NumeroOficial> = emptyList()) : CallHelper {
+class AndroidCallHelper(context: Context, numbers: List<NumeroOficial> = PERU_EMERGENCY_NUMBERS) : CallHelper {
     private val context = context.applicationContext
     override val officialNumbers = numbers.toList()
 

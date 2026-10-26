@@ -21,10 +21,7 @@ class FakeAlertEngine(
     override suspend fun activate(origen: OrigenAlerta): ResultadoActivacion = mutex.withLock {
         activeFailure()?.let { return@withLock ResultadoActivacion.Rechazada(it) }
         val config = repository.configuration.value
-        val groupIds = repository.groups.value.filter { it.seleccionado }.flatMap { it.contactoIds }.toSet()
-        // Placeholder fixture comparison only; production phone normalization is still pending.
-        val recipients = repository.contacts.value.filter { it.seleccionado || it.id in groupIds }
-            .distinctBy { it.telefono.trim() }
+        val recipients = selectedEmergencyRecipients(repository.contacts.value, repository.groups.value)
         val missing = buildSet {
             if (config?.mensaje.isNullOrBlank()) add(MotivoConfiguracion.MENSAJE_VACIO)
             if (config?.referenciaDomicilio.isNullOrBlank()) add(MotivoConfiguracion.DOMICILIO_VACIO)

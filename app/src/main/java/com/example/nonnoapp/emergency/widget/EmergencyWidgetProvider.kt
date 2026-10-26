@@ -16,16 +16,11 @@ class EmergencyWidgetProvider : AppWidgetProvider() {
                 Intent(context, EmergencyActivity::class.java).setAction(EmergencyActivity.ACTION_ACTIVATE)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            // Platform fallback: the UI team owns the final RemoteViews design and can supply
-            // emergency_widget + emergency_widget_activate without changing activation logic.
-            val layout = context.resources.getIdentifier("emergency_widget", "layout", context.packageName)
-            val target = context.resources.getIdentifier("emergency_widget_activate", "id", context.packageName)
-            val custom = layout != 0 && target != 0
-            val views = RemoteViews(context.packageName, if (custom) layout else android.R.layout.simple_list_item_1)
-            val button = if (custom) target else android.R.id.text1
-            views.setTextViewText(button, context.getString(R.string.emergency_core_widget_activate))
-            views.setContentDescription(button, context.getString(R.string.emergency_core_widget_activate))
-            views.setOnClickPendingIntent(button, activate)
+            val views = RemoteViews(context.packageName, R.layout.emergency_widget)
+            views.setTextViewText(R.id.emergency_widget_activate, context.getString(R.string.emergency_core_widget_activate))
+            views.setContentDescription(R.id.emergency_widget_root, context.getString(R.string.emergency_widget_content_description))
+            views.setOnClickPendingIntent(R.id.emergency_widget_root, activate)
+            views.setOnClickPendingIntent(R.id.emergency_widget_activate, activate)
             manager.updateAppWidget(id, views)
         }
     }

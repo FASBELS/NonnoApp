@@ -34,10 +34,7 @@ class PersistentAlertEngine(
         store.activeAlertId.first()?.let { return ResultadoActivacion.Rechazada(FalloValidacion.AlertaYaActiva(it)) }
         val setup = store.setup()
         val config = setup.configuration
-        val members = setup.groups.filter { it.seleccionado }.flatMap { it.contactoIds }.toSet()
-        val recipients = setup.contacts.filter { it.seleccionado || it.id in members }.mapNotNull { contact ->
-            normalizeEmergencyPhone(contact.telefono)?.let { contact.copy(telefono = it) }
-        }.distinctBy { it.telefono }
+        val recipients = selectedEmergencyRecipients(setup.contacts, setup.groups)
         val missing = buildSet {
             if (config?.mensaje.isNullOrBlank()) add(MotivoConfiguracion.MENSAJE_VACIO)
             if (config?.referenciaDomicilio.isNullOrBlank()) add(MotivoConfiguracion.DOMICILIO_VACIO)
@@ -94,11 +91,12 @@ class PersistentAlertEngine(
             if (failure != null) ResultadoActivacion.Rechazada(failure) else {
                 selectedId.value = alert.id
                 scope.launch {
-                    for (dispatch in dispatches) {
+                    // Fan out without waiting for another recipient's result or response.
+                    dispatches.forEach { dispatch -> launch {
                         try { gateway.send(dispatch) }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { store.fail(dispatch.token, "No se pudo enviar. Revisa permiso, línea, cobertura y saldo.") }
-                    }
+                    } }
                 }
                 ResultadoActivacion.Iniciada(alert.id)
             }

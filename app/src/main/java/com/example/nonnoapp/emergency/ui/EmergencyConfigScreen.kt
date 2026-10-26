@@ -28,6 +28,7 @@ internal fun EmergencyConfigScreen(
     lineState: EstadoLineas,
     onSave: (mensaje: String, domicilio: String, subscriptionId: Int?) -> Unit,
     onBack: () -> Unit,
+    onRequestSimPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var mensaje by rememberSaveable { mutableStateOf(currentConfig?.mensaje ?: "") }
@@ -128,6 +129,15 @@ internal fun EmergencyConfigScreen(
             )
 
             SimLineStatusCard(lineState, selectedSubId) { selectedSubId = it; saved = false }
+            if (!lineState.permisoLeerLineasConcedido) {
+                OutlinedButton(onClick = onRequestSimPermission, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text("Permitir elegir SIM (opcional)")
+                }
+                Text("Si no das este permiso, puedes usar la línea SMS predeterminada del teléfono.", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (lineState.lineas.isEmpty()) {
+                TextButton(onClick = { selectedSubId = null; saved = false }) { Text("Usar línea predeterminada del sistema") }
+            }
 
             // Validation hints
             if (mensaje.isBlank() || domicilio.isBlank()) {

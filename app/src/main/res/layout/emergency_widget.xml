@@ -6,6 +6,7 @@
     android:background="@drawable/emergency_widget_bg"
     android:gravity="center"
     android:orientation="vertical"
+    android:contentDescription="@string/emergency_widget_content_description"
     android:padding="12dp">
 
     <TextView
@@ -26,7 +27,7 @@
         android:textColor="#FFFFFF"
         android:textSize="18sp"
         android:textStyle="bold"
-        android:contentDescription="@string/emergency_widget_content_description" />
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/widget_emergency_subtext"

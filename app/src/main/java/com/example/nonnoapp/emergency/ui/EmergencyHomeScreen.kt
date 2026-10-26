@@ -54,11 +54,20 @@ internal fun EmergencyHomeScreen(
     onRetry: (String) -> Unit,
     onDialPrimary: () -> Unit,
     onNavigate: (EmergencySection) -> Unit,
+    onDialOfficial: (String) -> Unit,
+    requestSmsPermission: Boolean,
+    onPermissionPromptShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var showPermissionRationale by remember { mutableStateOf(false) }
     var showPermissionDenied by remember { mutableStateOf(false) }
+    LaunchedEffect(requestSmsPermission) {
+        if (requestSmsPermission) {
+            showPermissionRationale = true
+            onPermissionPromptShown()
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -76,7 +85,7 @@ internal fun EmergencyHomeScreen(
             Manifest.permission.SEND_SMS,
         ) == PackageManager.PERMISSION_GRANTED
 
-        if (hasPermission) {
+        if (state.isDemonstration || hasPermission) {
             onActivate()
         } else {
             showPermissionRationale = true
@@ -129,6 +138,18 @@ internal fun EmergencyHomeScreen(
             )
         }
 
+        item(key = "official-calls") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Números oficiales de Perú", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Se abrirá el marcador. Tú confirmas la llamada.", style = MaterialTheme.typography.bodyMedium)
+                state.officialNumbers.forEach { number ->
+                    OutlinedButton(onClick = { onDialOfficial(number.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text("${number.nombre}: ${number.telefono}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+
         // ── Navigation cards ────────────────────────────────────────────────
         item(key = "nav-cards") {
             NavigationCards(
@@ -161,7 +182,7 @@ internal fun EmergencyHomeScreen(
             },
             text = {
                 Text(
-                    text = "Para enviar los mensajes de texto (SMS) de auxilio a tus contactos cuando presiones el botón de pánico, Nonno necesita permiso para enviar SMS desde tu teléfono.\n\nNonno no usa internet y tus datos permanecen seguros.",
+                    text = "Nonno necesita permiso para enviar SMS a los contactos habilitados de tus grupos seleccionados. El envío usa tu SIM, cobertura y saldo o plan.\n\nLa emergencia funciona sin internet y guarda su configuración en este dispositivo.",
                     fontSize = 16.sp,
                     lineHeight = 22.sp,
                 )

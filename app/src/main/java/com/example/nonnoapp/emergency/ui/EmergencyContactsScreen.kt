@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.emergency.domain.ContactoEmergencia
 import com.example.nonnoapp.emergency.domain.GrupoContacto
+import com.example.nonnoapp.emergency.domain.selectedEmergencyRecipients
 
 /**
  * Contacts and groups management screen (Tasks U-10 and U-11).
@@ -51,16 +52,8 @@ internal fun EmergencyContactsScreen(
     var showAddGroupDialog by rememberSaveable { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<GrupoContacto?>(null) }
 
-    // Calculate unique recipients union (direct selected + group selected)
-    val directSelectedIds = remember(contacts) {
-        contacts.filter { it.seleccionado }.map { it.id }.toSet()
-    }
-    val groupSelectedIds = remember(groups) {
-        groups.filter { it.seleccionado }.flatMap { it.contactoIds }.toSet()
-    }
-    val totalUniqueRecipients = remember(directSelectedIds, groupSelectedIds, contacts) {
-        val allSelected = directSelectedIds + groupSelectedIds
-        contacts.count { it.id in allSelected }
+    val totalUniqueRecipients = remember(contacts, groups) {
+        selectedEmergencyRecipients(contacts, groups).size
     }
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
@@ -113,6 +106,7 @@ internal fun EmergencyContactsScreen(
                         fontSize = 16.sp,
                         color = if (totalUniqueRecipients > 0) EmergencyGreen else EmergencyRed,
                     )
+                    Text("Solo contactos habilitados dentro de grupos seleccionados.", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         text = if (totalUniqueRecipients > 0)
                             "Recibirán el mensaje SMS de auxilio al activar la alerta"

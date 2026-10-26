@@ -43,6 +43,7 @@ class PersistentAlertEngineTest {
 
     private suspend fun configure() {
         assertEquals(ResultadoEdicion.Guardado, repository.saveContact(ContactoEmergencia("a", "Ana", "999111222", true)))
+        repository.saveGroup(GrupoContacto("enabled", "Grupo habilitado", setOf("a"), true))
         repository.saveConfiguration(ConfiguracionAlerta("Necesito ayuda por favor", "Puerta azul junto al parque"))
     }
 
@@ -68,8 +69,8 @@ class PersistentAlertEngineTest {
 
     @Test fun normalizesAndDeduplicatesContactsAcrossSelectedGroups() = runBlocking {
         configure()
-        repository.saveContact(ContactoEmergencia("duplicate", "Ana duplicada", "+51 999 111 222"))
-        repository.saveContact(ContactoEmergencia("b", "Bruno", "988333444"))
+        repository.saveContact(ContactoEmergencia("duplicate", "Ana duplicada", "+51 999 111 222", true))
+        repository.saveContact(ContactoEmergencia("b", "Bruno", "988333444", true))
         repository.saveGroup(GrupoContacto("g", "Familia", setOf("a", "duplicate", "b"), true))
         repository.saveGroup(GrupoContacto("g2", "Amigos", setOf("a", "b"), true))
         assertTrue(engine.activate(OrigenAlerta.WIDGET) is ResultadoActivacion.Iniciada)
@@ -82,6 +83,7 @@ class PersistentAlertEngineTest {
     @Test fun multipartFailureWaitsForAllPartsAndRetryOnlyTouchesFailedRecipients() = runBlocking {
         configure()
         repository.saveContact(ContactoEmergencia("b", "Bruno", "988333444", true))
+        repository.saveGroup(GrupoContacto("enabled", "Grupo habilitado", setOf("a", "b"), true))
         val id = (engine.activate(OrigenAlerta.PANTALLA) as ResultadoActivacion.Iniciada).alertaId
         val requests = dispatched(2)
         val ana = requests.single { it.telefono == "+51999111222" }
@@ -150,6 +152,29 @@ class PersistentAlertEngineTest {
         assertNull(store.activeAlertId.first())
     }
 
+    @Test fun dispatchesAnotherRecipientWithoutWaitingForTheFirst() = runBlocking {
+        configure()
+        repository.saveContact(ContactoEmergencia("b", "Bruno", "988333444", true))
+        repository.saveGroup(GrupoContacto("enabled", "Grupo habilitado", setOf("a", "b"), true))
+        val firstStarted = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val transport = object : SmsGateway by gateway {
+            override suspend fun send(dispatch: SmsDispatch) {
+                if (dispatch.telefono == "+51999111222") {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                } else secondStarted.complete(Unit)
+            }
+        }
+        val parallel = PersistentAlertEngine(store, transport, lines, scope, now = { clock })
+        assertTrue(parallel.activate(OrigenAlerta.PANTALLA) is ResultadoActivacion.Iniciada)
+        withTimeout(5_000) { firstStarted.await(); secondStarted.await() }
+        assertFalse(releaseFirst.isCompleted)
+        releaseFirst.complete(Unit)
+        Unit
+    }
+
     @Test fun contactsAndMembershipDeletionPreserveAlertSnapshots() = runBlocking {
         configure()
         repository.setPrimaryContact("a")
@@ -158,7 +183,7 @@ class PersistentAlertEngineTest {
         dispatched(1)
         repository.deleteContact("a")
         assertNull(repository.primaryContact.first())
-        assertTrue(repository.groups.first().single().contactoIds.isEmpty())
+        assertTrue(repository.groups.first().all { it.contactoIds.isEmpty() })
         assertEquals("Ana", store.find(id)!!.destinatarios.single().nombre)
         assertEquals("+51999111222", store.find(id)!!.destinatarios.single().telefono)
     }

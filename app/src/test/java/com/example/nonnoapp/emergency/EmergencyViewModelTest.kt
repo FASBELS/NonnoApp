@@ -153,7 +153,8 @@ class EmergencyViewModelTest {
     @Test
     fun activateAlertWithoutPermissionEmitsFaltaPermiso() = runBlocking {
         // Setup config and contact, but SIM provider default has permisoSmsConcedido = false
-        viewModel.saveContact(nombre = "Auxilio", telefono = "999888777", seleccionado = true)
+        viewModel.saveContact(nombre = "Auxilio", telefono = "999888777", seleccionado = true, existingId = "sms-contact")
+        viewModel.saveGroup("Auxilio", setOf("sms-contact"), true)
         viewModel.saveConfiguration(mensaje = "Ayuda", domicilio = "Calle 1")
 
         viewModel.activateAlert()
@@ -172,7 +173,8 @@ class EmergencyViewModelTest {
             EstadoLineas(permisoSmsConcedido = true, lineaPredeterminadaDisponible = true),
         )
 
-        viewModel.saveContact(nombre = "Contacto Auxilio", telefono = "999888777", seleccionado = true)
+        viewModel.saveContact(nombre = "Contacto Auxilio", telefono = "999888777", seleccionado = true, existingId = "sms-contact")
+        viewModel.saveGroup("Auxilio", setOf("sms-contact"), true)
         viewModel.saveConfiguration(
             mensaje = "Necesito ayuda urgente",
             domicilio = "Calle Los Robles 456",
@@ -181,7 +183,7 @@ class EmergencyViewModelTest {
         viewModel.activateAlert()
 
         val state = viewModel.uiState.first()
-        assertEquals("¡Alerta enviada!", state.feedback)
+        assertEquals("Alerta iniciada. Revisa el estado de cada destinatario.", state.feedback)
         assertNotNull("Alert should be active", state.alertState.alerta)
         assertEquals("Necesito ayuda urgente", state.alertState.alerta?.mensaje)
     }
@@ -209,7 +211,8 @@ class EmergencyViewModelTest {
         )
 
         // Trigger alert with 1 contact
-        viewModel.saveContact(nombre = "Contacto", telefono = "123456", seleccionado = true, existingId = "c1")
+        viewModel.saveContact(nombre = "Contacto", telefono = "999888777", seleccionado = true, existingId = "c1")
+        viewModel.saveGroup("Auxilio", setOf("c1"), true)
         viewModel.saveConfiguration(mensaje = "Alerta", domicilio = "Casa")
         viewModel.activateAlert()
 
@@ -236,7 +239,8 @@ class EmergencyViewModelTest {
             EstadoLineas(permisoSmsConcedido = true, lineaPredeterminadaDisponible = true),
         )
 
-        viewModel.saveContact(nombre = "Contacto", telefono = "123456", seleccionado = true, existingId = "c1")
+        viewModel.saveContact(nombre = "Contacto", telefono = "999888777", seleccionado = true, existingId = "c1")
+        viewModel.saveGroup("Auxilio", setOf("c1"), true)
         viewModel.saveConfiguration(mensaje = "Alerta", domicilio = "Casa")
         viewModel.activateAlert()
 
