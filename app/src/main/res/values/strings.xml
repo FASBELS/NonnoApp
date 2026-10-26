@@ -1,3 +1,53 @@
 <resources>
+    <!--Identidad de la aplicación-->
     <string name="app_name">NONNO</string>
+
+    <!--Pantalla de bienvenida-->
+    <string name="welcome_tagline">Siempre cerca</string>
+    <string name="welcome_description">Ayuda y compañía en tu comunidad</string>
+
+    <!--Acciones compartidas entre pantallas-->
+    <string name="login_action">Iniciar sesión</string>
+    <string name="register_action">Crear cuenta</string>
+    <string name="back_action">Volver</string>
+
+    <!--Campos compartidos de autenticación-->
+    <string name="email_label">Correo electrónico</string>
+    <string name="password_label">Contraseña</string>
+    <string name="show_password">Mostrar</string>
+    <string name="hide_password">Ocultar</string>
+
+    <!--Validaciones de autenticación-->
+    <string name="email_error">Ingresa un correo electrónico válido</string>
+    <string name="password_error">Ingresa tu contraseña</string>
+
+    <!--Pantalla de inicio de sesión-->
+    <string name="login_description">Ingresa tus datos para continuar</string>
+    <string name="sign_in_action">Ingresar</string>
+    <string name="go_to_register">¿No tienes una cuenta? Regístrate</string>
+
+    <!--Avisos temporales durante el desarrollo-->
+    <string name="registration_connection_pending">Formulario válido. El registro en el servidor todavía está pendiente</string>
+    <string name="login_connection_pending">Formulario válido. La conexión con el servidor está pendiente</string>
+
+    <!--Pantalla de registro-->
+    <string name="register_description">Completa tus datos para comenzar</string>
+    <string name="register_role_label">Quiero participar como</string>
+    <string name="role_elder">Adulto mayor</string>
+    <string name="role_volunteer">Voluntario</string>
+    <string name="full_name_label">Nombre completo</string>
+    <string name="phone_label">Teléfono</string>
+    <string name="confirm_password_label">Confirmar contraseña</string>
+    <string name="registration_consent">Acepto el tratamiento de mis datos para gestionar mi cuenta en NONNO</string>
+    <string name="volunteer_declaration">La información de identidad del voluntario es declarativa y no representa una verificación oficial de antecedentes.</string>
+    <string name="go_to_login">¿Ya tienes una cuenta? Inicia sesión</string>
+
+    <!--Validaciones del registro-->
+    <string name="full_name_error">Ingresa tu nombre completo</string>
+    <string name="phone_error">Ingresa entre 7 y 15 dígitos, con un signo + opcional al inicio</string>
+    <string name="register_password_error">Usa al menos 8 caracteres</string>
+    <string name="confirm_password_error">Las contraseñas no coinciden</string>
+    <string name="consent_error">Debes aceptar el tratamiento de datos para continuar</string>
+
+    <string name="welcome_logo_description">NONNO, siempre cerca</string>
 </resources>
