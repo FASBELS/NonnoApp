@@ -18,7 +18,10 @@ class EmergencyWidgetProviderTest {
         val widgets = shadowOf(AppWidgetManager.getInstance(app))
         val id = widgets.createWidget(EmergencyWidgetProvider::class.java, android.R.layout.simple_list_item_1)
         val view = widgets.getViewFor(id)
-        assertTrue(view.findViewById<android.view.View>(android.R.id.text1).performClick())
+        val targetId = app.resources.getIdentifier("emergency_widget_activate", "id", app.packageName)
+        val button = (if (targetId != 0) view.findViewById<android.view.View>(targetId) else null)
+            ?: view.findViewById<android.view.View>(android.R.id.text1)
+        assertTrue(requireNotNull(button).performClick())
         val launch = shadowOf(app).nextStartedActivity
         assertEquals(EmergencyActivity::class.java.name, launch.component!!.className)
         assertEquals(EmergencyActivity.ACTION_ACTIVATE, launch.action)
