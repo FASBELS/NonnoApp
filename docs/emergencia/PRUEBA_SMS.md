@@ -12,7 +12,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 .\gradlew.bat :app:installDebug
 ```
 
-Abrir NONNO → Emergencia desde el menú, sin iniciar sesión. El widget NONNO del launcher abre la misma UI en una actividad no exportada. El primer toque al widget intentará activar: si faltan permisos/configuración, la pantalla muestra cómo resolverlos y no envía.
+Abrir NONNO → Emergencia desde la bienvenida, sin iniciar sesión (también está disponible en el menú de pruebas). El widget NONNO del launcher abre la misma UI en una actividad no exportada. El primer toque al widget intentará activar: si faltan permisos/configuración, la pantalla muestra cómo resolverlos y no envía.
 
 1. En Destinatarios, indicar el contacto autorizado y habilitarlo; crear un grupo que lo incluya y seleccionarlo. En Mensaje y domicilio, guardar un texto inequívoco de prueba y una referencia ficticia. Guardar no envía. Revisar el contador y todos los grupos seleccionados antes de activar.
 2. Conceder SEND_SMS desde la explicación que aparece al activar. Denegar debe producir un mensaje útil, sin envío ni historial nuevo. READ_PHONE_STATE se ofrece opcionalmente en Configuración para elegir SIM; sin él se usa la línea predeterminada del sistema.

@@ -4,7 +4,7 @@ El módulo permite avisar por SMS a contactos configurados en el teléfono y abr
 
 ## Configurar antes de una emergencia
 
-1. Abrir NONNO → **Emergencia**, disponible desde el menú sin autenticación.
+1. Abrir NONNO → **Emergencia**, disponible directamente en la bienvenida sin autenticación. También se conserva el acceso desde el menú de pruebas.
 2. Entrar a **Destinatarios** y crear contactos con nombre y teléfono. Se aceptan celulares peruanos de nueve dígitos que empiezan en 9 y números internacionales con prefijo `+` o `00`.
 3. Habilitar los contactos que deben recibir SMS. En **Grupos**, añadirlos a un grupo y seleccionar ese grupo. Según el Entregable 2, un contacto solo recibe la alerta cuando está habilitado y pertenece a un grupo seleccionado. El contador muestra números únicos, no la suma de miembros repetidos.
 4. Elegir un contacto principal para la llamada de respaldo. Esta elección no habilita SMS por sí sola.
@@ -43,7 +43,7 @@ El diseño usa `emergency_widget.xml` de Antigravity y un PendingIntent explíci
 
 Room guarda una base independiente `nonno-emergency.db` dentro de `noBackupFilesDir`, sin respaldo automático ni sincronización con servidor. Salir del módulo o cerrar una sesión no debe borrar sus contactos, configuración ni historial. Borrar datos de Android o desinstalar sí los elimina.
 
-Esta rama conserva el menú provisional sobre el que se entregó la UI; el módulo no consulta credenciales. Una futura navegación autenticada debe mantener la entrada de emergencia fuera del requisito de sesión y no eliminar su base al cerrar sesión.
+La aplicación conserva `AppNavigation` de main con bienvenida, login y registro, e incorpora la ruta `emergency` fuera del requisito de sesión. También hay acceso desde el menú de pruebas del voluntario. Login/registro aún muestran los avisos de conexión pendientes definidos por main; el módulo de emergencia no consulta credenciales. Una futura sesión real no debe eliminar su base al cerrar sesión.
 
 Para consolidar Room con otros módulos, migrar las ocho entidades/DAO y copiar la base preservando claves, historial, segmentos y reserva activa. No usar migración destructiva. La comprobación E-31 requiere la futura migración concreta; no se declara completada anticipadamente.
 

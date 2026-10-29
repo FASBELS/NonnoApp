@@ -13,7 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.nonnoapp.emergency.ui.EmergencyScreen
-import com.example.nonnoapp.ui.theme.NonnoAppTheme
+import com.example.nonnoapp.core.ui.theme.NonnoAppTheme
 import java.util.UUID
 
 /** Private, session-independent widget entry into the same Compose UI used by the app menu. */

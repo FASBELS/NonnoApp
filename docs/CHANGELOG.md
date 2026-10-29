@@ -1,5 +1,42 @@
 # Historial de cambios
 
+## 2026-10-25 — Integración local de autenticación y voluntariado
+
+- Se combinaron las dependencias de navegación, MapLibre y búsqueda sin retirar las de ninguno de los bloques.
+- Se conservó la bienvenida como inicio y se añadió un acceso explícito a la demostración del voluntario, con su menú provisional, proveedor de mapas y navegación de regreso. Este acceso no inicia sesión.
+- Se conservaron las entradas de Fabio y del integrante 3 en este historial.
+- La autenticación real y la integración por roles siguen pendientes.
+
+## 2026-10-25 — Pantallas de autenticación Android — Fabio
+
+### Implementado
+
+- Pantalla de bienvenida con logo NONNO.
+- Pantalla de inicio de sesión con validación de correo y contraseña.
+- Pantalla de registro con selección de adulto mayor o voluntario.
+- Validaciones de nombre, correo, teléfono, contraseña, confirmación y consentimiento.
+- Tarjetas ilustradas para seleccionar el rol.
+- Navegación entre bienvenida, inicio de sesión y registro.
+- Componentes compartidos de fondo decorativo, logo e iconos.
+- Colores y tipografía comunes para las pantallas de autenticación.
+- Incorporación de Navigation Compose al catálogo de dependencias.
+
+### Reorganización
+
+- Se trasladaron Color.kt, Theme.kt y Type.kt desde ui/theme a core/ui/theme.
+- Se actualizaron los paquetes y las referencias del tema.
+
+### Verificación
+
+- Compilación Kotlin de Android completada correctamente.
+- Comprobación manual de las pantallas y los avisos temporales en el emulador.
+
+### Pendiente
+
+- Conectar registro e inicio de sesión con la API.
+- Implementar autenticación y creación de cuentas reales.
+- Completar el contenido de privacidad y su integración con consentimientos.
+
 ## 2026-10-25 — Primer avance del integrante 3
 
 ### Backend: búsqueda, descartes y calificaciones

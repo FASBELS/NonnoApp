@@ -1,6 +1,12 @@
 package com.example.nonnoapp.emergency.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,11 +46,22 @@ class EmergencyUiIntegrationTest {
             lines, FakeCallHelper(PERU_EMERGENCY_NUMBERS), true)
         val id = "ui-test-${java.util.UUID.randomUUID()}"
         val visible = mutableStateOf(true)
+        // Keep both engine and UI observers in a scope that the test can join before closing Room.
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = EmergencyViewModel(container, scope) as T
+        }
+        ViewModelProvider(owner, factory)["emergency-${System.identityHashCode(container)}", EmergencyViewModel::class.java]
         container.repository.saveContact(ContactoEmergencia(id, "Contacto de integración", "999111222", true))
         container.repository.saveGroup(GrupoContacto(id, "Grupo de integración", setOf(id), true))
         container.repository.saveConfiguration(ConfiguracionAlerta("Prueba de integración", "Referencia ficticia"))
         try {
-            compose.setContent { if (visible.value) EmergencyScreen(container) }
+            compose.setContent {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    if (visible.value) EmergencyScreen(container)
+                }
+            }
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Botón de pánico: enviar alerta de emergencia").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Botón de pánico: enviar alerta de emergencia").performScrollTo().performClick()
             compose.waitUntil(15_000) { gateway.dispatched.isNotEmpty() }
@@ -62,8 +79,8 @@ class EmergencyUiIntegrationTest {
                 compose.onNodeWithText("${number.nombre}: ${number.telefono}").performScrollTo().assertIsDisplayed()
             }
         } finally {
-            container.repository.deleteGroup(id)
-            container.repository.deleteContact(id)
+            compose.runOnIdle { visible.value = false; owner.viewModelStore.clear() }
+            compose.waitForIdle()
             scope.coroutineContext.job.cancelAndJoin()
             database.close()
         }
