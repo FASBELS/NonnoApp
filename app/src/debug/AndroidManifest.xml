@@ -1,15 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <application android:name=".demo.DemoApplication" android:allowBackup="false" tools:replace="android:allowBackup">
-        <activity android:name=".MainActivity">
-            <intent-filter tools:node="removeAll" />
-        </activity>
-        <activity android:name=".demo.AdultoMayorDemoActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+    <application android:name=".demo.DemoApplication" android:allowBackup="false"
+        android:networkSecurityConfig="@xml/debug_network_security_config" tools:replace="android:allowBackup">
+        <activity android:name=".demo.AdultoMayorDemoActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

@@ -1,0 +1,63 @@
+x-backend-environment: &backend-environment
+  NONNO_HOST: 0.0.0.0
+  NONNO_PORT: 8080
+  NONNO_DB_URL: jdbc:postgresql://postgres:5432/nonno
+  NONNO_DB_USER: nonno
+  NONNO_DB_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD}
+  NONNO_JWT_SECRET: ${NONNO_JWT_SECRET:?Set NONNO_JWT_SECRET}
+  NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno-local}
+  NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
+  NONNO_MIGRATION_LOCATION: filesystem:/opt/nonno/sql
+  NONNO_GEOCODING_CACHE_DIR: /opt/nonno/geocoding-cache
+  NONNO_GEOCODING_PROVIDER_URL: ${NONNO_GEOCODING_PROVIDER_URL:-https://nominatim.openstreetmap.org/search}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: nonno
+      POSTGRES_USER: nonno
+      POSTGRES_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - nonno_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nonno -d nonno"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile
+    image: nonno-backend:local
+    command: ["--migrate-only"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *backend-environment
+    volumes:
+      - ../sql:/opt/nonno/sql:ro
+
+  backend:
+    image: nonno-backend:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment: *backend-environment
+    volumes:
+      - ../sql:/opt/nonno/sql:ro
+      - geocoding_cache:/opt/nonno/geocoding-cache
+    ports:
+      - "127.0.0.1:8088:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  nonno_postgres:
+  geocoding_cache:

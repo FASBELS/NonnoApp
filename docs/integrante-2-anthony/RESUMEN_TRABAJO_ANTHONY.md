@@ -88,3 +88,11 @@ Para actualizar la instalación debug desde PowerShell, con el celular conectado
 ```
 
 Si Xiaomi rechaza la instalación, revisar Depuración USB e «Instalar vía USB» en opciones de desarrollador y aceptar la confirmación del teléfono. El APK debug es para desarrollo. Las capturas de `evidencias/` son históricas y pueden no reflejar el último diseño; algunas pueden mostrar avisos del emulador.
+
+## Merge de `origin/main` — 29 de octubre de 2026
+
+Se combinaron las dependencias Android, los permisos y módulos `:backend` y `:files-service`; se preservó la navegación de bienvenida/autenticación del equipo como entrada principal y la actividad debug del adulto mayor como acceso independiente. Se conservaron el servicio de recordatorios, la seguridad de red debug y las configuraciones de Room. Se corrigieron definiciones duplicadas de OkHttp y Exposed en el catálogo. La actividad de Anthony no está todavía integrada en la navegación de la cuenta real.
+
+Al inspeccionar el código incorporado se detectó que el backend expone `/v1/requests` y operaciones PUT de cancelación/finalización, mientras que el cliente de Anthony consume `/v1/solicitudes` y PATCH. El backend usa un objeto `location`, identifica al actor mediante JWT y tiene un modelo de descripción; hay que acordar también el manejo de audio y la recuperación idempotente antes de activar sincronización real. Cambiar solo las rutas no resuelve estas diferencias.
+
+Reparto para la siguiente integración: Anthony adapta su cliente, mapeo y flujo local al contrato acordado; Andre define e implementa con él el contrato de solicitudes, audio, idempotencia y autorización; Fabio integra sesión, usuario y navegación; Juan conecta los eventos y calificación; Adrian coordina emergencia y persistencia compartida. La biblioteca `:files-service` se conserva separada: su incorporación real al backend debe acordarse y probarse, no se asume que ya esté montada.

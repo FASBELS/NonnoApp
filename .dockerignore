@@ -1,0 +1,17 @@
+.git
+.gradle
+.idea
+app
+docs
+sql
+tmp
+**/.env*
+**/backups
+backend/src
+backend/build/classes
+backend/build/distributions
+backend/build/kotlin
+backend/build/libs
+backend/build/reports
+backend/build/test-results
+backend/build/tmp
