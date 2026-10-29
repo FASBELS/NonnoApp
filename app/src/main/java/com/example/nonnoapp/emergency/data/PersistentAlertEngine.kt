@@ -1,0 +1,107 @@
+package com.example.nonnoapp.emergency.data
+
+import com.example.nonnoapp.emergency.domain.*
+import com.example.nonnoapp.emergency.telephony.*
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+class PersistentAlertEngine(
+    private val store: AlertStore,
+    private val gateway: SmsGateway,
+    private val lines: SimLineProvider,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val callbackTimeoutMillis: Long = 120_000,
+    private val demonstration: Boolean = false,
+) : AlertEngine {
+    private val selectedId = MutableStateFlow<String?>(null)
+    override val state: StateFlow<EstadoAlerta> = combine(store.history, store.activeAlertId, selectedId) { history, active, selected ->
+        EstadoAlerta(history.find { it.id == (active ?: selected) } ?: history.firstOrNull(), demonstration)
+    }.stateIn(scope, SharingStarted.Eagerly, EstadoAlerta(demostracion = demonstration))
+
+    init {
+        scope.launch {
+            while (isActive) {
+                store.expire(now())
+                delay(15_000)
+            }
+        }
+    }
+
+    override suspend fun activate(origen: OrigenAlerta): ResultadoActivacion {
+        store.expire(now())
+        store.activeAlertId.first()?.let { return ResultadoActivacion.Rechazada(FalloValidacion.AlertaYaActiva(it)) }
+        val setup = store.setup()
+        val config = setup.configuration
+        val recipients = selectedEmergencyRecipients(setup.contacts, setup.groups)
+        val missing = buildSet {
+            if (config?.mensaje.isNullOrBlank()) add(MotivoConfiguracion.MENSAJE_VACIO)
+            if (config?.referenciaDomicilio.isNullOrBlank()) add(MotivoConfiguracion.DOMICILIO_VACIO)
+            if (recipients.isEmpty()) add(MotivoConfiguracion.SIN_DESTINATARIOS)
+        }
+        if (missing.isNotEmpty()) return ResultadoActivacion.Rechazada(FalloValidacion.FaltaConfiguracion(missing))
+        val configured = requireNotNull(config)
+        val alert = AlertaLocal(UUID.randomUUID().toString(), now(), origen, configured.mensaje,
+            configured.referenciaDomicilio, configured.subscriptionId,
+            recipients.map { ResultadoDestinatario(it.id, it.nombre, it.telefono) })
+        return prepareAndDispatch(alert, retry = false)
+    }
+
+    override suspend fun retryFailed(alertaId: String): ResultadoActivacion {
+        store.expire(now())
+        store.activeAlertId.first()?.let { return ResultadoActivacion.Rechazada(FalloValidacion.AlertaYaActiva(it)) }
+        val old = store.find(alertaId) ?: return ResultadoActivacion.Rechazada(FalloValidacion.AlertaNoEncontrada(alertaId))
+        if (old.destinatarios.none { it.estado == EstadoDestinatario.ERROR }) {
+            return ResultadoActivacion.Rechazada(FalloValidacion.SinDestinatariosFallidos)
+        }
+        return prepareAndDispatch(old.copy(destinatarios = old.destinatarios.map {
+            if (it.estado == EstadoDestinatario.ERROR) it.copy(estado = EstadoDestinatario.EN_PROCESO, intento = it.intento + 1, error = null) else it
+        }), retry = true)
+    }
+
+    private suspend fun prepareAndDispatch(alert: AlertaLocal, retry: Boolean): ResultadoActivacion {
+        lines.refresh()
+        val available = lines.state.value
+        if (!available.permisoSmsConcedido) return ResultadoActivacion.Rechazada(FalloValidacion.FaltaPermiso("android.permission.SEND_SMS"))
+        val present = if (alert.subscriptionId == null) available.lineaPredeterminadaDisponible
+            else available.lineas.any { it.subscriptionId == alert.subscriptionId } ||
+                (!available.permisoLeerLineasConcedido && gateway.resolveSubscriptionId(null) == alert.subscriptionId && available.lineaPredeterminadaDisponible)
+        if (!present) return ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(alert.subscriptionId))
+        val subscription: Int
+        val parts: List<String>
+        try {
+            subscription = gateway.resolveSubscriptionId(alert.subscriptionId)
+                ?: return ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(alert.subscriptionId))
+            parts = gateway.divideMessage("${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}", subscription)
+            if (parts.isEmpty()) return ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(subscription))
+        } catch (_: SecurityException) {
+            return ResultadoActivacion.Rechazada(FalloValidacion.FaltaPermiso("android.permission.SEND_SMS"))
+        } catch (_: IllegalArgumentException) {
+            return ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(alert.subscriptionId))
+        } catch (_: UnsupportedOperationException) {
+            return ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(alert.subscriptionId))
+        }
+        val dispatches = alert.destinatarios.filter { it.estado == EstadoDestinatario.EN_PROCESO }.map {
+            SmsDispatch(UUID.randomUUID().toString(), it.telefono, subscription, parts)
+        }
+        // Once reserved, sending belongs to the module scope rather than an Activity's lifecycle.
+        return withContext(NonCancellable) {
+            val failure = store.reserve(PreparedAlert(alert.copy(subscriptionId = subscription), dispatches, now() + callbackTimeoutMillis), retry)
+            if (failure != null) ResultadoActivacion.Rechazada(failure) else {
+                selectedId.value = alert.id
+                scope.launch {
+                    // Fan out without waiting for another recipient's result or response.
+                    dispatches.forEach { dispatch -> launch {
+                        try { gateway.send(dispatch) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { store.fail(dispatch.token, "No se pudo enviar. Revisa permiso, línea, cobertura y saldo.") }
+                    } }
+                }
+                ResultadoActivacion.Iniciada(alert.id)
+            }
+        }
+    }
+
+    suspend fun report(value: SmsReport) { store.report(value) }
+}

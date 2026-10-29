@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Módulo de Emergencia — Antigravity (UI y Widget) -->
+    <string name="emergency_app_name">Nonno Emergencia</string>
+    <string name="emergency_sos_title">SOS EMERGENCIA</string>
+    <string name="emergency_sos_subtitle">Tocar para enviar alerta</string>
+    <string name="emergency_widget_content_description">Botón de pánico de emergencia Nonno: toque para enviar auxilio inmediato a sus contactos</string>
+    <string name="emergency_widget_preview_sub">Envía SMS de auxilio a tus contactos</string>
+    <string name="emergency_permission_title">Permiso necesario para emergencias</string>
+    <string name="emergency_permission_sms_rationale">Para enviar mensajes de texto (SMS) a tus familiares cuando presiones el botón de emergencia, Nonno necesita permiso para enviar SMS desde tu teléfono. Nonno no usa internet ni envía datos fuera de tu teléfono.</string>
+    <string name="emergency_permission_grant">Permitir envío de SMS</string>
+    <string name="emergency_permission_cancel">Cancelar</string>
+    <string name="emergency_permission_denied_title">Permiso de SMS denegado</string>
+    <string name="emergency_permission_denied_desc">Sin este permiso, la aplicación no podrá enviar los mensajes de auxilio en una emergencia.\n\nPara activarlo:\n1. Toca \"Abrir Ajustes\"\n2. Entra a \"Permisos\"\n3. Activa \"SMS\"</string>
+    <string name="emergency_permission_open_settings">Abrir Ajustes</string>
+</resources>

@@ -38,7 +38,8 @@ fun WelcomeScreen(
     onLoginClick: () -> Unit,
     onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onVolunteerDemoClick: () -> Unit = {}
+    onVolunteerDemoClick: () -> Unit = {},
+    onEmergencyClick: () -> Unit = {}
 ) {
     val navy = MaterialTheme.colorScheme.onSurface
     val blue = MaterialTheme.colorScheme.primary
@@ -64,7 +65,18 @@ fun WelcomeScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            OutlinedButton(
+                onClick = onEmergencyClick,
+                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828))
+            ) {
+                Text(stringResource(R.string.emergency_core_open), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Button(
                 onClick = onLoginClick,

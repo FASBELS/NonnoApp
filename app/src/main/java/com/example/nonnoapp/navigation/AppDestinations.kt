@@ -7,4 +7,5 @@ object AppDestinations {
     const val DEMO_MENU = "demo_menu"
     const val VOLUNTEER_DEMO = "volunteer_demo"
     const val REGISTER = "register"
+    const val EMERGENCY = "emergency"
 }
