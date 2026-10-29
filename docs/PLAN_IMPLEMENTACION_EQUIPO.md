@@ -6,6 +6,18 @@ Implementar NONNO como aplicación Android nativa en Kotlin, con API Ktor y Post
 
 El proyecto parte de la plantilla inicial de Jetpack Compose. La distribución considera cinco integrantes con disponibilidad equivalente, identificados como **Integrante 1 a 5**.
 
+### Asignación de nombres y guía individual
+
+| Integrante | Nombre |
+|---|---|
+| 1 | Fabio |
+| 2 | Anthony |
+| 3 | Juan |
+| 4 | Adrian |
+| 5 | Andre |
+
+El trabajo actual se centra en **Anthony — Integrante 2**. Su [guía paso a paso](integrante-2-anthony/README.md) detalla archivos, dependencias, integración y la meta de un primer 50% demostrable con datos de prueba. Las imágenes de sus interfaces se colocan en [referencias del Integrante 2](referencias/integrante-2-anthony/README.md). Esa meta no indica que el código ya esté implementado.
+
 Cada persona será responsable de implementar, probar, documentar e integrar su bloque. La equidad se evaluará por complejidad, esfuerzo y riesgos técnicos, no por cantidad de pantallas.
 
 | Integrante | Responsabilidad principal | Entrega central |
