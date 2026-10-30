@@ -42,22 +42,26 @@ import java.util.Locale
 @Composable
 internal fun AgendaMenuScreen(recordatorios: () -> Unit, solicitudes: () -> Unit) {
     Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        AgendaTile("Mi agenda", "Ver y crear mis recordatorios", AzulAgenda, R.drawable.adulto_agenda, recordatorios, "mi_agenda")
-        AgendaTile("Solicitudes", "Consultar mis pedidos de ayuda", AccionPrincipal, R.drawable.adulto_compania, solicitudes, "mis_solicitudes")
+        AgendaTile("Mi agenda", "Ver y crear mis recordatorios", R.drawable.adulto_agenda, recordatorios, "mi_agenda")
+        AgendaTile("Solicitudes", "Consultar mis pedidos de ayuda", R.drawable.adulto_compania, solicitudes, "mis_solicitudes")
     }
 }
 
-@Composable private fun AgendaTile(titulo: String, ayuda: String, color: Color, icon: Int, click: () -> Unit, tag: String) {
-    Card(onClick = click, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = color, contentColor = Color.White), elevation = CardDefaults.cardElevation(3.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 164.dp).testTag(tag)) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(painterResource(icon), null, Modifier.size(52.dp), tint = Color.White)
-            Text(titulo, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            Text(ayuda, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+@Composable private fun AgendaTile(titulo: String, ayuda: String, icon: Int, click: () -> Unit, tag: String) {
+    OutlinedCard(onClick = click, shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 144.dp).testTag(tag)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 144.dp).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(36.dp), tint = ApoyoColors.Principal) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(titulo, style = MaterialTheme.typography.titleLarge)
+                Text(ayuda, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
-
 @Composable
 internal fun RecordatoriosScreen(rows: List<Recordatorio>, disponible: Boolean, error: String?, crear: () -> Unit, editar: (String) -> Unit, eliminar: (String) -> Unit, restaurar: () -> Unit) {
     var borrar by remember { mutableStateOf<Recordatorio?>(null) }
@@ -184,7 +188,7 @@ internal fun RecordatorioEditorScreen(row: Recordatorio?, editando: Boolean, ui:
 @Composable
 internal fun SolicitudGuardadaScreen(row: com.example.nonnoapp.feature.adultomayor.domain.Solicitud?, inicio: () -> Unit, detalle: () -> Unit) {
     val confirmada = row?.sincronizacion == com.example.nonnoapp.feature.adultomayor.domain.EstadoSincronizacion.CONFIRMADA
-    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(3.dp)) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Surface(shape = CircleShape, color = ApoyoColors.FondoExito, modifier = Modifier.size(104.dp)) { Box(contentAlignment = Alignment.Center) { Text("✓", style = MaterialTheme.typography.headlineLarge, color = ApoyoColors.Confirmar) } }

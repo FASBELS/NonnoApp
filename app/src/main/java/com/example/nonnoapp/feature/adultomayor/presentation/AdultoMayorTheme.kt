@@ -22,7 +22,7 @@ object ApoyoColors {
     val Servicios = Color(0xFF357448)
     val Compania = Color(0xFF876A09)
     val Otro = Color(0xFF256C80)
-    val Principal = Color(0xFF1565C0)
+    val Principal = Color(0xFF1761AD)
     val Confirmar = Color(0xFF2E7D32)
     val FondoExito = Color(0xFFE8F5E9)
     val Destructivo = Color(0xFFB3261E)
@@ -48,14 +48,14 @@ fun AdultoMayorTheme(content: @Composable () -> Unit) {
         primary = ApoyoColors.Principal, onPrimary = Color.White,
         primaryContainer = Color(0xFFE3EFFF), onPrimaryContainer = Color(0xFF14365D),
         secondary = Color(0xFF456078), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE6EFF8), onSecondaryContainer = Color(0xFF243747),
-        background = Color(0xFFF5F7FA), onBackground = Color(0xFF20252A),
-        surface = Color.White, onSurface = Color(0xFF20252A),
-        surfaceVariant = Color(0xFFEAF0F6), onSurfaceVariant = Color(0xFF495563),
+        secondaryContainer = Color(0xFFEAF3FC), onSecondaryContainer = Color(0xFF102E5A),
+        background = Color.White, onBackground = Color(0xFF102E5A),
+        surface = Color.White, onSurface = Color(0xFF102E5A),
+        surfaceVariant = Color(0xFFF0F7FD), onSurfaceVariant = Color(0xFF53617E),
         surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F9FC),
         surfaceContainer = Color(0xFFF0F4F8), surfaceContainerHigh = Color(0xFFE8EEF5),
         surfaceContainerHighest = Color(0xFFE0E8F1), surfaceTint = Color.Transparent,
-        outline = Color(0xFF697887), outlineVariant = Color(0xFFCAD3DD),
+        outline = Color(0xFF697887), outlineVariant = Color(0xFFDCE7F4),
         error = Color(0xFFB3261E), onError = Color.White,
     )
     MaterialTheme(colorScheme = colors, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp)), typography = Typography(
@@ -119,4 +119,3 @@ fun ErrorCampo.label() = when (this) {
     ErrorCampo.TEXTO_INVALIDO -> R.string.adulto_error_texto
     ErrorCampo.AUDIO_INVALIDO -> R.string.adulto_error_audio
 }
-

@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.nonnoapp.MainMenuPlaceholder
 import com.example.nonnoapp.volunteer.VolunteerScreen
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun AppNavigation(
@@ -28,6 +30,9 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val adultDemoIntent = Intent().setClassName(context.packageName, "com.example.nonnoapp.demo.AdultoMayorDemoActivity")
+    val adultDemoAvailable = adultDemoIntent.resolveActivity(context.packageManager) != null
 
     val loginPending = stringResource(
         R.string.login_connection_pending
@@ -66,6 +71,7 @@ fun AppNavigation(
                     Text(stringResource(R.string.back_action))
                 }
                 MainMenuPlaceholder(
+                    onOpenAdultDemo = if (adultDemoAvailable) ({ context.startActivity(adultDemoIntent) }) else null,
                     onOpenVolunteerTest = {
                         navController.navigate(AppDestinations.VOLUNTEER_DEMO) { launchSingleTop = true }
                     },

@@ -3,6 +3,7 @@ package com.example.nonnoapp.feature.adultomayor.presentation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,8 +46,15 @@ internal fun SolicitudFormScreen(
 ) {
     val form = ui.formulario
     var escribir by rememberSaveable(form.categoria) { mutableStateOf(form.descripcion.isNotBlank()) }
+    val lista = rememberLazyListState()
+    LaunchedEffect(ui.intentosValidacion) {
+        if (ui.validacionActiva && !ui.errores.esValido) {
+            if (ui.errores.descripcion != null || ui.errores.categoria != null) lista.animateScrollToItem(0)
+            else if (lista.layoutInfo.totalItemsCount > 0) lista.animateScrollToItem(lista.layoutInfo.totalItemsCount - 1)
+        }
+    }
     Column(Modifier.widthIn(max = 600.dp).fillMaxSize().imePadding()) {
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("form_lista"),
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("form_lista"), state = lista,
         contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { Text("Solicitar ayuda · " + stringResource(form.categoria?.label() ?: R.string.adulto_categoria),
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
@@ -125,8 +133,12 @@ internal fun SolicitudFormScreen(
             }
         }
     }
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (localizando) {
+                Text("Obteniendo ubicación. Espera un momento para enviar.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
             if (!ui.grabando) Button(onClick = enviar, enabled = !ui.guardando && !localizando, shape = RoundedCornerShape(12.dp), colors = coloresConfirmar(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("guardar_solicitud")) {
                 Text(if (ui.guardando) "Guardando…" else "Enviar solicitud")

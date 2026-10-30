@@ -110,7 +110,7 @@ fun AdultoMayorRoute(
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
     AdultoMayorTheme {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
-            if (ui.pantalla != Pantalla.INICIO) Surface(shadowElevation = 1.dp) {
+            if (ui.pantalla != Pantalla.INICIO) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Saludo(nombre, Modifier.weight(1f), false)
@@ -122,7 +122,8 @@ fun AdultoMayorRoute(
                 }
             }
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+                AdultoMayorBackdrop(Modifier.matchParentSize())
                 when (ui.pantalla) {
                     Pantalla.INICIO -> InicioAdultoMayorScreen(nombre, viewModel::nueva, viewModel::agenda, false) {
                         integraciones.onEmergencia?.let { action -> TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.adulto_emergencia)) } }
@@ -210,7 +211,7 @@ internal fun InicioAdultoMayorScreen(
             }
             item {
                 Button(onClick = { elegir(CategoriaAyuda.OTRO) }, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("categoria_OTRO"),
-                    shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = ApoyoColors.Otro),
+                    shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = ApoyoColors.Otro, contentColor = Color.White),
                     contentPadding = PaddingValues(16.dp)) {
                     Icon(painterResource(R.drawable.adulto_otro), null, Modifier.size(32.dp), tint = Color.White)
                     Spacer(Modifier.width(12.dp))
@@ -225,8 +226,8 @@ internal fun InicioAdultoMayorScreen(
 
 @Composable private fun Saludo(nombre: String, modifier: Modifier = Modifier, esDemo: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(48.dp)) {
-            Box(contentAlignment = Alignment.Center) { Text(nombre.take(1), style = MaterialTheme.typography.titleLarge) }
+        Surface(shape = CircleShape, color = Color(0xFFD4E7FA), border = BorderStroke(1.dp, Color(0xFF9EBFE0)), modifier = Modifier.size(48.dp)) {
+            Box(contentAlignment = Alignment.Center) { Text(nombre.take(1), color = Color(0xFF102E5A), style = MaterialTheme.typography.titleLarge) }
         }
         Column {
             Text(nombre, style = MaterialTheme.typography.titleLarge)
@@ -237,7 +238,7 @@ internal fun InicioAdultoMayorScreen(
 
 @Composable private fun AgendaButton(agenda: () -> Unit, enabled: Boolean = true) {
     FilledTonalButton(onClick = agenda, enabled = enabled, modifier = Modifier.heightIn(min = 60.dp).testTag("abrir_agenda"), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Icon(painterResource(R.drawable.adulto_agenda), null, Modifier.size(26.dp))
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.adulto_agenda))
@@ -336,5 +337,3 @@ internal fun InicioAdultoMayorScreen(
 @Preview(name = "Inicio 360", widthDp = 360, heightDp = 820, showBackground = true)
 @Preview(name = "Texto grande", widthDp = 360, heightDp = 820, fontScale = 2f, showBackground = true)
 @Composable private fun InicioPreview() { AdultoMayorTheme { Surface { InicioAdultoMayorScreen("José", {}, {}, true) } } }
-
-

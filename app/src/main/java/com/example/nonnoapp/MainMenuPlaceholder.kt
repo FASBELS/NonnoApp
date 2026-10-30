@@ -17,12 +17,19 @@ import androidx.compose.ui.unit.dp
 
 /** Temporary entry point, to be replaced by the teammate responsible for app navigation. */
 @Composable
-internal fun MainMenuPlaceholder(onOpenVolunteerTest: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MainMenuPlaceholder(onOpenVolunteerTest: () -> Unit, modifier: Modifier = Modifier, onOpenAdultDemo: (() -> Unit)? = null) {
     Surface(modifier.fillMaxSize(), color = Color.White, contentColor = Color(0xFF09265E)) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically)) {
             Text("NONNO", style = MaterialTheme.typography.headlineLarge)
             Text("Menú principal provisional", style = MaterialTheme.typography.titleMedium)
             Text("Selecciona una opción para continuar.", color = Color(0xFF53617E))
+            if (onOpenAdultDemo != null) {
+                Button(onClick = onOpenAdultDemo, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)) {
+                    Text("Probar módulo del adulto mayor")
+                }
+                Text("La prueba del adulto mayor guarda las solicitudes en este dispositivo.", color = Color(0xFF53617E))
+            }
             Button(onClick = onOpenVolunteerTest, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B73D1), contentColor = Color.White)) {
                 Text("Probar módulo del voluntario")
