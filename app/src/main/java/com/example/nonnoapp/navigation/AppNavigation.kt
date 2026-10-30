@@ -2,8 +2,10 @@ package com.example.nonnoapp.navigation
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,6 +24,8 @@ import com.example.nonnoapp.MainMenuPlaceholder
 import com.example.nonnoapp.volunteer.VolunteerScreen
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
+import com.example.nonnoapp.emergency.EmergencyContainer
+import com.example.nonnoapp.emergency.ui.EmergencyScreen
 
 @Composable
 fun AppNavigation(
@@ -48,6 +52,9 @@ fun AppNavigation(
     ) {
         composable(AppDestinations.WELCOME) {
             WelcomeScreen(
+                onEmergencyClick = {
+                    navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
+                },
                 onVolunteerDemoClick = {
                     navController.navigate(AppDestinations.DEMO_MENU) { launchSingleTop = true }
                 },
@@ -75,6 +82,9 @@ fun AppNavigation(
                     onOpenVolunteerTest = {
                         navController.navigate(AppDestinations.VOLUNTEER_DEMO) { launchSingleTop = true }
                     },
+                    onOpenEmergencyTest = {
+                        navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
+                    },
                     modifier = Modifier.fillMaxWidth().weight(1f)
                 )
             }
@@ -86,6 +96,18 @@ fun AppNavigation(
                     Text(stringResource(R.string.back_to_demo_menu))
                 }
                 VolunteerScreen(modifier = Modifier.fillMaxWidth().weight(1f))
+            }
+        }
+
+        // Available without credentials; leaving this route never clears the local emergency data.
+        composable(AppDestinations.EMERGENCY) {
+            val context = LocalContext.current.applicationContext
+            val container = remember(context) { EmergencyContainer.from(context) }
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = { navController.popBackStack() }) {
+                    Text(stringResource(R.string.back_action))
+                }
+                EmergencyScreen(container = container, modifier = Modifier.fillMaxWidth().weight(1f))
             }
         }
 

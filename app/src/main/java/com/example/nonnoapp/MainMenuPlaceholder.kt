@@ -17,7 +17,12 @@ import androidx.compose.ui.unit.dp
 
 /** Temporary entry point, to be replaced by the teammate responsible for app navigation. */
 @Composable
-internal fun MainMenuPlaceholder(onOpenVolunteerTest: () -> Unit, modifier: Modifier = Modifier, onOpenAdultDemo: (() -> Unit)? = null) {
+internal fun MainMenuPlaceholder(
+    onOpenVolunteerTest: () -> Unit,
+    onOpenEmergencyTest: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenAdultDemo: (() -> Unit)? = null,
+) {
     Surface(modifier.fillMaxSize(), color = Color.White, contentColor = Color(0xFF09265E)) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically)) {
             Text("NONNO", style = MaterialTheme.typography.headlineLarge)
@@ -33,6 +38,10 @@ internal fun MainMenuPlaceholder(onOpenVolunteerTest: () -> Unit, modifier: Modi
             Button(onClick = onOpenVolunteerTest, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B73D1), contentColor = Color.White)) {
                 Text("Probar módulo del voluntario")
+            }
+            Button(onClick = onOpenEmergencyTest, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White)) {
+                Text("🚨 Emergencia")
             }
         }
     }

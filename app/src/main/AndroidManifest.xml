@@ -18,6 +18,11 @@
     </queries>
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- emergency:start -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- emergency:end -->
 
 
     <application
@@ -39,6 +44,17 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- emergency:start -->
+        <activity android:name=".emergency.EmergencyActivity" android:exported="false"
+            android:launchMode="singleTop" />
+        <receiver android:name=".emergency.telephony.SmsResultReceiver" android:exported="false" />
+        <receiver android:name=".emergency.widget.EmergencyWidgetProvider" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/emergency_widget_core_info" />
+        </receiver>
+        <!-- emergency:end -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
