@@ -17,9 +17,12 @@ class AndroidSimLineProvider(context: Context) : SimLineProvider {
     override suspend fun refresh() {
         val sms = granted(Manifest.permission.SEND_SMS)
         val read = granted(Manifest.permission.READ_PHONE_STATE)
-        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING)) {
+        // Some OEM builds (including some Xiaomi ROMs) omit the API 33 messaging feature flag
+        // even though the device has a working cellular radio and can send SMS. Check the
+        // longstanding telephony feature and let SubscriptionManager/SmsManager verify the line.
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
             mutable.value = EstadoLineas(permisoSmsConcedido = sms, permisoLeerLineasConcedido = read,
-                motivo = "Este dispositivo no ofrece telefonía SMS.")
+                motivo = "Este dispositivo no ofrece telefonía móvil.")
             return
         }
         val defaultId = SubscriptionManager.getDefaultSmsSubscriptionId()
