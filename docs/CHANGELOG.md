@@ -1,3 +1,55 @@
+## 2026-10-29 — Integración del adulto mayor y emergencia; compatibilidad SMS
+
+### Integración local
+
+- Se combinó `origin/main` con `ramaAn` en el commit `0298db4`. Se incorporó el módulo de emergencia de Adrian: persistencia Room local, contactos/configuración, motor de SMS, estados por destinatario, permisos, actividad, widget, documentación y pruebas.
+- Se resolvieron conflictos en `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `MainMenuPlaceholder.kt`, `AppNavigation.kt` y `gradle/libs.versions.toml`. Se conservaron las entradas debug del adulto mayor y emergencia, sus permisos/servicios/receivers y dependencias de ambos módulos.
+- Después de resolver el merge, `:app:assembleDebug` y `:app:testDebugUnitTest` finalizaron con `BUILD SUCCESSFUL`.
+
+### Incidencia SMS y solución
+
+- En el Xiaomi Redmi 13, el permiso aparecía concedido y había una SIM activa, pero el SOS era rechazado con «Línea SMS no disponible» y la configuración mostraba «Este dispositivo no ofrece telefonía SMS».
+- La causa estaba en `AndroidSimLineProvider`: se usaba `FEATURE_TELEPHONY_MESSAGING` como bloqueo previo y la ROM no anuncia esa característica, así que el código no llegaba a consultar `SubscriptionManager`.
+- Se cambió solo esa detección a `FEATURE_TELEPHONY`. El resto del flujo de selección de SIM, permisos, `SmsManager` y envío se conservó.
+- `:app:testDebugUnitTest` pasó tras el cambio. Anthony instaló la versión en el Xiaomi y confirmó manualmente que SOS funciona con su SIM activa. La validación cubre ese dispositivo y escenario, no todos los modelos u operadores.
+
+### Estado del módulo del adulto mayor — Anthony (Integrante 2)
+
+- Inicio y categorías de ayuda accesibles; formulario para escribir o grabar solicitud, escuchar/regrabar audio, consentimiento de ubicación y validaciones.
+- Persistencia local de solicitudes con Room y audio privado; pantallas de solicitudes guardadas, activas, historial y detalle. La confirmación local se distingue de la confirmación remota.
+- Sincronización Android preparada con WorkManager, reintentos e identificador de operación estable; aún requiere contrato final y conexión a API/sesión reales.
+- Agenda separada de solicitudes con recordatorios locales, fecha/hora, alarmas, edición/eliminación y lectura TTS.
+- Tema claro legible, colores originales de categorías y fondo decorativo celeste inspirado en referencias. Se ajustaron zona inferior, avatar, línea del panel de envío y duplicación del mensaje de validación.
+- `:files-service` es biblioteca Ktor preparada para archivos privados; aún no está montada en el backend.
+- La actividad `src/debug` sirve para demostración local y no representa autenticación, servidor ni comunicación real con voluntarios.
+
+### Responsabilidades para la integración completa
+
+| Integrante | Acciones pendientes de su responsabilidad | Coordinación | Criterio para cerrar |
+|---|---|---|---|
+| **1 — Fabio** | Conectar login/registro, sesión/JWT y navegación real por rol. Proveer URL/API, sesión vigente, dependencias del `AdultoMayorRuntime` y aislamiento/cierre de sesión. Añadir las entradas finales de voluntario y emergencia. | Con Anthony: contrato de sesión y ciclo de vida de repositorio/agenda. Con Andre: claims, expiración y `401`. Con Juan/Adrian: navegación por rol. | Cada usuario entra a su módulo con sesión real; cerrar sesión limpia datos/trabajos privados. Emergencia local sigue disponible conforme al diseño del módulo. |
+| **2 — Anthony** | Mantener solicitudes, audio/ubicación, Room, recordatorios y sincronización. Adaptar `SolicitudesApi`, DTO/mapeos y reconciliación al contrato acordado. Conectar cambios/calificación de Juan. Coordinar esquemas/permisos compartidos sin asumir el módulo ajeno. | Con Andre: rutas, payload, estados, idempotencia, paginación y archivos. Con Fabio: sesión y propietario. Con Juan: callback/Flow de cambios y calificación. Con Adrian: manifiesto, permisos y Room. | Solicitud de texto/audio se guarda localmente y se sincroniza exactamente una vez; reintentos recuperan resultado y muestran estado remoto. Agenda queda por usuario. |
+| **3 — Juan** | Conectar módulo Android de voluntario a sesión real; integrar búsqueda, aceptación/descarte, tareas, calificación del adulto mayor, eventos WebSocket/FCM y recuperación REST tras reconexión. | Con Fabio: sesión/navegación. Con Anthony: actualización de solicitudes y calificación. Con Andre: endpoints, autorización, eventos y notificaciones. | Voluntario real puede aceptar una solicitud disponible; adulto mayor ve cambios y solo califica una solicitud propia finalizada. |
+| **4 — Adrian** | Módulo base de emergencia ya está en `main` y `ramaAn`. Completar punto de entrada en navegación definitiva y verificar widget, configuración, estados del SMS y permisos en dispositivos reales. Mantener el flujo local independiente de backend. | Con Fabio: acceso desde navegación final. Con Anthony: convivencia de Room/manifiesto y confirmación de la corrección SMS en la integración. Adrian conserva propiedad del módulo de emergencia. | SOS y widget se prueban con SIM física, errores por destinatario visibles, datos sobreviven reinicio y no interfieren con agenda/solicitudes. |
+| **5 — Andre** | Definir/implementar contrato final de solicitudes en Ktor/PostgreSQL, autorización, idempotencia, transiciones, ubicación y eventos. Montar `:files-service` o proporcionar solución acordada de archivos de audio. | Con Anthony: DTO, verbos/rutas, errores, audio e idempotencia. Con Juan: aceptación/calificación/eventos. Con Fabio: JWT/claims. | Pruebas de API verifican propietario/rol, creación idempotente, transiciones válidas, eventos y acceso privado a audio; la app Android sincroniza contra el servidor real. |
+
+### Orden de integración sugerido
+
+1. Acordar ejemplos JSON, JWT, rutas, estados, errores, ubicación, `operationId` y audio entre Fabio, Anthony, Juan y Andre.
+2. Fabio conecta sesión real y navegación; mantener demostraciones debug separadas.
+3. Andre termina API/persistencia; Anthony adapta Room/Retrofit/Worker y valida sin red, reintentos y sesión expirada.
+4. Andre monta archivos privados; Anthony comprueba carga, asociación y descarga de voz autorizada.
+5. Juan conecta voluntario, cambios y calificación. Adrian termina navegación/widget y pruebas de emergencia. Cada uno mantiene sus archivos/validaciones de dominio.
+6. El equipo ejecuta compilación, unitarias, instrumentadas con dispositivo, pruebas de API y recorrido manual integrado antes de desplegar.
+7. Integrar por PR pequeño; cambios en navegación, Gradle, manifest o esquemas Room se revisan con responsables de esos archivos.
+
+### Estado remoto
+
+- El commit `7312b3b` subió la corrección SMS y la documentación a `ramaAn` y luego avanzó `main`; al cerrar esta entrada, `origin/ramaAn` y `origin/main` apuntan a ese commit.
+- Esta entrada concentra el registro previamente mantenido en `docs/integrante-2-anthony/RESUMEN_TRABAJO_ANTHONY.md`. El changelog queda como registro de avances del equipo; el documento duplicado de Anthony se retira.
+
+---
+
 # Historial de cambios
 
 ## 2026-10-25 — Integración local de autenticación y voluntariado
