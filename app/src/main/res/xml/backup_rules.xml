@@ -6,6 +6,9 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="nonno_session.xml" />
+    <exclude domain="database" path="nonno_requests.db" />
+    <exclude domain="file" path="community/" />
     <exclude domain="database" path="nonno_agenda.db" />
     <exclude domain="sharedpref" path="nonno_agenda_session.xml" />
     <!--

@@ -13,6 +13,11 @@ import pe.nonno.backend.requests.RequestError
 import java.util.UUID
 
 fun Route.volunteerRoutes(service: VolunteerService) {
+    put("/v1/volunteer/location") {
+        val query=call.receive<NearbyQuery>(); val actor=call.actor()
+        withContext(Dispatchers.IO){service.shareLocation(actor,query)}
+        call.respond(HttpStatusCode.NoContent)
+    }
     get("/v1/volunteer/nearby") {
         val params = call.request.queryParameters
         fun number(name: String, default: Double? = null) = params[name]?.toDoubleOrNull()

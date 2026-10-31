@@ -37,7 +37,7 @@ class PostgresRequestRepositoryTest {
                 .defaultSchema(schema)
                 .schemas(schema)
                 .load()
-            assertEquals(7, flyway.migrate().migrationsExecuted)
+            assertEquals(8, flyway.migrate().migrationsExecuted)
             assertEquals(0, flyway.migrate().migrationsExecuted)
 
             val database = Database.connect(scopedUrl, driver = "org.postgresql.Driver", user = user, password = password)

@@ -1,24 +1,13 @@
 # Archivos privados de NONNO
 
-Biblioteca Kotlin/Ktor del Integrante 2. Contrato, instalación, límites y responsabilidades del anfitrión: [guía de la segunda mitad](../docs/integrante-2-anthony/SEGUNDA_MITAD.md#4-servicio-privado-de-archivos-de-anthony).
+Biblioteca Ktor del integrante 2, integrada en el backend por el integrante 5. Las rutas `/v1/files/AUDIO`, `/v1/files/PHOTO` y `/v1/files/{id}` usan el proveedor `nonno-jwt` y el volumen privado Docker.
 
-No contiene un servidor autónomo ni credenciales. El backend anfitrión aporta Ktor, el JWT validado (subject = identificador del usuario), PostgreSQL y un volumen privado persistente. El adaptador Exposed y la migración SQL están incluidos.
+El backend utiliza `PostgresFileRepository` sobre el esquema V5/V8, con metadatos UUID/TIMESTAMPTZ y permisos de lectura por dueño o participante autorizado. La biblioteca conserva `ExposedFileRepository` para usos independientes y pruebas H2; ese esquema no se aplica sobre la base compartida.
 
-Registrar la biblioteca desde el futuro módulo backend con `implementation(project(":files-service"))`; instalar JSON Gson en su negociación de contenido y montar las rutas autenticadas:
+La migración independiente está en `src/main/resources/standalone-migrations/V001__private_files.sql`. Se separó del directorio de Flyway para que no colisione con V1 del backend. Las migraciones compartidas están en `backend/src/main/resources/db/migration/` y `sql/`.
 
-```kotlin
-val repository = ExposedFileRepository(database)
-val storage = PrivateFileStorage(privateVolumePath)
-val service = PrivateFileService(repository, storage, allowedReader = requestFileAuthorization)
-routing { privateFileRoutes(service, authProvider = "auth-jwt") }
-```
-
-`database`, `privateVolumePath` y `requestFileAuthorization` son dependencias del anfitrión. El último es un callback suspendido que comprueba si un lector puede acceder al archivo vinculado; omitirlo deniega por defecto a cualquier tercero. No usar un callback que simplemente devuelva `true`.
-
-Pruebas del módulo:
+Uso, pruebas reales de PostgreSQL, asociación de audio, respaldo y configuración: [guía del integrante 5](../docs/INTEGRANTE_5.md). Las comprobaciones de contenido, tamaño y duración existentes se conservan.
 
 ```powershell
-.\gradlew.bat :files-service:test
+.\gradlew.bat :files-service:test :backend:test
 ```
-
-Incluyen autorización JWT de las rutas, validación de contenido/tamaño/duración, aislamiento por propietario, idempotencia y repositorio Exposed con base de prueba H2. Las pruebas no levantan servicios públicos ni requieren secretos de producción.

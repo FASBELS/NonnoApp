@@ -106,7 +106,8 @@ fun AdultoMayorRoute(
     }
     LaunchedEffect(Unit) { if (integraciones.onSincronizar != null) { integraciones.onSincronizar.invoke(); viewModel.refrescar() } }
     LaunchedEffect(integraciones.cambiosSolicitud) { integraciones.cambiosSolicitud.collect { viewModel.cambioRemoto(it) } }
-    LaunchedEffect(ui.mensaje) { ui.mensaje?.let { id -> viewModel.mensajeMostrado(); snackbar.showSnackbar(context.getString(id), duration = SnackbarDuration.Long) } }
+    val mensaje = ui.mensaje?.let { stringResource(it) }
+    LaunchedEffect(ui.mensaje, mensaje) { mensaje?.let { texto -> viewModel.mensajeMostrado(); snackbar.showSnackbar(texto, duration = SnackbarDuration.Long) } }
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
     AdultoMayorTheme {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {

@@ -1,6 +1,6 @@
 plugins { alias(libs.plugins.kotlin.jvm) }
 
-val ktor = libs.versions.ktor.get()
+val ktor = libs.versions.ktorServer.get()
 val exposed = libs.versions.exposed.get()
 dependencies {
     implementation("io.ktor:ktor-server-core-jvm:$ktor")

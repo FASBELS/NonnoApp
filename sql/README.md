@@ -9,7 +9,8 @@ Esta carpeta conserva una copia exacta de las migraciones del backend:
 5. `V5__private_media.sql`: archivos privados, fotos y notas de voz.
 6. `V6__discovery_feedback_and_reports.sql`: ubicación temporal, descartes, calificaciones y reportes.
 7. `V7__push_notifications.sql`: dispositivos, cola e intentos de notificación.
+8. `V8__connected_requests_and_files.sql`: referencia/consentimiento de solicitudes, idempotencia de archivos y notificación de finalización.
 
-Las versiones de `backend/src/main/resources/db/migration/` son la fuente de verdad para Gradle. Docker monta esta carpeta `sql/` y ejecuta su copia mediante Flyway antes de iniciar Ktor. Si cambia una migración nueva, mantenga ambos archivos idénticos. No modifique versiones ya aplicadas: añada `V8__...sql` en ambos lugares.
+Las versiones de `backend/src/main/resources/db/migration/` son la fuente de verdad para Gradle. Docker monta esta carpeta `sql/` y ejecuta su copia mediante Flyway antes de iniciar Ktor. Mantenga ambas copias idénticas. No modifique versiones ya aplicadas: el siguiente cambio debe usar V9 o una versión posterior.
 
 Para iniciar toda la pila local, compile con `./gradlew.bat :backend:installDist` y ejecute `docker compose -f backend/compose.yaml up -d --build --wait`. No aplique estos archivos manualmente sobre la base de la aplicación: Flyway necesita registrar su historial. Estos SQL describen el **esquema**, no contienen datos. Para respaldar y restaurar datos use los scripts de `backend/deploy/`.

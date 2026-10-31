@@ -10,7 +10,8 @@ class RequestService(private val repository: RequestRepository) {
         val category = draft.category.trim()
         val description = draft.description.trim()
         if (category.isBlank() || category.length > 40) throw RequestError.Invalid("invalid category")
-        if (description.isBlank() || description.length > 2000) throw RequestError.Invalid("invalid description")
+        if ((description.isBlank() && draft.audioId == null) || description.length > 2000) throw RequestError.Invalid("text or audio required")
+        if (draft.reference.length > 500) throw RequestError.Invalid("invalid reference")
         if (!draft.latitude.isFinite() || draft.latitude !in -90.0..90.0 ||
             !draft.longitude.isFinite() || draft.longitude !in -180.0..180.0
         ) throw RequestError.Invalid("invalid location")
@@ -22,6 +23,11 @@ class RequestService(private val repository: RequestRepository) {
         val request = repository.find(id) ?: throw RequestError.Missing()
         if (actor.id != request.ownerId && actor.id != request.volunteerId) throw RequestError.Missing()
         return request
+    }
+
+    fun byOperation(actor: Actor, operationId: UUID): HelpRequest {
+        requireRole(actor, Role.ELDER)
+        return repository.findByOperation(actor, operationId) ?: throw RequestError.Missing()
     }
 
     fun list(actor: Actor, limit: Int, offset: Long): List<HelpRequest> {
@@ -67,9 +73,13 @@ class RequestService(private val repository: RequestRepository) {
     }
 
     private fun hash(draft: RequestDraft): String {
-        val payload = listOf(
+        val fields = listOf(
             draft.category, draft.description, draft.latitude.toString(), draft.longitude.toString()
-        ).joinToString("\u0000")
+        )
+        // Retain hashes of existing V1-V7 clients when optional metadata is absent.
+        val metadata = if (draft.reference.isEmpty() && !draft.locationConsent && draft.audioId == null) emptyList()
+            else listOf(draft.reference, draft.locationConsent.toString(), draft.audioId?.toString().orEmpty())
+        val payload = (fields + metadata).joinToString("\u0000")
         return MessageDigest.getInstance("SHA-256")
             .digest(payload.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }

@@ -31,6 +31,10 @@ import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
 fun Route.requestRoutes(service: RequestService) {
+    get("/v1/requests/by-operation/{operationId}") {
+        val operation=runCatching {UUID.fromString(call.parameters["operationId"])}.getOrElse {throw RequestError.Invalid("invalid operation")}
+        call.respond(withContext(Dispatchers.IO){service.byOperation(call.actor(),operation).toBody()})
+    }
     post("/v1/requests") {
         val body = call.receive<CreateRequestBody>()
         val result = withContext(Dispatchers.IO) {
@@ -38,7 +42,7 @@ fun Route.requestRoutes(service: RequestService) {
                 call.actor(),
                 RequestDraft(
                     body.operationId, body.category, body.description,
-                    body.location.latitude, body.location.longitude
+                    body.location.latitude, body.location.longitude, body.reference, body.locationConsent, body.audioId
                 )
             )
         }
@@ -90,11 +94,12 @@ fun Route.requestRoutes(service: RequestService) {
     }
 }
 
-fun Route.requestEventRoute(service: RequestService) {
+fun Route.requestEventRoute(service: RequestService, identity: IdentityService? = null) {
     val mapper = ObjectMapper().registerModule(JavaTimeModule())
     webSocket("/v1/requests/events") {
         val actor = call.actor()
         val expiresAt = call.principal<JWTPrincipal>()?.expiresAt?.toInstant()
+        val sessionId = call.principal<JWTPrincipal>()?.payload?.id
         val after = call.request.queryParameters["after"]
         val parsedCursor = after?.toLongOrNull()
         if (after != null && (parsedCursor == null || parsedCursor < 0)) {
@@ -105,6 +110,9 @@ fun Route.requestEventRoute(service: RequestService) {
         val receiver = launch { for (ignored in incoming) Unit }
         try {
             while (coroutineContext.isActive && receiver.isActive) {
+                if(identity!=null && !withContext(Dispatchers.IO){identity.validSession(actor.id,actor.role.name,sessionId)}) {
+                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY,"Session ended"));break
+                }
                 if (expiresAt != null && !Instant.now().isBefore(expiresAt)) {
                     close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Token expired"))
                     break

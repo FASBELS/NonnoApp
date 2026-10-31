@@ -1,5 +1,7 @@
 # Backend de NONNO
 
+La integración vigente, contratos de identidad/archivos, trazas y pruebas locales se documentan en [INTEGRANTE_5.md](../docs/INTEGRANTE_5.md). El arranque desde raíz usa `docker compose up -d --build --wait` después de `:backend:installDist`.
+
 API Ktor en Kotlin/JVM. PostgreSQL contiene el esquema comunitario completo descrito en `backend/SCHEMA.md`; esta guía distingue las rutas que ya funcionan de las estructuras previstas para las próximas integraciones. No requiere Android Studio.
 
 ## Arranque local
@@ -20,14 +22,9 @@ Compruebe `http://127.0.0.1:8088/health/live` (`ok`) y `/health/ready` (`ready`)
 
 ## Probar solicitudes
 
-En otra consola, configure el mismo `JAVA_HOME`, `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET`. Genere tokens locales de prueba, uno por rol:
+Inicie el stack Docker desde la raíz. Para probar con cuentas reales y evidencias completas, ejecute `python scripts/verify-local.py`; las credenciales quedan en `tmp/local-test-accounts.json`, fuera de Git. Para sus propias cuentas, use `POST /v1/auth/register` o `POST /v1/auth/login`, y guarde los campos `token` de cada respuesta en `$elderToken` y `$volunteerToken`. El registro requiere `role` (ELDER/VOLUNTEER), `fullName`, `email`, `password` (8–128 caracteres) y `dataConsentAccepted=true`.
 
-```powershell
-./gradlew.bat :backend:devToken --args=ELDER
-./gradlew.bat :backend:devToken --args=VOLUNTEER
-```
-
-Copie los tokens impresos a `$elderToken` y `$volunteerToken`. El generador también crea cuentas `MIGRATED` de prueba y sus perfiles para cumplir las claves foráneas; **no** expone un endpoint público de emisión. El integrante 1 sustituirá este mecanismo local por el registro y el inicio de sesión reales.
+`devToken` se conserva para pruebas aisladas; no crea una sesión válida del servidor productivo. No use sus tokens para el recorrido conectado.
 
 ```powershell
 $body = @{
@@ -46,7 +43,7 @@ Repita el `POST` con el mismo `$body`: devuelve la misma solicitud sin duplicarl
 
 ## Contrato de solicitudes
 
-Todas las rutas `/v1/requests` exigen `Authorization: Bearer <JWT>` firmado con HS256. El token debe incluir `sub` como UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. El servidor obtiene el dueño y el voluntario del token; no acepta esos identificadores en el cuerpo de creación. Este contrato JWT es provisional hasta integrarlo con la identidad del integrante 1.
+Todas las rutas `/v1/requests` exigen `Authorization: Bearer <JWT>` firmado con HS256. El token debe incluir `sub` como UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. El servidor obtiene el dueño y el voluntario del token; no acepta esos identificadores en el cuerpo de creación. La identidad real emite además `jti`; el servidor comprueba esa sesión en PostgreSQL y rechaza sesiones revocadas.
 
 | Método y ruta | Acción | Rol |
 |---|---|---|
@@ -58,7 +55,7 @@ Todas las rutas `/v1/requests` exigen `Authorization: Bearer <JWT>` firmado con 
 | `PUT /v1/requests/{id}/finish` | Finalizar una aceptada | Dueño |
 | `GET /v1/requests/events?after=0` | Recibir eventos por WebSocket | Ambos |
 
-La creación requiere `operationId` UUID, `category` (1–40 caracteres), `description` (1–2000) y `location` con latitud/longitud. Repetir el mismo `operationId` y contenido devuelve la misma solicitud; reutilizarlo con contenido distinto produce `409`. Un solo voluntario puede aceptar cada solicitud. Los errores usan `code` y `message`: `400` entrada inválida, `401` sesión inválida, `403` rol incorrecto, `404` solicitud ajena o inexistente y `409` conflicto. Los eventos incluyen `sequence`, `eventId`, `type`, `requestId`, `status` y `occurredAt`; un cursor inválido cierra el WebSocket.
+La creación requiere `operationId` UUID, `category` (1–40 caracteres), `description` (1–2000) y `location` con latitud/longitud. También acepta `reference`, `locationConsent` y `audioId`; con una nota propia válida el texto puede estar vacío. Repetir el mismo `operationId` y contenido devuelve la misma solicitud; reutilizarlo con contenido distinto produce `409`. Un solo voluntario puede aceptar cada solicitud. Los errores usan `code` y `message`: `400` entrada inválida, `401` sesión inválida, `403` rol incorrecto, `404` solicitud ajena o inexistente y `409` conflicto. Los eventos incluyen `sequence`, `eventId`, `type`, `requestId`, `status` y `occurredAt`; un cursor inválido cierra el WebSocket.
 
 ## Pruebas y migraciones
 
@@ -69,15 +66,15 @@ $env:NONNO_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:5432/nonno'
 
 Las pruebas de integración crean y eliminan un esquema temporal. Si no define `NONNO_TEST_DB_URL`, quedan marcadas como omitidas. Puede usar `NONNO_TEST_DB_USER` y `NONNO_TEST_DB_PASSWORD` para una base de pruebas distinta. Cada cambio de esquema requiere un nuevo `V...__...sql`; no edite versiones aplicadas.
 
-Las siete migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Búsqueda, descartes y calificaciones ya tienen servicios HTTP; identidad, archivos, reportes y FCM todavía requieren su implementación.
+Las ocho migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Identidad, archivos, búsqueda, descartes y calificaciones tienen rutas montadas. FCM es opcional y requiere configuración externa; reportes de incidentes conserva únicamente su esquema.
 
 En una medición local del 24/10/2026, 30 consultas secuenciales autenticadas a `GET /v1/requests?limit=20&offset=0` sobre `127.0.0.1`, con Ktor y PostgreSQL en Docker, dieron percentil 95 de 106 ms y máximo de 360 ms. Es una comprobación de humo con un solo cliente, no una prueba de carga ni una garantía del objetivo de 2 segundos en VPS.
 
-## Integraciones pendientes
+## Integración conectada
 
 El avance del integrante 3 añade búsqueda cercana, descartes personales y calificaciones. Consulta [sus contratos, ejemplos, privacidad y dependencias](../docs/INTEGRANTE_3.md). La búsqueda requiere consentimiento de ubicación vigente; los tokens locales no lo crean automáticamente.
 
-El servidor ya verifica JWT con `sub` UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. El integrante 1 debe confirmar esos nombres y compartir el método de firma. Archivos privados, FCM e identidad real siguen pendientes de sus propietarios. No hay VPS ni dominio configurados; `backend/deploy/` contiene la preparación para ese paso.
+El servidor ya verifica JWT con `sub` UUID, `role` (`ELDER` o `VOLUNTEER`), emisor, audiencia y expiración. La identidad montada emite esos claims y añade jti con sesión comprobada y revocable. Los archivos privados están montados; FCM requiere las credenciales externas documentadas en INTEGRANTE_5.md. No hay VPS ni dominio configurados; `backend/deploy/` contiene la preparación para ese paso.
 
 ## Gateway de direcciones
 

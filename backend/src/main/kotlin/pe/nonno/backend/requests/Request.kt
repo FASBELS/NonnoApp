@@ -13,7 +13,10 @@ data class RequestDraft(
     val category: String,
     val description: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val reference: String = "",
+    val locationConsent: Boolean = false,
+    val audioId: UUID? = null
 )
 
 data class HelpRequest(
@@ -27,7 +30,10 @@ data class HelpRequest(
     val status: RequestStatus,
     val volunteerId: UUID?,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val reference: String = "",
+    val locationConsent: Boolean = false,
+    val audioId: UUID? = null
 )
 
 data class NewRequest(val ownerId: UUID, val draft: RequestDraft, val payloadHash: String)

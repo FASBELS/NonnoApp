@@ -45,7 +45,8 @@ interface SolicitudesApi {
 class RetrofitSolicitudesRemotas(private val api: SolicitudesApi) : SolicitudesRemotas {
     companion object {
         fun crear(baseUrl: String, cliente: OkHttpClient): RetrofitSolicitudesRemotas {
-            require(baseUrl.startsWith("https://") && baseUrl.endsWith('/')) { "Se requiere una URL HTTPS terminada en /" }
+            com.example.nonnoapp.core.network.ApiEnvironment.validate(baseUrl)
+            require(baseUrl.endsWith('/')) { "La URL debe terminar en /" }
             return RetrofitSolicitudesRemotas(Retrofit.Builder().baseUrl(baseUrl).client(cliente)
                 .addConverterFactory(GsonConverterFactory.create()).build().create(SolicitudesApi::class.java))
         }

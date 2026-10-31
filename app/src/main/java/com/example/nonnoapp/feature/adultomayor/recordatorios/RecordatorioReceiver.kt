@@ -89,6 +89,11 @@ internal object AvisosRecordatorio {
         return builder.build()
     }
     fun mostrar(context: Context, row: Recordatorio) {
-        if (permitidos(context)) NotificationManagerCompat.from(context).notify(row.id, 1, crear(context, row))
+        if (!permitidos(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(row.id, 1, crear(context, row))
+        } catch (_: SecurityException) {
+            // The user can revoke notification permission after the check.
+        }
     }
 }

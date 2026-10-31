@@ -1,6 +1,10 @@
 # NONNO
 
-NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android permite solicitar apoyo y atender solicitudes, mientras una API mantiene los estados y eventos. El [plan del equipo](docs/PLAN_IMPLEMENTACION_EQUIPO.md) también contempla una función de emergencia local por SMS. El repositorio está en desarrollo; Android inicia en un menú provisional con acceso al flujo de voluntario en modo demostración y ofrece un cliente REST preparado para integrar la sesión real. El backend implementa solicitudes, búsqueda cercana, descartes y calificaciones.
+Para arrancar desde cero y ejecutar en el emulador o celular: [EJECUTAR_PROYECTO.md](EJECUTAR_PROYECTO.md).
+
+La integración local de identidad, solicitudes, voz, sincronización, voluntarios y eventos está en [la guía del integrante 5](docs/INTEGRANTE_5.md), junto con las pruebas HTTP, trazas, respaldo/restauración y configuración opcional de Firebase/VPS. Los formularios reales y las demostraciones conservan entradas separadas.
+
+NONNO es un proyecto de ayuda comunitaria para adultos mayores: Android permite solicitar apoyo y atender solicitudes mientras la API persiste estados y eventos. La bienvenida conecta registro e inicio de sesión con los módulos reales por rol; conserva las demostraciones y el acceso a emergencia local por SMS sin sesión. El backend local corre en Docker con PostgreSQL, identidad, solicitudes, archivos privados, búsqueda, descartes, calificaciones y eventos.
 
 ## Estructura y tecnologías
 
@@ -16,6 +20,17 @@ NONNO es un proyecto de ayuda comunitaria para adultos mayores: una app Android 
 El código de la app y del servidor es Kotlin. SQL, Gradle Kotlin DSL y los archivos de infraestructura cumplen funciones complementarias; PostgreSQL solo se accede desde el servidor.
 
 ## Ejecutar el backend localmente
+
+Desde la raíz se puede usar `docker compose` directamente: `compose.yaml` reutiliza
+el entorno de desarrollo de `backend/compose.yaml`. Copia `.env.example` a `.env`
+y completa una contraseña de base de datos y un secreto JWT de al menos 32
+caracteres. Después ejecuta `./gradlew.bat :backend:installDist` y
+`docker compose up -d --build --wait`. Comprueba
+`http://127.0.0.1:8088/health/ready` y usa `docker compose ps` o
+`docker compose logs backend migrate` para revisar el arranque.
+`docker compose stop` detiene el entorno conservando sus datos. La base de NONNO
+usa el volumen `nonno_nonno_postgres`; no necesita bases de otros proyectos.
+Las credenciales locales de `.env` quedan fuera de Git.
 
 Se necesita JDK 21 y Docker Compose, o una instancia PostgreSQL 17 equivalente. Desde la raíz, en PowerShell:
 
@@ -44,4 +59,4 @@ Desde CMD, con el celular autorizado por USB, ejecutar `probar-buscador.cmd`. El
 
 ## Estado actual
 
-La API ofrece creación idempotente, consulta privada, aceptación atómica, cancelación, finalización, eventos WebSocket, búsqueda cercana con ubicación aproximada, descartes personales y calificaciones. PostgreSQL tiene las 18 tablas comunitarias previstas; consulta [el esquema](backend/SCHEMA.md). Identidad real, archivos y FCM siguen pendientes. Android incluye mapa MapLibre/OpenStreetMap, ubicación del dispositivo y lista, detalle y aceptación con solicitudes ficticias; la conexión real requiere integrar sesión y navegación. Los [contratos y pendientes del integrante 3](docs/INTEGRANTE_3.md) detallan el avance. Contactos y resultados SMS se diseñan para Room, no para el VPS. HTTPS está preparado, pero no hay VPS ni dominio desplegados. Consulta también [docs/CHANGELOG.md](docs/CHANGELOG.md).
+La API ofrece identidad real, archivos privados, creación idempotente, aceptación atómica, estados, WebSocket, búsqueda aproximada, descartes y calificaciones. Android conecta ambos roles, Room/WorkManager y notas de voz al mismo PostgreSQL Docker; las demostraciones siguen identificadas. Se conservan 18 tablas de dominio y se añade V8 sin editar las migraciones aplicadas. FCM tiene transporte y recepción configurables; el usuario mantiene el alcance local, sin proyecto Firebase ni VPS/dominio. La guía del integrante 5 distingue las comprobaciones realizadas de los recursos externos pendientes. Emergencia, contactos y resultados SMS continúan en Room.

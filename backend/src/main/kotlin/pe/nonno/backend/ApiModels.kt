@@ -11,7 +11,10 @@ data class CreateRequestBody(
     val operationId: UUID,
     val category: String,
     val description: String,
-    val location: LocationBody
+    val location: LocationBody,
+    val reference: String = "",
+    val locationConsent: Boolean = false,
+    val audioId: UUID? = null
 )
 
 data class RequestBody(
@@ -23,7 +26,11 @@ data class RequestBody(
     val status: String,
     val volunteerId: UUID?,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val ownerId: UUID,
+    val reference: String,
+    val locationConsent: Boolean,
+    val audioId: UUID?
 )
 
 data class RequestPage(val items: List<RequestBody>, val limit: Int, val offset: Long)
@@ -40,7 +47,7 @@ data class EventBody(
 
 fun HelpRequest.toBody() = RequestBody(
     id, operationId, category, description, LocationBody(latitude, longitude),
-    status.name, volunteerId, createdAt, updatedAt
+    status.name, volunteerId, createdAt, updatedAt, ownerId, reference, locationConsent, audioId
 )
 
 fun RequestEvent.toBody() = EventBody(

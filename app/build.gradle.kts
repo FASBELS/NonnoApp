@@ -18,10 +18,20 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        providers.gradleProperty("nonno.firebaseAppId").orNull?.let { appId ->
+            resValue("string", "google_app_id", appId)
+            resValue("string", "google_api_key", providers.gradleProperty("nonno.firebaseApiKey").get())
+            resValue("string", "project_id", providers.gradleProperty("nonno.firebaseProjectId").get())
+            resValue("string", "gcm_defaultSenderId", providers.gradleProperty("nonno.firebaseSenderId").get())
+        }
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("nonno.apiUrl").orElse("http://127.0.0.1:8088/").get()}\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("nonno.apiUrl").orElse("").get()}\"")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -34,6 +44,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     testOptions {
@@ -42,6 +53,8 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:34.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation(libs.robolectric)
     implementation(platform(libs.androidx.compose.bom))

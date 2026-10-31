@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-10-31T01:30:01.169250+00:00",
+  "branch": "dev-andre",
+  "androidUnit": {
+    "tests": 96,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backendPostgres": {
+    "tests": 28,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "privateFiles": {
+    "tests": 13,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "androidEmulator": {
+    "tests": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "agp": "9.5.0",
+  "totalPassed": 160,
+  "apkSha256": {
+    "app\\build\\outputs\\apk\\debug\\app-debug.apk": "1d6b91c9b251471e0e4a5dd35e3f21d9b13f2cde6e7c88c9409ba5544fd3999e",
+    "app\\build\\outputs\\apk\\release\\app-release-unsigned.apk": "24b9497d50dfaeac7cd60db044122df17a11b721746e32998f99681b15db1884"
+  },
+  "lintDebug": {
+    "errors": 0,
+    "warnings": 127
+  },
+  "assembleDebug": true,
+  "assembleRelease": true,
+  "lintVitalRelease": true,
+  "releaseSigned": false
+}

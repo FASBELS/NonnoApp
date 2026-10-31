@@ -1,5 +1,7 @@
 # Modelo de datos de NONNO
 
+Actualización V8: se conservan las 18 tablas. `requests` añade `reference` y `location_consent`; `private_files` añade operación idempotente y extensión opcional sin reemplazar los metadatos existentes; los trabajos de notificación admiten finalización. Las ocho migraciones se mantienen idénticas en `sql/` y los recursos del backend. El adaptador del servicio de archivos usa este esquema compartido, no su SQL independiente. [Integración y validación local](../docs/INTEGRANTE_5.md).
+
 Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PLAN_IMPLEMENTACION_EQUIPO.md`. PostgreSQL almacena la comunidad conectada; el envío de SMS y sus contactos se guardan solo en Android para funcionar sin internet. Flyway ejecuta `V1` a `V7` en orden. `sql/` conserva copias idénticas; Docker las monta para migrar automáticamente.
 
 ## Tablas del servidor

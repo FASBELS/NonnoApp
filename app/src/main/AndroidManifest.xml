@@ -26,6 +26,7 @@
 
 
     <application
+        android:name=".NonnoApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -35,6 +36,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NonnoApp">
         <service android:name=".feature.adultomayor.recordatorios.RecordatorioVozService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".core.network.NonnoMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
         <receiver android:name=".feature.adultomayor.recordatorios.RecordatorioReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

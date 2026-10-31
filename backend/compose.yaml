@@ -8,6 +8,9 @@ x-backend-environment: &backend-environment
   NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno-local}
   NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
   NONNO_MIGRATION_LOCATION: filesystem:/opt/nonno/sql
+  NONNO_PRIVATE_FILES_DIR: /opt/nonno/private-files
+  NONNO_FCM_SERVICE_ACCOUNT: ${NONNO_FCM_SERVICE_ACCOUNT:-}
+  NONNO_PUSH_ENCRYPTION_KEY: ${NONNO_PUSH_ENCRYPTION_KEY:-}
   NONNO_GEOCODING_CACHE_DIR: /opt/nonno/geocoding-cache
   NONNO_GEOCODING_PROVIDER_URL: ${NONNO_GEOCODING_PROVIDER_URL:-https://nominatim.openstreetmap.org/search}
 
@@ -50,6 +53,8 @@ services:
     volumes:
       - ../sql:/opt/nonno/sql:ro
       - geocoding_cache:/opt/nonno/geocoding-cache
+      - private_files:/opt/nonno/private-files
+      - ../.secrets:/run/nonno-secrets:ro
     ports:
       - "127.0.0.1:8088:8080"
     healthcheck:
@@ -61,3 +66,4 @@ services:
 volumes:
   nonno_postgres:
   geocoding_cache:
+  private_files:

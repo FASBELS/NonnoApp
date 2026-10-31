@@ -29,13 +29,27 @@ import pe.nonno.backend.requests.PostgresRequestRepository
 import pe.nonno.backend.requests.RequestError
 import pe.nonno.backend.requests.RequestService
 import kotlin.time.Duration.Companion.seconds
+import com.example.nonno.files.PrivateFileService
+import com.example.nonno.files.PrivateFileStorage
+import com.example.nonno.files.privateFileRoutes
+import java.nio.file.Path
+import io.ktor.server.plugins.callid.*
+import io.ktor.server.plugins.calllogging.*
+import io.ktor.server.request.path
+import io.ktor.server.request.httpMethod
+import org.slf4j.event.Level
+import java.util.UUID
+import kotlinx.coroutines.*
 
 data class AppComponents(
     val databaseReady: () -> Boolean,
     val requestService: RequestService,
     val jwt: JwtSettings,
     val volunteerService: VolunteerService? = null,
-    val geocodingService: GeocodingService? = null
+    val geocodingService: GeocodingService? = null,
+    val identityService: IdentityService? = null,
+    val fileService: PrivateFileService? = null,
+    val notificationService: NotificationService? = null
 )
 
 fun main(args: Array<String>) {
@@ -53,6 +67,7 @@ fun main(args: Array<String>) {
         addDataSourceProperty("tcpKeepAlive", "true")
     })
     var geocoding: GeocodingService? = null
+    var notificationScope: CoroutineScope? = null
     try {
         val database = Database.connect(dataSource)
         val flyway = Flyway.configure().dataSource(dataSource)
@@ -61,6 +76,19 @@ fun main(args: Array<String>) {
         flyway.migrate()
         if (args.isNotEmpty()) return
         geocoding = GeocodingService.fromEnvironment()
+        val files = PostgresFileRepository { dataSource.connection }
+        val identity = IdentityService({dataSource.connection},config.jwt)
+        val notifications = NotificationService({dataSource.connection},
+            System.getenv("NONNO_PUSH_ENCRYPTION_KEY")?.takeIf {it.isNotBlank()} ?: config.jwt.secret,FcmSender.fromEnvironment())
+        if(notifications.sender!=null) {
+            notificationScope=CoroutineScope(SupervisorJob()+Dispatchers.IO).also {scope->scope.launch {
+                while(isActive) {
+                    try {if(!notifications.dispatchOne()) delay(1_000)}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){org.slf4j.LoggerFactory.getLogger("NonnoPush").warn("Notification dispatch deferred");delay(5_000)}
+                }
+            }}
+        }
         val components = AppComponents(
             databaseReady = {
                 runCatching { dataSource.connection.use { it.isValid(2) } }.getOrDefault(false)
@@ -68,18 +96,33 @@ fun main(args: Array<String>) {
             requestService = RequestService(PostgresRequestRepository(database)),
             jwt = config.jwt,
             volunteerService = VolunteerService(JdbcVolunteerRepository { dataSource.connection }),
-            geocodingService = geocoding
+            geocodingService = geocoding,
+            identityService = identity,
+            fileService = PrivateFileService(files,PrivateFileStorage(Path.of(
+                System.getenv("NONNO_PRIVATE_FILES_DIR") ?: "./private-files")),files::allowedReader),
+            notificationService = notifications
         )
         embeddedServer(Netty, host = config.host, port = config.port) {
             module(components)
         }.start(wait = true)
     } finally {
+        notificationScope?.cancel()
         geocoding?.close()
         dataSource.close()
     }
 }
 
 fun Application.module(components: AppComponents) {
+    install(CallId) {
+        header("X-Request-ID")
+        generate {UUID.randomUUID().toString()}
+        verify {it.matches(Regex("[A-Za-z0-9_-]{1,64}"))}
+    }
+    install(CallLogging) {
+        level=Level.INFO
+        // Never log bodies, tokens, query strings or personal profile data.
+        format {call -> "trace=${call.callId} method=${call.request.httpMethod.value} path=${call.request.path()} status=${call.response.status()?.value}"}
+    }
     install(ContentNegotiation) {
         jackson {
             registerModule(JavaTimeModule())
@@ -88,6 +131,9 @@ fun Application.module(components: AppComponents) {
         }
     }
     install(StatusPages) {
+        exception<AuthProblem> { call, error ->
+            call.respond(HttpStatusCode.fromValue(error.status),ErrorBody(error.code,"No se pudo completar la operación de cuenta"))
+        }
         exception<RequestError> { call, error ->
             val status = when (error) {
                 is RequestError.Invalid -> HttpStatusCode.BadRequest
@@ -111,14 +157,18 @@ fun Application.module(components: AppComponents) {
         pingPeriod = 20.seconds
         timeout = 40.seconds
     }
-    configureJwt(components.jwt)
+    configureJwt(components.jwt,components.identityService)
     routing {
         healthRoutes(components.databaseReady)
+        components.identityService?.let { identityRoutes(it) }
+        components.fileService?.let { privateFileRoutes(it, "nonno-jwt") }
         authenticate("nonno-jwt") {
             requestRoutes(components.requestService)
-            requestEventRoute(components.requestService)
+            adultRequestRoutes(components.requestService)
+            requestEventRoute(components.requestService,components.identityService)
             components.volunteerService?.let { volunteerRoutes(it) }
             components.geocodingService?.let { placeSearchRoutes(it) }
+            components.notificationService?.let { notificationRoutes(it) }
         }
     }
 }

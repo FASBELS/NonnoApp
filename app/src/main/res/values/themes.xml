@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.NonnoApp" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:forceDarkAllowed">false</item>
+    <style name="Theme.NonnoApp.Base" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:colorAccent">#1565C0</item>
         <item name="android:windowBackground">#F5F7FA</item>
     </style>
+    <style name="Theme.NonnoApp" parent="Theme.NonnoApp.Base" />
 </resources>

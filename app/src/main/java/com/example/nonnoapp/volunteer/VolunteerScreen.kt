@@ -10,7 +10,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerRepository? = null,
-    placeSearchRepository: PlaceSearchRepository? = null) {
+    placeSearchRepository: PlaceSearchRepository? = null,
+    changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow()) {
     val source = repository ?: remember { DemoVolunteerRepository() }
     val context = LocalContext.current
     val places = placeSearchRepository ?: remember(source) {
@@ -23,6 +24,7 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
         }
     })
     val state by model.state.collectAsState()
+    LaunchedEffect(model,changes) { changes.collect {model.refresh()} }
     var radius by rememberSaveable { mutableStateOf("10") }
     var category by rememberSaveable { mutableStateOf("") }
     var myLocation by remember { mutableStateOf<SearchArea?>(null) }
@@ -38,7 +40,7 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
         model.search(center.latitude.toString(), center.longitude.toString(), newRadius, newCategory)
     }
     LaunchedEffect(model) {
-        if (model.demonstration && state.area == null) explore()
+        if (state.area == null) explore()
     }
     VolunteerAppearance {
         if (pickerOpen) LocationPickerDialog(

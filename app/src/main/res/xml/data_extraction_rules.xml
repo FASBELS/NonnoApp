@@ -5,6 +5,9 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="nonno_session.xml" />
+        <exclude domain="database" path="nonno_requests.db" />
+        <exclude domain="file" path="community/" />
         <exclude domain="database" path="nonno_agenda.db" />
         <exclude domain="sharedpref" path="nonno_agenda_session.xml" />
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
@@ -13,6 +16,9 @@
         -->
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="nonno_session.xml" />
+        <exclude domain="database" path="nonno_requests.db" />
+        <exclude domain="file" path="community/" />
         <exclude domain="database" path="nonno_agenda.db" />
         <exclude domain="sharedpref" path="nonno_agenda_session.xml" />
     </device-transfer>

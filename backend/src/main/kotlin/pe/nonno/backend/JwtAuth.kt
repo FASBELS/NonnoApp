@@ -14,8 +14,10 @@ import io.ktor.server.response.respond
 import pe.nonno.backend.requests.Actor
 import pe.nonno.backend.requests.Role
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-fun Application.configureJwt(settings: JwtSettings) {
+fun Application.configureJwt(settings: JwtSettings, identity: IdentityService? = null) {
     install(Authentication) {
         jwt("nonno-jwt") {
             realm = "nonno"
@@ -30,7 +32,10 @@ fun Application.configureJwt(settings: JwtSettings) {
                 val role = runCatching {
                     Role.valueOf(credential.payload.getClaim("role").asString())
                 }.getOrNull()
-                if (id != null && role != null && credential.payload.expiresAt != null) {
+                val active = id != null && role != null && (identity == null || withContext(Dispatchers.IO) {
+                    identity.validSession(id,role.name,credential.payload.id)
+                })
+                if (active && credential.payload.expiresAt != null) {
                     JWTPrincipal(credential.payload)
                 } else null
             }

@@ -53,7 +53,7 @@ class SchemaIntegrationTest {
         try {
             val migrations = Flyway.configure().dataSource(baseUrl, user, password)
                 .defaultSchema(schema).schemas(schema).load().migrate()
-            assertEquals(7, migrations.migrationsExecuted)
+            assertEquals(8, migrations.migrationsExecuted)
             val elder = Actor(UUID.randomUUID(), Role.ELDER)
             val otherElder = Actor(UUID.randomUUID(), Role.ELDER)
             val volunteer = Actor(UUID.randomUUID(), Role.VOLUNTEER)
