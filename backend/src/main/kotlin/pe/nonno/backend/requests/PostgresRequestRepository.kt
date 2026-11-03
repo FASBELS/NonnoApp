@@ -32,7 +32,22 @@ private object Requests : Table("requests") {
     val volunteerId = uuid("volunteer_id").nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
+    val reference = text("reference")
+    val locationConsent = bool("location_consent")
     override val primaryKey = PrimaryKey(id)
+}
+
+private object VoiceNotes : Table("request_voice_notes") {
+    val requestId = uuid("request_id")
+    val ownerId = uuid("owner_id")
+    val fileId = uuid("file_id")
+}
+
+private object Media : Table("private_files") {
+    val id = uuid("id")
+    val ownerId = uuid("owner_id")
+    val kind = text("kind")
+    val status = text("status")
 }
 
 private object RequestEvents : Table("request_events") {
@@ -47,6 +62,12 @@ private object RequestEvents : Table("request_events") {
 class PostgresRequestRepository(private val database: Database) : RequestRepository {
     override fun create(command: NewRequest): CreateOutcome = transaction(database) {
         val draft = command.draft
+        draft.audioId?.let { audio ->
+            if (Media.selectAll().where {
+                (Media.id eq audio) and (Media.ownerId eq command.ownerId) and
+                    (Media.kind eq "VOICE_NOTE") and (Media.status eq "READY")
+            }.forUpdate().singleOrNull() == null) throw RequestError.Invalid("invalid owned audio")
+        }
         val now = Instant.now()
         val inserted = Requests.insertIgnore {
             it[id] = UUID.randomUUID()
@@ -60,6 +81,8 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
             it[status] = RequestStatus.PENDIENTE
             it[createdAt] = now
             it[updatedAt] = now
+            it[reference] = draft.reference
+            it[locationConsent] = draft.locationConsent
         }
         val row = Requests.selectAll().where {
             (Requests.ownerId eq command.ownerId) and (Requests.operationId eq draft.operationId)
@@ -67,14 +90,35 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
         if (row[Requests.payloadHash] != command.payloadHash) {
             throw RequestError.Conflict("operation id already used with different data")
         }
-        val request = row.toRequest()
         val created = inserted.insertedCount > 0
+        if(created && draft.locationConsent) TransactionManager.current().exec("""
+            INSERT INTO user_consents(user_id,purpose,document_version)
+            SELECT '${command.ownerId}','LOCATION_SHARING','1'
+            WHERE NOT EXISTS(SELECT 1 FROM user_consents WHERE user_id='${command.ownerId}'
+                AND purpose='LOCATION_SHARING' AND revoked_at IS NULL)
+        """.trimIndent())
+        if (created && draft.audioId != null) {
+            // Enforced by the same transaction and V5 ownership/type foreign keys.
+            val used = VoiceNotes.selectAll().where { VoiceNotes.fileId eq draft.audioId }.singleOrNull()
+            if (used != null) throw RequestError.Conflict("audio already linked")
+            VoiceNotes.insert {
+                it[requestId] = row[Requests.id]
+                it[ownerId] = command.ownerId
+                it[fileId] = draft.audioId
+            }
+        }
+        val request = row.toRequest()
         if (created) appendEvent(request)
         CreateOutcome(request, created)
     }
 
     override fun find(id: UUID): HelpRequest? = transaction(database) {
         Requests.selectAll().where { Requests.id eq id }.singleOrNull()?.toRequest()
+    }
+
+    override fun findByOperation(actor: Actor, operationId: UUID): HelpRequest? = transaction(database) {
+        Requests.selectAll().where { (Requests.ownerId eq actor.id) and (Requests.operationId eq operationId) }
+            .singleOrNull()?.toRequest()
     }
 
     override fun listFor(actor: Actor, limit: Int, offset: Long): List<HelpRequest> = transaction(database) {
@@ -134,12 +178,38 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
             .forEach { key ->
                 TransactionManager.current().exec("SELECT pg_advisory_xact_lock($key)")
             }
-        RequestEvents.insert {
+        val inserted = RequestEvents.insert {
             it[id] = UUID.randomUUID()
             it[requestId] = request.id
             it[status] = request.status
             it[occurredAt] = request.updatedAt
         }
+        val sequence = inserted[RequestEvents.sequence]
+        val kind = when (request.status) {
+            RequestStatus.PENDIENTE -> "NEARBY_REQUEST"
+            RequestStatus.ACEPTADA -> "REQUEST_ACCEPTED"
+            RequestStatus.CANCELADA -> "REQUEST_CANCELLED"
+            RequestStatus.FINALIZADA -> "REQUEST_FINISHED"
+        }
+        // A durable outbox is committed atomically with request and event, never before them.
+        listOfNotNull(request.ownerId, request.volunteerId).distinct().forEach { recipient ->
+            TransactionManager.current().exec("""
+                INSERT INTO notification_jobs(recipient_id,request_id,event_sequence,kind,dedupe_key)
+                VALUES ('$recipient','${request.id}',$sequence,'$kind','event:$sequence:$recipient')
+                ON CONFLICT (dedupe_key) DO NOTHING
+            """.trimIndent())
+        }
+        if(request.status==RequestStatus.PENDIENTE && request.locationConsent) TransactionManager.current().exec("""
+            INSERT INTO notification_jobs(recipient_id,request_id,event_sequence,kind,dedupe_key)
+            SELECT l.volunteer_id,'${request.id}',$sequence,'NEARBY_REQUEST','event:$sequence:'||l.volunteer_id::text
+            FROM volunteer_locations l JOIN volunteer_profiles p ON p.user_id=l.volunteer_id
+            WHERE l.expires_at>now() AND p.availability='AVAILABLE'
+              AND EXISTS(SELECT 1 FROM user_consents c WHERE c.user_id=l.volunteer_id AND c.purpose='LOCATION_SHARING' AND c.revoked_at IS NULL)
+              AND 6371.0088*2*asin(sqrt(least(1.0,greatest(0.0,
+                power(sin(radians(l.latitude-(${request.latitude}))/2),2)+cos(radians(l.latitude))*cos(radians(${request.latitude}))*
+                power(sin(radians(l.longitude-(${request.longitude}))/2),2)))))<=p.service_radius_km
+            ON CONFLICT(dedupe_key) DO NOTHING
+        """.trimIndent())
     }
 
     private fun ResultRow.toEvent() = RequestEvent(
@@ -161,6 +231,10 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
         status = this[Requests.status],
         volunteerId = this[Requests.volunteerId],
         createdAt = this[Requests.createdAt],
-        updatedAt = this[Requests.updatedAt]
+        updatedAt = this[Requests.updatedAt],
+        reference = this[Requests.reference],
+        locationConsent = this[Requests.locationConsent],
+        audioId = VoiceNotes.selectAll().where { VoiceNotes.requestId eq this@toRequest[Requests.id] }
+            .singleOrNull()?.get(VoiceNotes.fileId)
     )
 }

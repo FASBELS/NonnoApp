@@ -1,0 +1,5 @@
+name: nonno
+
+# Reuse the development stack; relative mounts resolve from backend/.
+include:
+  - path: ./backend/compose.yaml

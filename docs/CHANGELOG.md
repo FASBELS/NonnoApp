@@ -1,3 +1,56 @@
+## 2026-11-03 — Reporte básico de incidentes e integración de identidad
+
+**Responsable: Fabio · Rama: fabio/revision-integracion · Cambios locales pendientes de commit**
+
+- Retirado el enlace «Explorar demostración del voluntario» de la bienvenida y su callback: el acceso de usuarios se realiza mediante registro e inicio de sesión. Se conservan los componentes internos de demostración para pruebas.
+
+- Incorporado `IncidentReportDialog` compartido: motivo de seguridad, conducta inapropiada u otro; descripción obligatoria de hasta 2000 caracteres, estado de envío y conservación del formulario ante errores.
+- Conectado el reporte al detalle del adulto mayor mediante `serverId` y a las tareas asignadas del voluntario desde mapa y lista. La demostración no permite enviar reportes.
+- Añadida la ruta autenticada `POST /v1/incident-reports`, registrada en `Application.kt`. Valida datos y participación del propietario o voluntario asignado; obtiene el autor de la sesión y guarda el reporte `OPEN` mediante una transacción en la tabla existente `incident_reports`, sin nuevas migraciones.
+- Separada la confirmación de envío de los mensajes de error: usa los colores de confirmación del tema y permite cerrarla; los errores conservan su presentación independiente.
+- Corregido el cierre al abrir voluntariado con la API local: el buscador admite HTTP en `127.0.0.1` únicamente en compilaciones debug.
+- Validación automática: compilación Android debug y backend correctas. `ConnectedPlatformIntegrationTest`: 2 pruebas, 0 fallos y 0 omitidas; incluye envíos del propietario y voluntario asignado, rechazo sin sesión y de terceros/voluntario sin asignar, datos inválidos y comprobación del autor, solicitud, descripción y estado persistidos. Se ejecutó en un esquema temporal separado de las cuentas de prueba manuales.
+- Validación local: imagen Docker reconstruida, backend saludable y ruta desplegada con rechazo HTTP 401 sin sesión. APK instalada conservando datos. Fabio comprobó manualmente el envío con confirmación desde adulto mayor y voluntario, además de login/logout, persistencia de sesión y nombre de ambos perfiles, revocación y autorización de ubicación y acceso a emergencia sin sesión. La presentación nueva de la confirmación requiere comprobación visual en el emulador.
+- Alcance: el reporte queda registrado para revisión; no incluye panel administrativo ni envío de alertas de emergencia. Pendientes de cierre del bloque: revisión de accesibilidad y procedimiento de APK firmada.
+
+## 2026-10-30 — Plataforma comunitaria e integración local
+
+**Autor: iT0XHL · Rama: dev-andre**
+
+### Compilación y compatibilidad
+
+- Corregido el bloqueo de AGP por la ruta Windows con caracteres no ASCII y la carga de clases de pruebas mediante codificación compatible del daemon Gradle.
+- Corregidos cuatro errores de Lint: permiso revocable de notificaciones, atributos de tema reservados a API 27/29 y lectura de recursos en Compose. Los temas se separan por versión Android.
+- Conservada y validada la actualización local a AGP 9.5.0. Alineadas las dependencias Ktor del servicio de archivos con el backend.
+
+### Aplicación Android y API
+
+- Conectados los formularios existentes de registro/login con cuentas PostgreSQL, navegación por rol, perfil y cierre de sesión; se conservan las demostraciones y la emergencia sin sesión.
+- Añadidas contraseñas PBKDF2-HMAC-SHA256 con sal aleatoria, JWT con sesión persistida y revocable, consentimiento de datos/ubicación y validación de propietario/rol.
+- Añadido `NonnoApplication` con clientes y runtime de producción; sesiones Android cifradas con Keystore y exclusión de sesión, solicitudes privadas y audio del respaldo automático.
+- Integrados los contratos `/v1/requests` y `/v1/solicitudes` mediante un adaptador de categorías, fechas y metadatos. Recuperación autorizada por operación y conservación de aceptación atómica, transiciones e idempotencia.
+- Conectados Room/WorkManager a sesión y transporte reales, con reintentos sin duplicación y recuperación después de perder la respuesta del servidor.
+- Montado el servicio privado de audio/fotos con JWT compartido. PostgreSQL valida propiedad, tipo y estado del audio y lo asocia en la transacción de creación; lectura solo por dueño o voluntario asignado.
+- Conectados búsqueda aproximada con consentimiento, ubicación temporal/radio del voluntario, aceptar/descartar, tareas asignadas y calificación de servicios finalizados.
+- Conectados eventos WebSocket a ambos roles, reconexión y recuperación REST; el servidor comprueba expiración y revocación durante la conexión.
+- Añadida cola de notificaciones confirmada junto con solicitud/evento, tokens de dispositivos cifrados, deduplicación e intentos por dispositivo. Transporte FCM HTTP v1 y recepción Android configurables, con permiso y acceso desde la notificación. Sin Firebase configurado, los trabajos quedan pendientes y REST/WebSocket siguen disponibles.
+
+### PostgreSQL, Docker y operación
+
+- Añadida V8 para referencia/consentimiento, operación/extensión de archivos y avisos de finalización, sin editar V1–V7 ni recrear tablas existentes.
+- Añadido adaptador de archivos al esquema compartido V5/V8, preservando las claves de almacenamiento anteriores. La migración independiente de la biblioteca se mueve fuera del descubrimiento automático de Flyway para evitar colisión con V1.
+- Añadido Compose en la raíz, ejemplo de entorno sin secretos, volumen privado persistente y configuración de archivos/FCM para desarrollo y despliegue futuro. Se excluyen credenciales, datos privados y artefactos temporales de Git y del contexto Docker.
+- Añadidas trazas `X-Request-ID` en respuestas/logs sin contraseñas, tokens o cuerpos. Correlación de llamadas HTTP/WebSocket con solicitudes y eventos SQL.
+- Añadidos `scripts/verify-local.py` y `scripts/local-backup.py`: pruebas reales de API, audio y buscador; respaldo consistente de BD y archivos, restauración en base aislada, comprobación de SHA-256 y arranque del backend restaurado.
+
+### Documentación y validación
+
+- Añadida [guía corta desde cero](../EJECUTAR_PROYECTO.md): requisitos, Docker, `.env`, sincronización de Gradle, ejecución Android y `adb reverse` para conectar el dispositivo a la API local. Documentado cómo repetir el enlace después de reiniciar el emulador.
+- Eliminado `PLAN_TEMPORAL_INTEGRANTE_5.md`; consolidada la entrega en [INTEGRANTE_5.md](INTEGRANTE_5.md), con contratos, configuración futura, instrucciones y evidencias. Actualizados README y documentación de backend, esquema SQL, despliegue y archivos.
+- 160 pruebas aprobadas sin fallos ni omisiones: 96 unitarias Android, 28 backend/PostgreSQL, 13 de archivos y 23 instrumentadas en emulador. Incluyen actualización V7→V8 conservando datos/checksums, login/navegación/logout y sincronización Room→API→PostgreSQL.
+- Compilación debug y release sin firmar correctas; Lint debug y vital release sin errores. Verificadas llamadas reales, aceptación concurrente, privacidad de audio, eventos por cursor, buscador y restauración de datos/archivos.
+- VPS/HTTPS público, entrega real de FCM y firma final quedan sujetos a configuración externa; el alcance acordado y validado es local con Docker.
+
 ## 2026-10-29 — Integración del adulto mayor y emergencia; compatibilidad SMS
 
 ### Integración local

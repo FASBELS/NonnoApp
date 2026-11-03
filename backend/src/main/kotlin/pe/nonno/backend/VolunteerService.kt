@@ -16,6 +16,7 @@ data class RatingBody(val requestId: UUID, val score: Int, val comment: String?,
 data class RatingPage(val items: List<RatingBody>, val limit: Int, val offset: Int)
 
 interface VolunteerRepository {
+    fun updateLocation(volunteerId: UUID, latitude: Double, longitude: Double, radiusKm: Double) { throw RequestError.Forbidden() }
     fun nearby(volunteerId: UUID, query: NearbyQuery): List<NearbyRequest>
     fun dismiss(volunteerId: UUID, requestId: UUID)
     fun rate(elderId: UUID, requestId: UUID, input: RatingInput): RatingBody
@@ -23,6 +24,13 @@ interface VolunteerRepository {
 }
 
 class VolunteerService(private val repository: VolunteerRepository) {
+    fun shareLocation(actor: Actor,query: NearbyQuery) {
+        role(actor,Role.VOLUNTEER)
+        if(!query.latitude.isFinite() || query.latitude !in -90.0..90.0 || !query.longitude.isFinite() ||
+            query.longitude !in -180.0..180.0 || !query.radiusKm.isFinite() || query.radiusKm !in 1.0..100.0)
+            throw RequestError.Invalid("invalid location or radius")
+        repository.updateLocation(actor.id,query.latitude,query.longitude,query.radiusKm)
+    }
     fun nearby(actor: Actor, query: NearbyQuery): NearbyPage {
         role(actor, Role.VOLUNTEER)
         if (!query.latitude.isFinite() || query.latitude !in -90.0..90.0 ||

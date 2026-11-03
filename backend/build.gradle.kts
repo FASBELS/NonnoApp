@@ -16,6 +16,9 @@ val exposedVersion = libs.versions.exposed.get()
 val flywayVersion = libs.versions.flyway.get()
 
 dependencies {
+    implementation(project(":files-service"))
+    implementation("io.ktor:ktor-server-call-id-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-call-logging-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-netty-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-auth-jwt-jvm:$ktorVersion")

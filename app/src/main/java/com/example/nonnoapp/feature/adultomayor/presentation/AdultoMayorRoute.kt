@@ -106,7 +106,8 @@ fun AdultoMayorRoute(
     }
     LaunchedEffect(Unit) { if (integraciones.onSincronizar != null) { integraciones.onSincronizar.invoke(); viewModel.refrescar() } }
     LaunchedEffect(integraciones.cambiosSolicitud) { integraciones.cambiosSolicitud.collect { viewModel.cambioRemoto(it) } }
-    LaunchedEffect(ui.mensaje) { ui.mensaje?.let { id -> viewModel.mensajeMostrado(); snackbar.showSnackbar(context.getString(id), duration = SnackbarDuration.Long) } }
+    val mensaje = ui.mensaje?.let { stringResource(it) }
+    LaunchedEffect(ui.mensaje, mensaje) { mensaje?.let { texto -> viewModel.mensajeMostrado(); snackbar.showSnackbar(texto, duration = SnackbarDuration.Long) } }
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
     AdultoMayorTheme {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
@@ -145,7 +146,7 @@ fun AdultoMayorRoute(
                     Pantalla.GUARDADA -> SolicitudGuardadaScreen(solicitudes.find { it.id == ui.seleccionId }, viewModel::inicio, { ui.seleccionId?.let(viewModel::detalle) })
                     Pantalla.DETALLE -> DetalleScreen(solicitudes.find { it.id == ui.seleccionId }, ui, viewModel::solicitudesGuardadas,
                         { viewModel.pedirConfirmacion(Confirmacion.CANCELAR) }, { viewModel.pedirConfirmacion(Confirmacion.FINALIZAR) },
-                        viewModel::reproducir, null, integraciones.onCalificar, viewModel::escucharRemoto)
+                        viewModel::reproducir, null, integraciones.onCalificar, viewModel::escucharRemoto, integraciones.onReportar)
                 }
             }
         }
@@ -309,7 +310,7 @@ internal fun InicioAdultoMayorScreen(
     }
 }
 
-@Composable private fun DetalleScreen(solicitud: Solicitud?, ui: EstadoUi, agenda: () -> Unit, cancelar: () -> Unit, finalizar: () -> Unit, escuchar: (NotaVoz) -> Unit, accionesPrueba: (@Composable (Solicitud) -> Unit)?, calificar: ((String) -> Unit)?, descargarAudio: (String) -> Unit) {
+@Composable private fun DetalleScreen(solicitud: Solicitud?, ui: EstadoUi, agenda: () -> Unit, cancelar: () -> Unit, finalizar: () -> Unit, escuchar: (NotaVoz) -> Unit, accionesPrueba: (@Composable (Solicitud) -> Unit)?, calificar: ((String) -> Unit)?, descargarAudio: (String) -> Unit, reportar: ((String) -> Unit)?) {
     LazyColumn(Modifier.widthIn(max = 600.dp).fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (solicitud == null) item {
             Text(stringResource(if (ui.cargando) R.string.adulto_cargando else R.string.adulto_no_encontrada))
@@ -328,6 +329,14 @@ internal fun InicioAdultoMayorScreen(
             if (solicitud.estadoServidor == EstadoSolicitud.FINALIZADA) item {
                 if (calificar != null && solicitud.serverId != null) Button(onClick = { calificar(solicitud.serverId) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.adulto_calificar)) }
                 else Text(stringResource(R.string.adulto_calificacion_pendiente), style = MaterialTheme.typography.bodyMedium)
+            }
+            val reportRequestId = solicitud.serverId
+            if (reportar != null && reportRequestId != null) item {
+                OutlinedButton(
+                    onClick = { reportar(reportRequestId) },
+                    enabled = !ui.guardando,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                ) { Text("Reportar un problema") }
             }
             if (accionesPrueba != null) item { accionesPrueba(solicitud) }
         }

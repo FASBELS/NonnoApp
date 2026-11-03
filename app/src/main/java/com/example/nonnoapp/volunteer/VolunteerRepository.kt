@@ -25,15 +25,19 @@ interface VolunteerRepository {
 
 /** Supply a live session token; never store it in source code or build configuration. */
 class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?) : VolunteerRepository {
-    val placeSearch: PlaceSearchRepository = GatewayPlaceSearchRepository(baseUrl, token)
+    val placeSearch: PlaceSearchRepository = GatewayPlaceSearchRepository(
+        baseUrl,
+        token,
+        allowLocalDevelopment = com.example.nonnoapp.BuildConfig.DEBUG
+    )
     override val demonstration = false
     private val base = baseUrl.trimEnd('/').also {
         val uri = URI(it)
-        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
-            uri.query == null && uri.fragment == null) { "Se requiere una URL HTTPS válida" }
+        com.example.nonnoapp.core.network.ApiEnvironment.validate(it)
     }
 
     override suspend fun nearby(area: SearchArea): List<VolunteerRequest> {
+        request("PUT","/v1/volunteer/location",JSONObject().put("latitude",area.latitude).put("longitude",area.longitude).put("radiusKm",area.radiusKm))
         val category = URLEncoder.encode(area.category.trim(), "UTF-8")
         return pages("/v1/volunteer/nearby?latitude=${area.latitude}&longitude=${area.longitude}&radiusKm=${area.radiusKm}" +
             if (category.isEmpty()) "" else "&category=$category", approximate = true)
@@ -63,7 +67,7 @@ class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?)
         return result.distinctBy { it.id }
     }
 
-    private suspend fun request(method: String, path: String): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
         val jwt = token()?.takeIf { it.isNotBlank() }
             ?: throw VolunteerApiException(401, "Inicia sesión para continuar.")
         val connection = URI(base + path).toURL().openConnection() as HttpURLConnection
@@ -74,6 +78,11 @@ class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?)
             connection.readTimeout = 15000
             connection.setRequestProperty("Authorization", "Bearer $jwt")
             connection.setRequestProperty("Accept", "application/json")
+            body?.let {
+                connection.doOutput=true
+                connection.setRequestProperty("Content-Type","application/json; charset=utf-8")
+                connection.outputStream.use {output->output.write(it.toString().toByteArray(Charsets.UTF_8))}
+            }
             val status = connection.responseCode
             if (status !in 200..299) throw VolunteerApiException(status, when (status) {
                 401 -> "Tu sesión venció. Vuelve a iniciar sesión."

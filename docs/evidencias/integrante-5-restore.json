@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "generatedAt": "2026-10-31T01:28:47Z",
+  "restoredDatabase": "nonno_restore_d64bdb62badb",
+  "databaseIsolated": true,
+  "backendReady": true,
+  "rowCounts": {
+    "users": 16,
+    "requests": 8,
+    "request_events": 21,
+    "private_files": 2,
+    "request_voice_notes": 2,
+    "ratings": 3
+  },
+  "verifiedMediaFiles": 2
+}

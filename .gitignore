@@ -15,9 +15,14 @@
 local.properties
 .env
 .env.*
+!/.env.example
 /.kotlin/
 /tmp/
 *.jks
 *.keystore
 keystore.properties
 AGENTS.md
+/.secrets/
+/backend/private-files/
+__pycache__/
+*.pyc

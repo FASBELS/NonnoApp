@@ -30,4 +30,4 @@ Para una restauración de producción: detener el backend, conservar una copia d
 
 ## Pendiente de datos externos
 
-Se necesitan dominio, acceso al VPS, certificado y el contrato JWT final para un despliegue real. El servicio de FCM, el almacenamiento privado y las rutas de usuarios pertenecen a otros integrantes y se conectarán por sus contratos. No presentar este archivo como evidencia de HTTPS o restauración en un VPS hasta ejecutar y documentar esas pruebas allí.
+El usuario mantiene por ahora el alcance local. Identidad, almacenamiento privado y transporte FCM configurable ya están integrados; consulte `docs/INTEGRANTE_5.md`. Se necesitan dominio, acceso al VPS, certificado y configuración real de Firebase para habilitar y validar esos entornos externos. No presentar esta preparación como evidencia de HTTPS o restauración en un VPS.

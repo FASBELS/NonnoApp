@@ -126,7 +126,7 @@ class AdultoMayorViewModel(
         }
     }
     fun cambioRemoto(id: String) {
-        if (solicitudes.value.any { it.id == id || it.serverId == id }) { refrescar(); mensaje(R.string.adulto_agenda_actualizada) }
+        if (id == "*" || solicitudes.value.any { it.id == id || it.serverId == id }) { refrescar(); mensaje(R.string.adulto_agenda_actualizada) }
     }
 
     private fun input(form: Formulario = ui.value.formulario) = NuevaSolicitud(

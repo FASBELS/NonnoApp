@@ -6,6 +6,20 @@ import java.sql.ResultSet
 import java.util.UUID
 
 class JdbcVolunteerRepository(private val connect: () -> Connection) : VolunteerRepository {
+    override fun updateLocation(volunteerId: UUID,latitude: Double,longitude: Double,radiusKm: Double) = connect().use {db->
+        if(!consented(db,volunteerId)) throw RequestError.Forbidden()
+        db.autoCommit=false
+        try {
+            db.prepareStatement("""INSERT INTO volunteer_locations(volunteer_id,latitude,longitude,expires_at) VALUES (?,?,?,now()+interval '2 hours')
+                ON CONFLICT(volunteer_id) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,shared_at=now(),expires_at=excluded.expires_at""").use {
+                it.setObject(1,volunteerId);it.setDouble(2,latitude);it.setDouble(3,longitude);it.executeUpdate()
+            }
+            db.prepareStatement("UPDATE volunteer_profiles SET service_radius_km=?,availability='AVAILABLE',updated_at=now() WHERE user_id=?").use {
+                it.setDouble(1,radiusKm);it.setObject(2,volunteerId);it.executeUpdate()
+            }
+            db.commit()
+        }catch(e:Exception){db.rollback();throw e}
+    }
     override fun nearby(volunteerId: UUID, query: NearbyQuery): List<NearbyRequest> = connect().use { db ->
         if (!consented(db, volunteerId)) throw RequestError.Forbidden()
         // Distances use only the same rounded coordinates exposed to the client.
