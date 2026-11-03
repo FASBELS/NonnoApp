@@ -49,7 +49,8 @@ data class AppComponents(
     val geocodingService: GeocodingService? = null,
     val identityService: IdentityService? = null,
     val fileService: PrivateFileService? = null,
-    val notificationService: NotificationService? = null
+    val notificationService: NotificationService? = null,
+    val incidentReportService: IncidentReportService? = null
 )
 
 fun main(args: Array<String>) {
@@ -98,6 +99,9 @@ fun main(args: Array<String>) {
             volunteerService = VolunteerService(JdbcVolunteerRepository { dataSource.connection }),
             geocodingService = geocoding,
             identityService = identity,
+            incidentReportService = IncidentReportService {
+                dataSource.connection
+            },
             fileService = PrivateFileService(files,PrivateFileStorage(Path.of(
                 System.getenv("NONNO_PRIVATE_FILES_DIR") ?: "./private-files")),files::allowedReader),
             notificationService = notifications
@@ -161,6 +165,7 @@ fun Application.module(components: AppComponents) {
     routing {
         healthRoutes(components.databaseReady)
         components.identityService?.let { identityRoutes(it) }
+        components.incidentReportService?.let {incidentReportRoutes(it)}
         components.fileService?.let { privateFileRoutes(it, "nonno-jwt") }
         authenticate("nonno-jwt") {
             requestRoutes(components.requestService)

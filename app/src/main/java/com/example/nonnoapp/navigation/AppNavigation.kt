@@ -77,9 +77,6 @@ fun AppNavigation(
                 onEmergencyClick = {
                     navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
                 },
-                onVolunteerDemoClick = {
-                    navController.navigate(AppDestinations.DEMO_MENU) { launchSingleTop = true }
-                },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {
                         launchSingleTop = true

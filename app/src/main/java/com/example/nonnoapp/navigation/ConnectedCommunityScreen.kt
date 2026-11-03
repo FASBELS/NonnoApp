@@ -20,6 +20,7 @@ import com.example.nonnoapp.feature.adultomayor.presentation.*
 import com.example.nonnoapp.volunteer.*
 import com.example.nonnoapp.core.network.ApiEnvironment
 import com.example.nonnoapp.core.network.CommunityApiException
+import com.example.nonnoapp.core.ui.components.IncidentReportDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,10 +33,14 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     val events=remember(session.token){MutableSharedFlow<String>(extraBufferCapacity=64)}
     var message by remember {mutableStateOf<String?>(null)}
+    var reportConfirmation by remember(session.user.id) { mutableStateOf<String?>(null) }
     var rating by remember {mutableStateOf<String?>(null)}
     var score by remember {mutableStateOf(5)}
     var busy by remember {mutableStateOf(false)}
     var profile by remember {mutableStateOf(false)}
+    var reportRequestId by rememberSaveable(session.user.id) { mutableStateOf<String?>(null) }
+    var reportSending by remember { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf<String?>(null) }
     var name by remember(session.user.fullName){mutableStateOf(session.user.fullName)}
     var consent by rememberSaveable(session.user.id){mutableStateOf(session.user.role=="VOLUNTEER")}
     LaunchedEffect(session.token) { app.api.requestEvents(session).collect {events.emit(it)} }
@@ -64,6 +69,18 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
             TextButton(enabled=!busy,onClick={action {try{app.api.request("POST","/v1/auth/logout")}finally{onLogout()}}}){Text("Cerrar sesión")}
         }
         message?.let {Text(it,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)}
+        reportConfirmation?.let { confirmation ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(confirmation, Modifier.weight(1f))
+                    TextButton(onClick = { reportConfirmation = null }) { Text("Cerrar") }
+                }
+            }
+        }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(session.user.role=="ELDER") {
             val runtime=remember(session.user.id){app.adultRuntime(session.user.id)}
@@ -75,10 +92,12 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
             LaunchedEffect(runtime){runtime.reanudar();model.refrescar()}
             Box(Modifier.weight(1f)){AdultoMayorRoute(model,name,integraciones=IntegracionesAdulto(
                 onCalificar={rating=it;score=5},onEmergencia=onEmergency,
+                onReportar={requestId -> reportError=null;reportRequestId=requestId},
                 onSincronizar={runtime.reanudar()},cambiosSolicitud=events))}
         } else {
             val repository=remember(session.user.id){HttpVolunteerRepository(ApiEnvironment.baseUrl){app.sessions.current()?.token}}
-            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events)
+            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events,
+                onReport={requestId -> reportError=null;reportRequestId=requestId})
         }
     }
     if(consent) AlertDialog(onDismissRequest={consent=false},title={Text("Ubicación para buscar ayuda cercana")},
@@ -101,4 +120,46 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
         confirmButton={TextButton(enabled=!busy,onClick={action {
             app.api.request("POST","/v1/requests/$id/rating",mapOf("score" to score));rating=null;message="Calificación guardada"
         }}){Text("Enviar")}},dismissButton={TextButton(onClick={rating=null}){Text("Cancelar")}})}
+    reportRequestId?.let { requestId ->
+        IncidentReportDialog(
+            requestId = requestId,
+            sending = reportSending,
+            error = reportError,
+            onDismiss = {
+                if (!reportSending) {
+                    reportRequestId = null
+                    reportError = null
+                }
+            },
+            onSubmit = { reason, description ->
+                if (!reportSending) {
+                    reportSending = true
+                    reportError = null
+                    reportConfirmation = null
+                    scope.launch {
+                        try {
+                            app.api.request(
+                                method = "POST",
+                                path = "/v1/incident-reports",
+                                body = mapOf(
+                                    "requestId" to requestId,
+                                    "reason" to reason,
+                                    "description" to description
+                                )
+                            )
+                            reportRequestId = null
+                            message = null
+                            reportConfirmation = "Reporte enviado correctamente"
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            reportError = error.message ?: "No se pudo enviar el reporte"
+                        } finally {
+                            reportSending = false
+                        }
+                    }
+                }
+            }
+        )
+    }
 }

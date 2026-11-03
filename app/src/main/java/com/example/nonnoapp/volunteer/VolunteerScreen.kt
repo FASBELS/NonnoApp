@@ -11,7 +11,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerRepository? = null,
     placeSearchRepository: PlaceSearchRepository? = null,
-    changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow()) {
+    changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
+    onReport: ((String) -> Unit)? = null) {
     val source = repository ?: remember { DemoVolunteerRepository() }
     val context = LocalContext.current
     val places = placeSearchRepository ?: remember(source) {
@@ -57,6 +58,7 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
             onChooseZone = { pickerOpen = true }, onFilters = { filtersOpen = true },
             onLocation = { myLocation = it; chooseArea(it) }, onOpen = model::open,
             onAccept = model::accept, onDismiss = model::dismiss, onBack = model::back,
-            onRefresh = { model.refresh() }, onExplore = { explore() }, onTasks = model::showAssigned)
+            onRefresh = { model.refresh() }, onExplore = { explore() }, onTasks = model::showAssigned,
+            onReport = if (source.demonstration) null else onReport)
     }
 }

@@ -25,7 +25,11 @@ interface VolunteerRepository {
 
 /** Supply a live session token; never store it in source code or build configuration. */
 class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?) : VolunteerRepository {
-    val placeSearch: PlaceSearchRepository = GatewayPlaceSearchRepository(baseUrl, token)
+    val placeSearch: PlaceSearchRepository = GatewayPlaceSearchRepository(
+        baseUrl,
+        token,
+        allowLocalDevelopment = com.example.nonnoapp.BuildConfig.DEBUG
+    )
     override val demonstration = false
     private val base = baseUrl.trimEnd('/').also {
         val uri = URI(it)

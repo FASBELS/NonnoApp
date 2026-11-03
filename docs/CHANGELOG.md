@@ -1,3 +1,18 @@
+## 2026-11-03 — Reporte básico de incidentes e integración de identidad
+
+**Responsable: Fabio · Rama: fabio/revision-integracion · Cambios locales pendientes de commit**
+
+- Retirado el enlace «Explorar demostración del voluntario» de la bienvenida y su callback: el acceso de usuarios se realiza mediante registro e inicio de sesión. Se conservan los componentes internos de demostración para pruebas.
+
+- Incorporado `IncidentReportDialog` compartido: motivo de seguridad, conducta inapropiada u otro; descripción obligatoria de hasta 2000 caracteres, estado de envío y conservación del formulario ante errores.
+- Conectado el reporte al detalle del adulto mayor mediante `serverId` y a las tareas asignadas del voluntario desde mapa y lista. La demostración no permite enviar reportes.
+- Añadida la ruta autenticada `POST /v1/incident-reports`, registrada en `Application.kt`. Valida datos y participación del propietario o voluntario asignado; obtiene el autor de la sesión y guarda el reporte `OPEN` mediante una transacción en la tabla existente `incident_reports`, sin nuevas migraciones.
+- Separada la confirmación de envío de los mensajes de error: usa los colores de confirmación del tema y permite cerrarla; los errores conservan su presentación independiente.
+- Corregido el cierre al abrir voluntariado con la API local: el buscador admite HTTP en `127.0.0.1` únicamente en compilaciones debug.
+- Validación automática: compilación Android debug y backend correctas. `ConnectedPlatformIntegrationTest`: 2 pruebas, 0 fallos y 0 omitidas; incluye envíos del propietario y voluntario asignado, rechazo sin sesión y de terceros/voluntario sin asignar, datos inválidos y comprobación del autor, solicitud, descripción y estado persistidos. Se ejecutó en un esquema temporal separado de las cuentas de prueba manuales.
+- Validación local: imagen Docker reconstruida, backend saludable y ruta desplegada con rechazo HTTP 401 sin sesión. APK instalada conservando datos. Fabio comprobó manualmente el envío con confirmación desde adulto mayor y voluntario, además de login/logout, persistencia de sesión y nombre de ambos perfiles, revocación y autorización de ubicación y acceso a emergencia sin sesión. La presentación nueva de la confirmación requiere comprobación visual en el emulador.
+- Alcance: el reporte queda registrado para revisión; no incluye panel administrativo ni envío de alertas de emergencia. Pendientes de cierre del bloque: revisión de accesibilidad y procedimiento de APK firmada.
+
 ## 2026-10-30 — Plataforma comunitaria e integración local
 
 **Autor: iT0XHL · Rama: dev-andre**

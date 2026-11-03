@@ -43,7 +43,7 @@ class ConnectedPlatformIntegrationTest {
             val service=RequestService(PostgresRequestRepository(Database.connect(scoped,driver="org.postgresql.Driver",user=user,password=password.orEmpty())))
             testApplication {
                 application {module(AppComponents({true},service,JwtSettings("connected-test","nonno","connected-test-secret-at-least-32-characters"),
-                    VolunteerService(JdbcVolunteerRepository(::connect)),identityService=identity,fileService=fileService))}
+                    VolunteerService(JdbcVolunteerRepository(::connect)),identityService=identity,fileService=fileService,incidentReportService=IncidentReportService(::connect)))}
                 suspend fun register(email:String,role:String):Pair<String,String> {
                     val response=client.post("/v1/auth/register") {contentType(ContentType.Application.Json)
                         setBody("""{"email":"$email","password":"SafePass123!","role":"$role","fullName":"Prueba $role","dataConsentAccepted":true}""")}
@@ -93,7 +93,42 @@ class ConnectedPlatformIntegrationTest {
                 val discovered=json.readTree(nearby.bodyAsText())["items"]
                 assertEquals(1,discovered.size());assertEquals(id,discovered[0]["id"].asText())
                 assertFalse(discovered[0].has("description"));assertFalse(discovered[0].has("location"))
+                suspend fun report(token: String?, request: String = id, reason: String = "OTHER", description: String = "Prueba de incidente") =
+                    client.post("/v1/incident-reports") {
+                        if (token != null) bearerAuth(token)
+                        contentType(ContentType.Application.Json)
+                        setBody(json.writeValueAsString(mapOf("requestId" to request, "reason" to reason, "description" to description)))
+                    }
+                assertEquals(HttpStatusCode.Unauthorized, report(null).status)
+                assertEquals(HttpStatusCode.Forbidden, report(stranger).status)
+                assertEquals(HttpStatusCode.Forbidden, report(volunteer).status)
+                assertEquals(HttpStatusCode.BadRequest, report(elder, request="invalid").status)
+                assertEquals(HttpStatusCode.BadRequest, report(elder, reason="INVALID").status)
+                assertEquals(HttpStatusCode.BadRequest, report(elder, description="   ").status)
+                assertEquals(HttpStatusCode.BadRequest, report(elder, description="x".repeat(2001)).status)
+                assertEquals(HttpStatusCode.Forbidden, report(elder, request=UUID.randomUUID().toString()).status)
+                val elderReport = report(elder, description="  Prueba del propietario  ")
+                assertEquals(HttpStatusCode.Created, elderReport.status, elderReport.bodyAsText())
+                assertEquals("OPEN", json.readTree(elderReport.bodyAsText())["status"].asText())
                 assertEquals(HttpStatusCode.OK,client.put("/v1/requests/$id/accept"){bearerAuth(volunteer)}.status)
+                val volunteerReport = report(volunteer, reason="SAFETY")
+                assertEquals(HttpStatusCode.Created, volunteerReport.status, volunteerReport.bodyAsText())
+                connect().use { db -> db.prepareStatement("SELECT reporter_id, request_id, description, status FROM incident_reports WHERE id=?").use { statement ->
+                    statement.setObject(1, UUID.fromString(json.readTree(elderReport.bodyAsText())["id"].asText()))
+                    statement.executeQuery().use { result ->
+                        assertTrue(result.next())
+                        assertEquals(owner, result.getString("reporter_id"))
+                        assertEquals(id, result.getString("request_id"))
+                        assertEquals("Prueba del propietario", result.getString("description"))
+                        assertEquals("OPEN", result.getString("status"))
+                    }
+                } }
+                connect().use { db -> db.createStatement().use { statement ->
+                    statement.executeQuery("SELECT count(*) FROM incident_reports").use { result ->
+                        result.next(); assertEquals(2, result.getInt(1))
+                    }
+                } }
+
                 assertEquals(HttpStatusCode.OK,client.get("/v1/files/$audio"){bearerAuth(volunteer)}.status)
                 assertEquals(HttpStatusCode.NotFound,client.get("/v1/files/$audio"){bearerAuth(stranger)}.status)
                 assertEquals(HttpStatusCode.OK,client.patch("/v1/solicitudes/$id/estado") {
