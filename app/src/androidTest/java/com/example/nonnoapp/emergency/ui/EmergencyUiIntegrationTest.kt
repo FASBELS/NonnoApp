@@ -62,8 +62,8 @@ class EmergencyUiIntegrationTest {
                     if (visible.value) EmergencyScreen(container)
                 }
             }
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Botón de pánico: enviar alerta de emergencia").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("Botón de pánico: enviar alerta de emergencia").performScrollTo().performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Pedir ayuda por mensaje SMS, SOS").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("Pedir ayuda por mensaje SMS, SOS").performScrollTo().performClick()
             compose.waitUntil(15_000) { gateway.dispatched.isNotEmpty() }
             assertEquals(1, gateway.dispatched.size)
             val request = gateway.dispatched.single()
@@ -75,8 +75,14 @@ class EmergencyUiIntegrationTest {
             compose.waitForIdle()
             assertEquals("Prueba de integración", container.repository.configuration.first()!!.mensaje)
             assertEquals(EstadoDestinatario.ENVIADO, container.repository.history.first().first().destinatarios.single().estado)
+            compose.onNodeWithText("Servicios de emergencia").performScrollTo().performClick()
+            val firstNumber = container.callHelper.officialNumbers.first()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("${firstNumber.nombre}: ${firstNumber.telefono}"))
+            compose.onNodeWithContentDescription("${firstNumber.nombre}: ${firstNumber.telefono}").assertIsDisplayed()
             container.callHelper.officialNumbers.forEach { number ->
-                compose.onNodeWithText("${number.nombre}: ${number.telefono}").performScrollTo().assertIsDisplayed()
+                val target = hasContentDescription("${number.nombre}: ${number.telefono}")
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(target)
+                compose.onNode(target).assertIsDisplayed()
             }
         } finally {
             compose.runOnIdle { visible.value = false; owner.viewModelStore.clear() }

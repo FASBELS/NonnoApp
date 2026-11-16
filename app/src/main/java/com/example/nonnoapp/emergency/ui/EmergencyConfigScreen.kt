@@ -30,32 +30,34 @@ internal fun EmergencyConfigScreen(
     onBack: () -> Unit,
     onRequestSimPermission: () -> Unit,
     modifier: Modifier = Modifier,
+    saveState: EmergencyEditState = EmergencyEditState.Idle,
+    onRequestSmsPermission: () -> Unit = {},
 ) {
     var mensaje by rememberSaveable { mutableStateOf(currentConfig?.mensaje ?: "") }
     var domicilio by rememberSaveable { mutableStateOf(currentConfig?.referenciaDomicilio ?: "") }
     var selectedSubId by rememberSaveable { mutableStateOf(currentConfig?.subscriptionId) }
-    var saved by remember { mutableStateOf(false) }
+    var baselineMessage by rememberSaveable { mutableStateOf(currentConfig?.mensaje ?: "") }
+    var baselineAddress by rememberSaveable { mutableStateOf(currentConfig?.referenciaDomicilio ?: "") }
+    var baselineSub by rememberSaveable { mutableStateOf(currentConfig?.subscriptionId) }
+    var leaveAfterSave by rememberSaveable { mutableStateOf(false) }
+    var showPhoneOptions by rememberSaveable { mutableStateOf(false) }
+    val saving = saveState == EmergencyEditState.Saving
+    val dirty = mensaje != baselineMessage || domicilio != baselineAddress || selectedSubId != baselineSub
+    LaunchedEffect(saveState) {
+        if (saveState == EmergencyEditState.Saved) {
+            baselineMessage = mensaje.trim(); baselineAddress = domicilio.trim(); baselineSub = selectedSubId
+            mensaje = baselineMessage; domicilio = baselineAddress
+            if (leaveAfterSave) { leaveAfterSave = false; onBack() }
+        } else if (saveState is EmergencyEditState.Error) leaveAfterSave = false
+    }
+    val exit = rememberEmergencyExit(dirty, saving, onBack) {
+        leaveAfterSave = true
+        onSave(mensaje, domicilio, selectedSubId)
+    }
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
         // ── Top bar ─────────────────────────────────────────────────────────
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = EmergencyRed,
-            contentColor = Color.White,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                    Text("← Volver", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.weight(1f))
-                Text("Configuración", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(72.dp))
-            }
-        }
+        EmergencyTopBar("Mensaje y domicilio", exit)
 
         // ── Form ────────────────────────────────────────────────────────────
         Column(
@@ -78,49 +80,62 @@ internal fun EmergencyConfigScreen(
             )
             OutlinedTextField(
                 value = mensaje,
-                onValueChange = { mensaje = it; saved = false },
+                enabled = !saving,
+                onValueChange = { mensaje = it },
                 label = { Text("Escribe tu mensaje de ayuda") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
                 maxLines = 5,
                 textStyle = MaterialTheme.typography.bodyLarge,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = EmergencyRed,
-                    focusedLabelColor = EmergencyRed,
-                    cursorColor = EmergencyRed,
+                    focusedBorderColor = EmergencyGreen,
+                    focusedLabelColor = EmergencyGreen,
+                    cursorColor = EmergencyGreen,
                 ),
             )
+
+            if (mensaje.isBlank()) {
+                OutlinedButton(onClick = { mensaje = "Necesito ayuda. Por favor, llámame o ven a mi domicilio." },
+                    enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text("Usar mensaje de ejemplo")
+                }
+            }
 
             HorizontalDivider(color = EmergencyOutline)
 
             // Address
             Text(
-                text = "Referencia de domicilio",
+                text = "¿Dónde vives?",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Ayuda a que tus contactos te localicen.",
+                text = "Escribe tu dirección y una referencia fácil de reconocer. Se incluirán en tu mensaje.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = EmergencyTextSecondary,
             )
             OutlinedTextField(
                 value = domicilio,
-                onValueChange = { domicilio = it; saved = false },
+                enabled = !saving,
+                onValueChange = { domicilio = it },
                 label = { Text("Dirección o referencia") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
                 maxLines = 4,
                 textStyle = MaterialTheme.typography.bodyLarge,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = EmergencyRed,
-                    focusedLabelColor = EmergencyRed,
-                    cursorColor = EmergencyRed,
+                    focusedBorderColor = EmergencyGreen,
+                    focusedLabelColor = EmergencyGreen,
+                    cursorColor = EmergencyGreen,
                 ),
             )
 
             HorizontalDivider(color = EmergencyOutline)
 
+            TextButton(onClick = { showPhoneOptions = !showPhoneOptions }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(if (showPhoneOptions) "Ocultar opciones del teléfono" else "Opciones del teléfono y SIM")
+            }
+            if (showPhoneOptions) {
             // SIM line info
             Text(
                 text = "Línea SMS",
@@ -128,16 +143,24 @@ internal fun EmergencyConfigScreen(
                 fontWeight = FontWeight.Bold,
             )
 
-            SimLineStatusCard(lineState, selectedSubId) { selectedSubId = it; saved = false }
+            SimLineStatusCard(lineState, selectedSubId) { if (!saving) selectedSubId = it }
+            if (!lineState.permisoSmsConcedido) {
+                OutlinedButton(onClick = onRequestSmsPermission, enabled = !saving) { Text("Activar permiso SMS") }
+                Text("Activar el permiso no envía mensajes.", style = MaterialTheme.typography.bodyMedium)
+            }
             if (!lineState.permisoLeerLineasConcedido) {
-                OutlinedButton(onClick = onRequestSimPermission, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                OutlinedButton(onClick = onRequestSimPermission, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                     Text("Permitir elegir SIM (opcional)")
                 }
                 Text("Si no das este permiso, puedes usar la línea SMS predeterminada del teléfono.", style = MaterialTheme.typography.bodyMedium)
             }
             if (lineState.lineas.isEmpty()) {
-                TextButton(onClick = { selectedSubId = null; saved = false }) { Text("Usar línea predeterminada del sistema") }
+                TextButton(onClick = { if (!saving) selectedSubId = null }) { Text("Usar línea predeterminada del sistema") }
             }
+
+            }
+
+            if (saveState is EmergencyEditState.Error) EmergencyFormError(saveState.message)
 
             // Validation hints
             if (mensaje.isBlank() || domicilio.isBlank()) {
@@ -147,8 +170,6 @@ internal fun EmergencyConfigScreen(
                     colors = CardDefaults.cardColors(containerColor = EmergencyAmberLight),
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⚠", fontSize = 22.sp)
-                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = buildString {
                                 if (mensaje.isBlank()) append("Falta el mensaje de emergencia. ")
@@ -163,22 +184,34 @@ internal fun EmergencyConfigScreen(
             }
         }
 
+        if (saveState is EmergencyEditState.Error) {
+            Box(Modifier.padding(horizontal = 16.dp)) { EmergencyFormError(saveState.message) }
+        }
+
         // ── Save button ─────────────────────────────────────────────────────
         Button(
+            enabled = !saving,
             onClick = {
+                leaveAfterSave = false
                 onSave(mensaje, domicilio, selectedSubId)
-                saved = true
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (saved) EmergencyGreen else EmergencyRed,
+                containerColor = EmergencyGreen,
             ),
         ) {
             Text(
-                text = if (saved) "✓ Guardado" else "Guardar configuración",
+                text = when {
+                    saving -> "Guardando…"
+                    saveState is EmergencyEditState.Error -> "Reintentar guardado"
+                    !dirty && (saveState == EmergencyEditState.Saved || currentConfig != null) ->
+                        if (mensaje.isBlank() || domicilio.isBlank()) "Borrador guardado" else "Guardado"
+                    mensaje.isBlank() || domicilio.isBlank() -> "Guardar borrador"
+                    else -> "Guardar configuración"
+                },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(vertical = 6.dp),
@@ -204,11 +237,6 @@ private fun SimLineStatusCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (lineState.permisoSmsConcedido) "✅" else "🔒",
-                    fontSize = 20.sp,
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (lineState.permisoSmsConcedido)
                         "Permiso SMS concedido"
@@ -242,7 +270,7 @@ private fun SimLineStatusCard(
                         RadioButton(
                             selected = selectedSubId == line.subscriptionId,
                             onClick = { onSelectLine(line.subscriptionId) },
-                            colors = RadioButtonDefaults.colors(selectedColor = EmergencyRed),
+                            colors = RadioButtonDefaults.colors(selectedColor = EmergencyGreen),
                         )
                         Text(
                             text = "${line.nombre}${if (line.predeterminada) " (predeterminada)" else ""}",
@@ -258,7 +286,7 @@ private fun SimLineStatusCard(
                     RadioButton(
                         selected = selectedSubId == null,
                         onClick = { onSelectLine(null) },
-                        colors = RadioButtonDefaults.colors(selectedColor = EmergencyRed),
+                        colors = RadioButtonDefaults.colors(selectedColor = EmergencyGreen),
                     )
                     Text("Línea predeterminada del sistema", style = MaterialTheme.typography.bodyMedium)
                 }

@@ -9,7 +9,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.*
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
@@ -35,13 +40,25 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * or [EmergencyContainer.fake] for previews.
  */
 @Composable
-fun EmergencyScreen(container: EmergencyContainer, modifier: Modifier = Modifier, activationRequest: String? = null) {
+fun EmergencyScreen(container: EmergencyContainer, modifier: Modifier = Modifier, activationRequest: String? = null, onExit: (() -> Unit)? = null) {
     val viewModel: EmergencyViewModel = viewModel(key = "emergency-${System.identityHashCode(container)}", factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = EmergencyViewModel(container) as T
     })
     val state by viewModel.uiState.collectAsState()
+    val contactSaveState by viewModel.contactEdit.collectAsState()
+    val groupSaveState by viewModel.groupEdit.collectAsState()
+    val configurationSaveState by viewModel.configurationEdit.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val checkMessage by viewModel.configurationCheck.collectAsState()
+    val checking by viewModel.checking.collectAsState()
     var section by rememberSaveable { mutableStateOf(EmergencySection.HOME) }
+    var editorReturn by rememberSaveable { mutableStateOf(EmergencySection.HOME) }
+    fun navigate(target: EmergencySection) {
+        editorReturn = if (section == EmergencySection.PREPARATION || section == EmergencySection.HELP)
+            EmergencySection.PREPARATION else EmergencySection.HOME
+        section = target
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     var handledWidgetRequest by rememberSaveable { mutableStateOf<String?>(null) }
     val resolution by viewModel.resolution.collectAsState()
@@ -49,7 +66,15 @@ fun EmergencyScreen(container: EmergencyContainer, modifier: Modifier = Modifier
     val lifecycleOwner = LocalLifecycleOwner.current
     val simPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refreshLines() }
 
-    BackHandler(enabled = section != EmergencySection.HOME) { section = EmergencySection.HOME }
+    val context = LocalContext.current
+    var setupPermissionDenied by rememberSaveable { mutableStateOf(false) }
+    val setupSmsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.refreshLines()
+        setupPermissionDenied = !it
+    }
+    BackHandler(enabled = section != EmergencySection.HOME) {
+        section = if (section == EmergencySection.PREPARATION) EmergencySection.HOME else editorReturn
+    }
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshLines() }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -66,65 +91,110 @@ fun EmergencyScreen(container: EmergencyContainer, modifier: Modifier = Modifier
     }
 
     // Show feedback as snackbar
-    LaunchedEffect(state.feedback) {
-        state.feedback?.let {
+    LaunchedEffect(state.feedback, errorMessage) {
+        state.feedback?.takeIf { errorMessage == null }?.let {
             snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
             viewModel.clearFeedback()
         }
     }
 
     EmergencyAppearance {
+        if (setupPermissionDenied) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { setupPermissionDenied = false },
+                title = { androidx.compose.material3.Text("Falta permitir los mensajes") },
+                text = { androidx.compose.material3.Text("Puedes activarlos en los ajustes de NONNO: entra a Permisos y luego a SMS. No se enviará ningún mensaje al hacerlo.") },
+                confirmButton = {
+                    androidx.compose.material3.Button(onClick = {
+                        setupPermissionDenied = false
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
+                    }) { androidx.compose.material3.Text("Abrir ajustes") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { setupPermissionDenied = false }) { androidx.compose.material3.Text("Ahora no") } },
+            )
+        }
         Box(modifier = modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            errorMessage?.let { message ->
+                androidx.compose.material3.Surface(color = EmergencyRedSurface) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        EmergencyFormError(message)
+                        androidx.compose.material3.TextButton(onClick = viewModel::dismissError) { androidx.compose.material3.Text("Entendido") }
+                    }
+                }
+            }
+            Box(Modifier.weight(1f)) {
             if (!state.isLoaded) CircularProgressIndicator(Modifier.align(Alignment.Center)) else when (section) {
                 EmergencySection.HOME -> EmergencyHomeScreen(
                     state = state,
                     onActivate = { viewModel.activateAlert() },
                     onRetry = { viewModel.retryFailed(it) },
                     onDialPrimary = { viewModel.dialPrimaryContact() },
-                    onNavigate = { section = it },
+                    onNavigate = ::navigate,
                     onDialOfficial = { viewModel.dialOfficial(it) },
                     requestSmsPermission = smsPermissionRequired,
                     onPermissionPromptShown = { viewModel.consumePermissionRequest() },
+                    onExit = onExit,
+                    onRefreshLines = viewModel::refreshLines,
+                )
+
+                EmergencySection.PREPARATION -> EmergencySetupScreen(
+                    state = state, onBack = { section = EmergencySection.HOME }, onNavigate = ::navigate,
+                    onRequestSms = { setupSmsPermission.launch(Manifest.permission.SEND_SMS) },
+                    onCheck = viewModel::checkConfiguration, checking = checking, checkMessage = checkMessage,
                 )
 
                 EmergencySection.CONTACTS, EmergencySection.ADD_CONTACT -> EmergencyContactsScreen(
+                    guided = editorReturn == EmergencySection.PREPARATION,
                     contacts = state.contacts,
                     groups = state.groups,
                     primaryContact = state.primaryContact,
                     onSaveContact = { nombre, telefono, sel, id -> viewModel.saveContact(nombre, telefono, sel, id) },
+                    contactSaveState = contactSaveState,
+                    groupSaveState = groupSaveState,
+                    onResetContactSave = viewModel::resetContactEdit,
+                    onResetGroupSave = viewModel::resetGroupEdit,
                     onDeleteContact = { viewModel.deleteContact(it) },
                     onSetPrimaryContact = { viewModel.setPrimaryContact(it) },
                     onSaveGroup = { nombre, memberIds, sel, id -> viewModel.saveGroup(nombre, memberIds, sel, id) },
                     onDeleteGroup = { viewModel.deleteGroup(it) },
-                    onBack = { section = EmergencySection.HOME },
+                    onBack = { section = editorReturn },
                 )
 
                 EmergencySection.CONFIG -> EmergencyConfigScreen(
                     currentConfig = state.configuration,
                     lineState = state.lineState,
                     onSave = { msg, dom, sub -> viewModel.saveConfiguration(msg, dom, sub) },
-                    onBack = { section = EmergencySection.HOME },
+                    onBack = { section = editorReturn },
+                    saveState = configurationSaveState,
+                    onRequestSmsPermission = { setupSmsPermission.launch(Manifest.permission.SEND_SMS) },
                     onRequestSimPermission = { simPermission.launch(android.Manifest.permission.READ_PHONE_STATE) },
                 )
 
                 EmergencySection.HISTORY -> EmergencyHistoryScreen(
                     history = state.history,
                     onRetry = { viewModel.retryFailed(it) },
-                    onBack = { section = EmergencySection.HOME },
+                    onBack = { section = editorReturn },
                 )
 
+                EmergencySection.HELP -> EmergencyHelpScreen(
+                    state = state, onBack = { section = editorReturn },
+                    onNavigate = ::navigate, onCheck = viewModel::checkConfiguration,
+                    checkMessage = checkMessage, checking = checking,
+                )
                 EmergencySection.ALERT_DETAIL -> {
                     // For now redirects to home; detailed alert view can be added later.
                     section = EmergencySection.HOME
                 }
             }
 
+            }
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp),
+                modifier = if (snackbarHostState.currentSnackbarData != null) Modifier.padding(16.dp) else Modifier,
             )
+        }
         }
     }
 }

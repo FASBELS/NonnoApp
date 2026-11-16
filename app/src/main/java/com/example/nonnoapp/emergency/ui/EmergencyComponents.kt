@@ -1,0 +1,161 @@
+package com.example.nonnoapp.emergency.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+internal enum class EmergencySymbol { BACK, NEXT, PHONE, PEOPLE, MESSAGE, HISTORY, LOCATION }
+
+private val emergencySymbols = EmergencySymbol.entries.associateWith { symbol ->
+    ImageVector.Builder(symbol.name, 24.dp, 24.dp, 24f, 24f,
+        autoMirror = symbol == EmergencySymbol.BACK || symbol == EmergencySymbol.NEXT).apply {
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            when (symbol) {
+                EmergencySymbol.BACK -> { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
+                EmergencySymbol.NEXT -> { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
+                EmergencySymbol.PHONE -> {
+                    moveTo(7f, 3f); lineTo(4f, 3f); quadTo(2f, 3f, 3f, 8f)
+                    quadTo(6f, 18f, 16f, 21f); quadTo(21f, 22f, 21f, 19f)
+                    lineTo(21f, 16f); lineTo(16f, 14f); lineTo(14f, 17f)
+                    quadTo(9f, 15f, 7f, 10f); lineTo(10f, 8f); close()
+                }
+                EmergencySymbol.PEOPLE -> {
+                    moveTo(15f, 7f); arcTo(4f, 4f, 0f, true, true, 7f, 7f)
+                    arcTo(4f, 4f, 0f, true, true, 15f, 7f); close()
+                    moveTo(3f, 21f); lineTo(3f, 19f); quadTo(3f, 13f, 11f, 13f)
+                    quadTo(19f, 13f, 19f, 19f); lineTo(19f, 21f)
+                    moveTo(19f, 4f); quadTo(24f, 7f, 19f, 10f)
+                }
+                EmergencySymbol.MESSAGE -> {
+                    moveTo(4f, 3f); lineTo(20f, 3f); quadTo(22f, 3f, 22f, 5f)
+                    lineTo(22f, 15f); quadTo(22f, 17f, 20f, 17f)
+                    lineTo(9f, 17f); lineTo(3f, 21f); lineTo(3f, 5f)
+                    quadTo(3f, 3f, 4f, 3f); close()
+                    moveTo(7f, 8f); lineTo(18f, 8f); moveTo(7f, 12f); lineTo(15f, 12f)
+                }
+                EmergencySymbol.HISTORY -> {
+                    moveTo(4f, 8f); arcTo(9f, 9f, 0f, true, true, 4f, 16f)
+                    moveTo(4f, 3f); lineTo(4f, 8f); lineTo(9f, 8f)
+                    moveTo(12f, 7f); lineTo(12f, 12f); lineTo(16f, 14f)
+                }
+                EmergencySymbol.LOCATION -> {
+                    moveTo(12f, 22f); quadTo(3f, 13f, 4f, 8f)
+                    quadTo(5f, 2f, 12f, 2f); quadTo(19f, 2f, 20f, 8f)
+                    quadTo(21f, 13f, 12f, 22f); close()
+                    moveTo(15f, 9f); arcTo(3f, 3f, 0f, true, true, 9f, 9f)
+                    arcTo(3f, 3f, 0f, true, true, 15f, 9f); close()
+                }
+            }
+        }
+    }.build()
+}
+
+@Composable
+internal fun EmergencyIcon(symbol: EmergencySymbol, modifier: Modifier = Modifier,
+    tint: Color = EmergencyTextSecondary) {
+    Icon(emergencySymbols.getValue(symbol), contentDescription = null, modifier = modifier.size(24.dp), tint = tint)
+}
+
+@Composable
+internal fun EmergencyTopBar(title: String, onBack: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp)) {
+        if (onBack != null) {
+            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = EmergencyTextSecondary)) {
+                EmergencyIcon(EmergencySymbol.BACK)
+                Spacer(Modifier.width(6.dp))
+                Text("Volver")
+            }
+        }
+        Text(title, style = MaterialTheme.typography.headlineLarge)
+    }
+}
+
+@Composable
+internal fun EmergencyActionRow(symbol: EmergencySymbol, title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            EmergencyIcon(symbol)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+            }
+            EmergencyIcon(EmergencySymbol.NEXT, Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+internal fun EmergencyEmptyState(symbol: EmergencySymbol, title: String, message: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.Start) {
+        EmergencyIcon(symbol, Modifier.size(32.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(message, style = MaterialTheme.typography.bodyLarge, color = EmergencyTextSecondary)
+    }
+}
+
+@Composable
+internal fun EmergencyFormError(message: String) {
+    Text(message, color = EmergencyRed, style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/** Intercepts both the toolbar and Android back without discarding a draft or a pending save. */
+@Composable
+internal fun rememberEmergencyExit(dirty: Boolean, saving: Boolean, onExit: () -> Unit,
+    onSaveAndExit: () -> Unit): () -> Unit {
+    var confirmExit by rememberSaveable { mutableStateOf(false) }
+    val requestExit: () -> Unit = {
+        if (!saving) {
+            if (dirty) confirmExit = true else onExit()
+        }
+    }
+    BackHandler(enabled = dirty || saving, onBack = requestExit)
+    if (confirmExit) {
+        Dialog(onDismissRequest = { confirmExit = false }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = EmergencyWhite) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 600.dp)
+                    .verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("¿Guardar los cambios?", style = MaterialTheme.typography.titleLarge)
+                    Text("Tienes cambios sin guardar. Puedes guardarlos, descartarlos o seguir editando.",
+                        style = MaterialTheme.typography.bodyLarge)
+                    Button(onClick = { confirmExit = false; onSaveAndExit() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Guardar y salir") }
+                    OutlinedButton(onClick = { confirmExit = false },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Seguir editando") }
+                    TextButton(onClick = { confirmExit = false; onExit() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text("Descartar cambios", color = EmergencyRed)
+                    }
+                }
+            }
+        }
+    }
+    return requestExit
+}

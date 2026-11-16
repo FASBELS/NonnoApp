@@ -62,7 +62,7 @@ class EmergencyViewModelTest {
 
     @Test
     fun deleteContactRemovesContactAndEmitsFeedback() = runBlocking {
-        viewModel.saveContact(nombre = "Juan", telefono = "12345", seleccionado = true, existingId = "c1")
+        viewModel.saveContact(nombre = "Juan", telefono = "999111111", seleccionado = true, existingId = "c1")
         assertEquals(1, viewModel.uiState.first().contacts.size)
 
         viewModel.deleteContact("c1")
@@ -87,8 +87,8 @@ class EmergencyViewModelTest {
 
     @Test
     fun saveGroupCreatesGroupWithMembersAndEmitsFeedback() = runBlocking {
-        viewModel.saveContact(nombre = "Hijo 1", telefono = "111", seleccionado = false, existingId = "h1")
-        viewModel.saveContact(nombre = "Hijo 2", telefono = "222", seleccionado = false, existingId = "h2")
+        viewModel.saveContact(nombre = "Hijo 1", telefono = "999111111", seleccionado = true, existingId = "h1")
+        viewModel.saveContact(nombre = "Hijo 2", telefono = "999222222", seleccionado = true, existingId = "h2")
 
         viewModel.saveGroup(
             nombre = "Hijos",
@@ -109,7 +109,7 @@ class EmergencyViewModelTest {
 
     @Test
     fun deleteGroupRemovesGroupWithoutDeletingContacts() = runBlocking {
-        viewModel.saveContact(nombre = "Vecino", telefono = "333", seleccionado = true, existingId = "v1")
+        viewModel.saveContact(nombre = "Vecino", telefono = "999333333", seleccionado = true, existingId = "v1")
         viewModel.saveGroup(nombre = "Vecinos", contactIds = setOf("v1"), seleccionado = true, existingId = "g1")
 
         viewModel.deleteGroup("g1")
@@ -162,7 +162,7 @@ class EmergencyViewModelTest {
         val state = viewModel.uiState.first()
         assertTrue(
             "Feedback should state permission required",
-            state.feedback?.contains("Se requiere permiso: android.permission.SEND_SMS") == true,
+            state.feedback?.contains("Activa el permiso de SMS") == true,
         )
     }
 

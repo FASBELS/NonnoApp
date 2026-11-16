@@ -28,7 +28,7 @@ data class EmergencyUiState(
 
 /** Which screen / section is shown inside the emergency flow. */
 enum class EmergencySection {
-    HOME, CONTACTS, ADD_CONTACT, CONFIG, HISTORY, ALERT_DETAIL,
+    HOME, PREPARATION, CONTACTS, ADD_CONTACT, CONFIG, HISTORY, ALERT_DETAIL, HELP,
 }
 
 /**
@@ -50,6 +50,61 @@ class EmergencyViewModel(
     private val engine = container.alertEngine
     private val lineProvider = container.simLineProvider
     val callHelper = container.callHelper
+    private val _contactEdit = MutableStateFlow<EmergencyEditState>(EmergencyEditState.Idle)
+    val contactEdit = _contactEdit.asStateFlow()
+    private val _groupEdit = MutableStateFlow<EmergencyEditState>(EmergencyEditState.Idle)
+    val groupEdit = _groupEdit.asStateFlow()
+    private val _configurationEdit = MutableStateFlow<EmergencyEditState>(EmergencyEditState.Idle)
+    val configurationEdit = _configurationEdit.asStateFlow()
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+    private val _configurationCheck = MutableStateFlow<String?>(null)
+    val configurationCheck = _configurationCheck.asStateFlow()
+    private val _checking = MutableStateFlow(false)
+    val checking = _checking.asStateFlow()
+
+    fun resetContactEdit() { if (_contactEdit.value != EmergencyEditState.Saving) _contactEdit.value = EmergencyEditState.Idle }
+    fun resetGroupEdit() { if (_groupEdit.value != EmergencyEditState.Saving) _groupEdit.value = EmergencyEditState.Idle }
+    fun resetConfigurationEdit() { if (_configurationEdit.value != EmergencyEditState.Saving) _configurationEdit.value = EmergencyEditState.Idle }
+    fun dismissError() { _errorMessage.value = null; _feedback.value = null }
+
+    private fun reportError(message: String) { _errorMessage.value = message; _feedback.value = message }
+
+    private fun edit(state: MutableStateFlow<EmergencyEditState>, success: String,
+        block: suspend () -> ResultadoEdicion) {
+        if (state.value == EmergencyEditState.Saving) return
+        state.value = EmergencyEditState.Saving
+        _configurationCheck.value = null
+        _errorMessage.value = null
+        scope.launch {
+            val result = try { block() }
+            catch (cancelled: CancellationException) { state.value = EmergencyEditState.Idle; throw cancelled }
+            catch (_: Exception) { ResultadoEdicion.Rechazado("No se pudo guardar. Tus cambios siguen en el formulario. Inténtalo de nuevo.") }
+            when (result) {
+                ResultadoEdicion.Guardado -> { state.value = EmergencyEditState.Saved; _feedback.value = success }
+                is ResultadoEdicion.Rechazado -> { state.value = EmergencyEditState.Error(result.motivo); reportError(result.motivo) }
+            }
+        }
+    }
+
+    fun checkConfiguration() {
+        if (_checking.value) return
+        _checking.value = true
+        scope.launch {
+            try {
+                lineProvider.refresh()
+                val snapshot = EmergencyUiState(contacts = repo.contacts.first(), groups = repo.groups.first(),
+                    configuration = repo.configuration.first(), lineState = lineProvider.state.value)
+                val missing = snapshot.preparationSteps().filterNot { it.complete }
+                _configurationCheck.value = if (missing.isEmpty())
+                    "Configuración completa. El envío depende de la señal y saldo o plan. No se enviaron SMS."
+                else "Falta revisar: ${missing.joinToString { it.title.lowercase() }}. No se enviaron SMS."
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { _configurationCheck.value = "No pudimos comprobar la configuración. Inténtalo de nuevo. No se enviaron SMS." }
+            finally { _checking.value = false }
+        }
+    }
+
 
     // ── Observable state ────────────────────────────────────────────────────
 
@@ -88,14 +143,15 @@ class EmergencyViewModel(
 
     init { refreshLines() }
 
-    fun refreshLines() { operation { lineProvider.refresh() } }
+    fun refreshLines() { _configurationCheck.value = null; operation { lineProvider.refresh() } }
     fun consumeResolution() { _resolution.value = null }
     fun consumePermissionRequest() { _smsPermissionRequired.value = false }
 
     private fun operation(block: suspend () -> Unit) = scope.launch {
+        _errorMessage.value = null
         try { block() }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { _feedback.value = "No se pudo completar la operación local. Inténtalo de nuevo." }
+        catch (_: Exception) { reportError("No se pudo completar la operación local. Inténtalo de nuevo.") }
     }
 
     // ── Actions ─────────────────────────────────────────────────────────────
@@ -105,18 +161,17 @@ class EmergencyViewModel(
     // ── Contacts ────────────────────────────────────────────────────────────
 
     fun saveContact(nombre: String, telefono: String, seleccionado: Boolean, existingId: String? = null) {
-        operation {
-            val id = existingId ?: UUID.randomUUID().toString()
-            val result = repo.saveContact(ContactoEmergencia(id, nombre.trim(), telefono.trim(), seleccionado))
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
-            else _feedback.value = "Contacto guardado"
+        edit(_contactEdit, "Contacto guardado") {
+            val error = if (nombre.isBlank()) "Escribe el nombre del contacto." else contactPhoneError(telefono)
+            if (error != null) ResultadoEdicion.Rechazado(error)
+            else repo.saveContact(ContactoEmergencia(existingId ?: UUID.randomUUID().toString(), nombre.trim(), telefono.trim(), seleccionado))
         }
     }
 
     fun deleteContact(contactId: String) {
         operation {
             val result = repo.deleteContact(contactId)
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
+            if (result is ResultadoEdicion.Rechazado) reportError(result.motivo)
             else _feedback.value = "Contacto eliminado"
         }
     }
@@ -124,25 +179,24 @@ class EmergencyViewModel(
     fun setPrimaryContact(contactId: String?) {
         operation {
             val result = repo.setPrimaryContact(contactId)
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
+            if (result is ResultadoEdicion.Rechazado) reportError(result.motivo)
         }
     }
 
     // ── Groups ──────────────────────────────────────────────────────────────
 
     fun saveGroup(nombre: String, contactIds: Set<String>, seleccionado: Boolean, existingId: String? = null) {
-        operation {
-            val id = existingId ?: UUID.randomUUID().toString()
-            val result = repo.saveGroup(GrupoContacto(id, nombre.trim(), contactIds, seleccionado))
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
-            else _feedback.value = "Grupo guardado"
+        edit(_groupEdit, "Grupo guardado") {
+            if (seleccionado && repo.contacts.first().none { it.id in contactIds && it.seleccionado })
+                ResultadoEdicion.Rechazado("Selecciona al menos un contacto con SMS habilitado. También puedes guardar el grupo sin seleccionarlo para SMS.")
+            else repo.saveGroup(GrupoContacto(existingId ?: UUID.randomUUID().toString(), nombre.trim(), contactIds, seleccionado))
         }
     }
 
     fun deleteGroup(groupId: String) {
         operation {
             val result = repo.deleteGroup(groupId)
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
+            if (result is ResultadoEdicion.Rechazado) reportError(result.motivo)
             else _feedback.value = "Grupo eliminado"
         }
     }
@@ -150,10 +204,8 @@ class EmergencyViewModel(
     // ── Configuration ───────────────────────────────────────────────────────
 
     fun saveConfiguration(mensaje: String, domicilio: String, subscriptionId: Int? = null) {
-        operation {
-            val result = repo.saveConfiguration(ConfiguracionAlerta(mensaje.trim(), domicilio.trim(), subscriptionId))
-            if (result is ResultadoEdicion.Rechazado) _feedback.value = result.motivo
-            else _feedback.value = "Configuración guardada"
+        edit(_configurationEdit, "Configuración guardada") {
+            repo.saveConfiguration(ConfiguracionAlerta(mensaje.trim(), domicilio.trim(), subscriptionId))
         }
     }
 
@@ -167,7 +219,7 @@ class EmergencyViewModel(
                 when (val result = engine.activate(origen)) {
                     is ResultadoActivacion.Iniciada -> _feedback.value = "Alerta iniciada. Revisa el estado de cada destinatario."
                     is ResultadoActivacion.Rechazada -> {
-                        _feedback.value = describeFault(result.fallo)
+                        reportError(describeFault(result.fallo))
                         if (result.fallo is FalloValidacion.FaltaConfiguracion) {
                             _resolution.value = if (MotivoConfiguracion.SIN_DESTINATARIOS in result.fallo.motivos)
                                 EmergencySection.CONTACTS else EmergencySection.CONFIG
@@ -190,7 +242,13 @@ class EmergencyViewModel(
             try {
                 when (val result = engine.retryFailed(alertaId)) {
                     is ResultadoActivacion.Iniciada -> _feedback.value = "Reintentando envío…"
-                    is ResultadoActivacion.Rechazada -> _feedback.value = describeFault(result.fallo)
+                    is ResultadoActivacion.Rechazada -> {
+                        reportError(describeFault(result.fallo))
+                        _resolution.value = when (result.fallo) {
+                            is FalloValidacion.FaltaPermiso, is FalloValidacion.SinLinea -> EmergencySection.CONFIG
+                            else -> null
+                        }
+                    }
                 }
             } finally { _isActivating.value = false }
         }
@@ -205,7 +263,7 @@ class EmergencyViewModel(
         when (val r = callHelper.dial(phone)) {
             is ResultadoLlamada.Simulada -> _feedback.value = "Llamada simulada a ${r.telefono}"
             is ResultadoLlamada.MarcadorAbierto -> { /* The dialer was opened */ }
-            is ResultadoLlamada.NoDisponible -> _feedback.value = r.motivo
+            is ResultadoLlamada.NoDisponible -> reportError(r.motivo)
         }
     }
 
@@ -213,7 +271,7 @@ class EmergencyViewModel(
         when (val r = callHelper.dialOfficial(numeroId)) {
             is ResultadoLlamada.Simulada -> _feedback.value = "Llamada simulada a ${r.telefono}"
             is ResultadoLlamada.MarcadorAbierto -> { /* The dialer was opened */ }
-            is ResultadoLlamada.NoDisponible -> _feedback.value = r.motivo
+            is ResultadoLlamada.NoDisponible -> reportError(r.motivo)
         }
     }
 
@@ -230,8 +288,8 @@ class EmergencyViewModel(
             }
             "Falta configuración: $reasons"
         }
-        is FalloValidacion.FaltaPermiso -> "Se requiere permiso: ${fallo.permiso}"
-        is FalloValidacion.SinLinea -> "Línea SMS no disponible"
+        is FalloValidacion.FaltaPermiso -> "Activa el permiso de SMS para enviar el aviso. Puedes hacerlo desde Emergencia."
+        is FalloValidacion.SinLinea -> "Revisa que la SIM de este envío esté colocada y habilitada. Los reintentos conservan la línea original."
         is FalloValidacion.AlertaYaActiva -> "Ya hay una alerta activa"
         is FalloValidacion.AlertaNoEncontrada -> "La alerta ya no existe"
         is FalloValidacion.SinDestinatariosFallidos -> "No hay envíos fallidos para reintentar"

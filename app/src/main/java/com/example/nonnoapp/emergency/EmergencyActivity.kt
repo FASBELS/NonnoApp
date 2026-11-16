@@ -29,7 +29,7 @@ class EmergencyActivity : ComponentActivity() {
         setContent {
             NonnoAppTheme {
                 Scaffold(Modifier.fillMaxSize()) { padding ->
-                    EmergencyScreen(container, Modifier.padding(padding), activationRequest)
+                    EmergencyScreen(container, Modifier.padding(padding), activationRequest, onExit = { finish() })
                 }
             }
         }

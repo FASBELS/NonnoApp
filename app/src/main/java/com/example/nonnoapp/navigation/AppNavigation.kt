@@ -122,12 +122,8 @@ fun AppNavigation(
         composable(AppDestinations.EMERGENCY) {
             val context = LocalContext.current.applicationContext
             val container = remember(context) { EmergencyContainer.from(context) }
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = { navController.popBackStack() }) {
-                    Text(stringResource(R.string.back_action))
-                }
-                EmergencyScreen(container = container, modifier = Modifier.fillMaxWidth().weight(1f))
-            }
+            EmergencyScreen(container = container, modifier = Modifier.fillMaxSize(),
+                onExit = { navController.popBackStack() })
         }
 
         composable(AppDestinations.LOGIN) {
