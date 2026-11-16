@@ -81,6 +81,7 @@ object MapLibreMapProvider : MapProvider {
         val uriHandler = LocalUriHandler.current
         val owner = checkNotNull(LocalView.current.findViewTreeLifecycleOwner())
         val click by rememberUpdatedState(events.onMarkerClick)
+        val mapClick by rememberUpdatedState(events.onMapClick)
         val pointChanged by rememberUpdatedState(events.onPointChanged)
         val movingChanged by rememberUpdatedState(events.onMovingChanged)
         val picking by rememberUpdatedState(content.mode == MapMode.SELECT_LOCATION)
@@ -108,6 +109,10 @@ object MapLibreMapProvider : MapProvider {
                     loaded.setOnMarkerClickListener { marker ->
                         marker.snippet?.let(click)
                         true
+                    }
+                    loaded.addOnMapClickListener { point ->
+                        if (picking) mapClick(MapPoint(point.latitude, point.longitude))
+                        picking
                     }
                     loaded.addOnCameraMoveStartedListener {
                         if (picking) movingChanged(true)
@@ -162,7 +167,7 @@ object MapLibreMapProvider : MapProvider {
             }
         }
         // Rebuild only annotations. Camera follows a new search center, not each recomposition.
-        androidx.compose.runtime.LaunchedEffect(map, content.markers, content.currentLocation, density) {
+        androidx.compose.runtime.LaunchedEffect(map, content.markers, content.currentLocation, content.searchCenter, density) {
             map?.let { loaded ->
                 loaded.clear()
                 val badges = content.markers.map { it.title }.distinct().associateWith { title ->
@@ -173,6 +178,8 @@ object MapLibreMapProvider : MapProvider {
                     .icon(badges.getValue(marker.title))) }
                 content.currentLocation?.let { location -> loaded.addMarker(MarkerOptions()
                     .position(LatLng(location.latitude, location.longitude)).title("Tu ubicación").icon(locationIcon)) }
+                content.searchCenter?.let { center -> loaded.addMarker(MarkerOptions()
+                    .position(LatLng(center.latitude, center.longitude))) }
             }
         }
         androidx.compose.runtime.LaunchedEffect(map, content.camera) {

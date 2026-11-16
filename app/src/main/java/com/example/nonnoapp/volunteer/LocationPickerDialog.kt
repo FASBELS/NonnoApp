@@ -74,6 +74,15 @@ fun LocationPickerDialog(
     var ready by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var recenterKey by remember { mutableStateOf(0) }
+    var selectionRevision by remember { mutableStateOf(0) }
+    var gpsRequestRevision by remember { mutableStateOf<Int?>(null) }
+    fun centerOn(point: SearchArea) {
+        selectionRevision++
+        cameraCenter = point
+        draftPoint = point
+        ready = false
+        recenterKey++
+    }
     val settledPoint = if (ready && !moving) draftPoint.toMapPoint() else null
     var pinnedAddress by remember(settledPoint) { mutableStateOf<String?>(null) }
     var addressChecked by remember(settledPoint) { mutableStateOf(false) }
@@ -128,10 +137,7 @@ fun LocationPickerDialog(
                 if (results.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp)) {
                     items(results) { result ->
                         TextButton(onClick = {
-                            cameraCenter = result.point
-                            draftPoint = result.point
-                            ready = false
-                            recenterKey++
+                            centerOn(result.point)
                             results = emptyList()
                             searchMessage = "Lugar ubicado. Ajusta el pin antes de confirmar."
                             keyboard?.hide()
@@ -143,8 +149,15 @@ fun LocationPickerDialog(
                         camera = MapCamera(cameraCenter.toMapPoint(), zoom = 17.0, recenterKey = recenterKey),
                         markers = markers,
                         currentLocation = myLocation?.toMapPoint(), mode = MapMode.SELECT_LOCATION),
-                        events = MapEvents(onPointChanged = { draftPoint = it.toSearchArea(); ready = true },
-                            onMovingChanged = { moving = it }), modifier = Modifier.matchParentSize())
+                        events = MapEvents(
+                            onPointChanged = { draftPoint = it.toSearchArea(); ready = true },
+                            onMovingChanged = {
+                                if (it && !moving) selectionRevision++
+                                moving = it
+                            },
+                            onMapClick = { centerOn(it.toSearchArea()) },
+                            onMarkerClick = { id -> markers.firstOrNull { it.id == id }?.let { centerOn(it.point.toSearchArea()) } }
+                        ), modifier = Modifier.matchParentSize())
                     val addressText = when {
                         moving -> "Ajustando el punto…"
                         !ready -> "Cargando ubicación…"
@@ -171,14 +184,13 @@ fun LocationPickerDialog(
                     }
                 }
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LocationSearchButton(enabled = true, onLocation = {
+                    LocationSearchButton(enabled = true, onRequest = { gpsRequestRevision = selectionRevision }, onLocation = {
                         myLocation = it
-                        cameraCenter = it
-                        draftPoint = it
-                        results = emptyList()
-                        searchMessage = null
-                        ready = false
-                        recenterKey++
+                        if (gpsRequestRevision == selectionRevision) {
+                            centerOn(it)
+                            results = emptyList()
+                            searchMessage = null
+                        }
                     })
                     Button(onClick = { onConfirm(draftPoint) }, enabled = ready && !moving, modifier = Modifier.fillMaxWidth(),
                         shape = VolunteerControlShape) {

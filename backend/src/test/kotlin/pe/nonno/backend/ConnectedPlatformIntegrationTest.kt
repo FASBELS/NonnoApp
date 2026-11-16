@@ -59,8 +59,14 @@ class ConnectedPlatformIntegrationTest {
                     contentType(ContentType.Application.Json);setBody("""{"email":"elder@example.test","password":"SafePass123!"}""")}.status)
                 assertEquals(HttpStatusCode.OK,client.get("/v1/me"){bearerAuth(elder)}.status)
                 assertEquals(HttpStatusCode.Forbidden,client.get("/v1/volunteer/nearby?latitude=-12&longitude=-77"){bearerAuth(volunteer)}.status)
+                val beforeConsent = client.get("/v1/me/location-consent") { bearerAuth(volunteer) }
+                assertEquals(HttpStatusCode.OK, beforeConsent.status)
+                assertFalse(json.readTree(beforeConsent.bodyAsText())["accepted"].asBoolean())
                 assertEquals(HttpStatusCode.NoContent,client.put("/v1/me/location-consent") {
                     bearerAuth(volunteer);contentType(ContentType.Application.Json);setBody("""{"accepted":true}""")}.status)
+                val afterConsent = client.get("/v1/me/location-consent") { bearerAuth(volunteer) }
+                assertEquals(HttpStatusCode.OK, afterConsent.status)
+                assertTrue(json.readTree(afterConsent.bodyAsText())["accepted"].asBoolean())
                 val bytes=mp4()
                 suspend fun upload(token:String,operation:String):io.ktor.client.statement.HttpResponse = client.post("/v1/files/AUDIO") {
                     bearerAuth(token);header("Idempotency-Key",operation)
@@ -88,11 +94,24 @@ class ConnectedPlatformIntegrationTest {
                 assertEquals(id,json.readTree(recovered.bodyAsText())["id"].asText())
                 assertEquals(HttpStatusCode.NotFound,client.get("/v1/solicitudes/por-operacion/$operation"){bearerAuth(stranger)}.status)
                 assertEquals(HttpStatusCode.NotFound,client.get("/v1/files/$audio"){bearerAuth(volunteer)}.status)
+                assertEquals(HttpStatusCode.NotFound, client.get("/v1/volunteer/nearby/$id") { bearerAuth(volunteer) }.status)
+                assertEquals(HttpStatusCode.NoContent, client.put("/v1/volunteer/location") {
+                    bearerAuth(volunteer); contentType(ContentType.Application.Json)
+                    setBody("""{"latitude":-12.0464,"longitude":-77.0428,"radiusKm":10}""")
+                }.status)
                 val nearby=client.get("/v1/volunteer/nearby?latitude=-12.0464&longitude=-77.0428"){bearerAuth(volunteer)}
                 assertEquals(HttpStatusCode.OK,nearby.status)
                 val discovered=json.readTree(nearby.bodyAsText())["items"]
                 assertEquals(1,discovered.size());assertEquals(id,discovered[0]["id"].asText())
                 assertFalse(discovered[0].has("description"));assertFalse(discovered[0].has("location"))
+                val preview = client.get("/v1/volunteer/nearby/$id") { bearerAuth(volunteer) }
+                assertEquals(HttpStatusCode.OK, preview.status)
+                val previewBody = json.readTree(preview.bodyAsText())
+                assertEquals(audio, previewBody["audioId"].asText())
+                assertFalse(previewBody.has("location"))
+                assertFalse(previewBody.has("reference"))
+                assertEquals(HttpStatusCode.OK, client.get("/v1/files/$audio") { bearerAuth(volunteer) }.status)
+                assertEquals(HttpStatusCode.NotFound, client.get("/v1/files/$audio") { bearerAuth(stranger) }.status)
                 assertEquals(HttpStatusCode.OK,client.put("/v1/requests/$id/accept"){bearerAuth(volunteer)}.status)
                 assertEquals(HttpStatusCode.OK,client.get("/v1/files/$audio"){bearerAuth(volunteer)}.status)
                 assertEquals(HttpStatusCode.NotFound,client.get("/v1/files/$audio"){bearerAuth(stranger)}.status)
@@ -104,7 +123,12 @@ class ConnectedPlatformIntegrationTest {
                     bearerAuth(volunteer);contentType(ContentType.Application.Json)
                     setBody("""{"latitude":-12.0464,"longitude":-77.0428,"radiusKm":10}""")}.status)
                 val nextDraft=draft.replace(operation.toString(),UUID.randomUUID().toString()).replace("\"audioId\":\"$audio\"","\"audioId\":null").replace("\"descripcion\":\"\"","\"descripcion\":\"Nueva ayuda\"")
-                assertEquals(HttpStatusCode.Created,create(elder,nextDraft).status)
+                val textRequest = create(elder, nextDraft)
+                assertEquals(HttpStatusCode.Created, textRequest.status)
+                val textId = json.readTree(textRequest.bodyAsText())["id"].asText()
+                val textPreview = client.get("/v1/volunteer/nearby/$textId") { bearerAuth(volunteer) }
+                assertEquals(HttpStatusCode.OK, textPreview.status)
+                assertEquals("Nueva ayuda", json.readTree(textPreview.bodyAsText())["description"].asText())
                 val notices=NotificationService(::connect,"test-key").list(com.auth0.jwt.JWT.decode(volunteer).subject.let(UUID::fromString))
                 assertTrue(notices.any {it["kind"]=="NEARBY_REQUEST"})
                 val ws=createClient {install(WebSockets)}

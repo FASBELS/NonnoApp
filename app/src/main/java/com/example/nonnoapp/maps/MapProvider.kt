@@ -21,13 +21,15 @@ data class MapContent(
     val camera: MapCamera,
     val markers: List<MapMarker> = emptyList(),
     val currentLocation: MapPoint? = null,
-    val mode: MapMode = MapMode.BROWSE
+    val mode: MapMode = MapMode.BROWSE,
+    val searchCenter: MapPoint? = null
 )
 data class MapEvents(
     val onMarkerClick: (String) -> Unit = {},
     val onPointChanged: (MapPoint) -> Unit = {},
     val onMovingChanged: (Boolean) -> Unit = {},
-    val onError: (String?) -> Unit = {}
+    val onError: (String?) -> Unit = {},
+    val onMapClick: (MapPoint) -> Unit = {}
 )
 
 /** Implementations own native lifecycle, SDK conversions, markers and required attribution. */

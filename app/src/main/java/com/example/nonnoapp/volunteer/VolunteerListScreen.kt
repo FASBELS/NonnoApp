@@ -45,7 +45,6 @@ internal fun VolunteerListScreen(
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (selected != null) Spacer(Modifier.weight(1f))
                 TextButton(onClick = goBack, enabled = !state.busy) { Text("← Volver") }
                 Spacer(Modifier.weight(1f))
                 if (selected == null && !state.assigned) {
@@ -59,7 +58,7 @@ internal fun VolunteerListScreen(
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     if (selected == null) {
                         Text(if (demonstration) "Solicitudes de prueba" else if (state.assigned) "Las solicitudes que aceptaste"
-                            else "Hasta $radius km · " + category.ifBlank { "Todas las categorías" },
+                            else "Hasta $radius km · " + category.replaceFirstChar { it.uppercase() }.ifBlank { "Todas las categorías" },
                             modifier = Modifier.padding(top = 8.dp),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -88,7 +87,11 @@ internal fun VolunteerListScreen(
                             shape = VolunteerControlShape) { Text("Actualizar") }
                     }
                     if (state.items.isEmpty() && !state.busy && error == null) item {
-                        Text(if (state.assigned) "Todavía no tienes tareas asignadas." else "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros.")
+                        Text(when {
+                            state.assigned -> "Todavía no tienes tareas asignadas."
+                            state.area == null -> "Elige una zona para ver las solicitudes cercanas."
+                            else -> "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros."
+                        })
                     }
                     items(state.items, key = { it.id }) { request ->
                         RequestCard(request, !state.busy, state.assigned) { onOpen(request) }

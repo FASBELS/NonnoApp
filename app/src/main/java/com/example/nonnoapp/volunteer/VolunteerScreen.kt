@@ -13,13 +13,15 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
 fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerRepository? = null,
     placeSearchRepository: PlaceSearchRepository? = null,
     changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
-    onProfile: () -> Unit = {}) {
+    onProfile: () -> Unit = {},
+    automaticLocationEnabled: Boolean = true) {
     val source = repository ?: remember { DemoVolunteerRepository() }
     val context = LocalContext.current
     val downloadAudio = remember(source) { (source as? HttpVolunteerRepository)?.let { it::downloadAudio } }
@@ -34,7 +36,11 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
     })
     val state by model.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(model,changes) { changes.collect {model.refresh()} }
+    LaunchedEffect(model, changes) {
+        changes.collect {
+            if (model.state.value.area != null || model.state.value.assigned) model.refresh()
+        }
+    }
     LaunchedEffect(model, lifecycle) {
         if (!model.demonstration) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -46,23 +52,55 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
     var radius by rememberSaveable { mutableStateOf("5") }
     var category by rememberSaveable { mutableStateOf("") }
     var myLocation by remember { mutableStateOf<SearchArea?>(null) }
-    var chosenPoint by remember { mutableStateOf<SearchArea?>(null) }
+    var locationStatus by remember { mutableStateOf<String?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     fun chooseArea(area: SearchArea) {
-        chosenPoint = area
+        locationStatus = null
         model.searchArea(area, radius, category)
     }
     fun explore(newRadius: String = radius, newCategory: String = category) {
-        val center = chosenPoint ?: state.area ?: SearchArea(-12.0464, -77.0428)
+        if (state.assigned && state.area == null) {
+            model.showDiscoveryWithoutArea()
+            return
+        }
+        val center = state.area ?: return
         model.search(center.latitude.toString(), center.longitude.toString(), newRadius, newCategory)
     }
-    LaunchedEffect(model) {
-        if (state.area == null) explore()
+    LaunchedEffect(model, automaticLocationEnabled, state.area, state.assigned) {
+        if (state.area != null || state.assigned || !automaticLocationEnabled) return@LaunchedEffect
+        if (model.demonstration) {
+            chooseArea(SearchArea(-12.0464, -77.0428))
+            return@LaunchedEffect
+        }
+        if (!hasVolunteerLocationPermission(context)) {
+            locationStatus = "Pulsa Usar mi ubicación o elige una zona en el mapa."
+            return@LaunchedEffect
+        }
+        locationStatus = "Buscando tu ubicación…"
+        try {
+            val connected = source as? HttpVolunteerRepository
+            if (connected != null && !connected.hasLocationConsent()) {
+                locationStatus = "Autoriza el uso de tu ubicación en Mi perfil para ver solicitudes cercanas."
+                return@LaunchedEffect
+            }
+            val location = currentVolunteerLocation(context)
+            if (location == null) {
+                locationStatus = "No pudimos ubicarte. Puedes reintentar o elegir una zona en el mapa."
+            } else if (model.state.value.area == null && !model.state.value.assigned) {
+                val point = SearchArea(location.latitude, location.longitude)
+                myLocation = point
+                chooseArea(point)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            locationStatus = "No pudimos iniciar la búsqueda. Revisa tu conexión o elige una zona."
+        }
     }
     VolunteerAppearance {
         if (pickerOpen) LocationPickerDialog(
-            initialPoint = chosenPoint ?: state.area ?: myLocation ?: SearchArea(-12.0464, -77.0428),
+            initialPoint = state.area ?: myLocation ?: SearchArea(-12.0464, -77.0428),
             onDismiss = { pickerOpen = false },
             onConfirm = { pickerOpen = false; chooseArea(it) }, placeSearchRepository = places,
             markers = if (state.assigned) emptyList() else state.items.map { it.toMapMarker() })
@@ -74,6 +112,7 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
         })
         VolunteerHomeContent(state, model.demonstration, radius, category, myLocation, modifier,
             downloadAudio = downloadAudio,
+            locationStatus = locationStatus,
             onChooseZone = { pickerOpen = true }, onFilters = { filtersOpen = true },
             onLocation = { myLocation = it; chooseArea(it) }, onOpen = model::open,
             onAccept = model::accept, onDismiss = model::dismiss, onBack = model::back,

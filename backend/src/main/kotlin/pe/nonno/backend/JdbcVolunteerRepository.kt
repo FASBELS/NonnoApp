@@ -6,6 +6,19 @@ import java.sql.ResultSet
 import java.util.UUID
 
 class JdbcVolunteerRepository(private val connect: () -> Connection) : VolunteerRepository {
+    override fun preview(volunteerId: UUID, requestId: UUID): VolunteerRequestPreview? = connect().use { db ->
+        db.prepareStatement("""SELECT r.description, n.file_id FROM requests r
+            LEFT JOIN request_voice_notes n ON n.request_id = r.id
+            WHERE r.id = ? AND $VOLUNTEER_PREVIEW_ACCESS""").use { statement ->
+            statement.setObject(1, requestId)
+            statement.setObject(2, volunteerId)
+            statement.executeQuery().use { rows ->
+                if (rows.next()) VolunteerRequestPreview(rows.getString("description"), rows.getObject("file_id", UUID::class.java))
+                else null
+            }
+        }
+    }
+
     override fun updateLocation(volunteerId: UUID,latitude: Double,longitude: Double,radiusKm: Double) = connect().use {db->
         if(!consented(db,volunteerId)) throw RequestError.Forbidden()
         db.autoCommit=false

@@ -13,6 +13,13 @@ import pe.nonno.backend.requests.RequestError
 import java.util.UUID
 
 fun Route.volunteerRoutes(service: VolunteerService) {
+    get("/v1/volunteer/nearby/{id}") {
+        val id = runCatching { UUID.fromString(call.parameters["id"]) }
+            .getOrElse { throw RequestError.Invalid("invalid request id") }
+        val actor = call.actor()
+        call.response.headers.append("Cache-Control", "private, no-store")
+        call.respond(withContext(Dispatchers.IO) { service.preview(actor, id) })
+    }
     put("/v1/volunteer/location") {
         val query=call.receive<NearbyQuery>(); val actor=call.actor()
         withContext(Dispatchers.IO){service.shareLocation(actor,query)}

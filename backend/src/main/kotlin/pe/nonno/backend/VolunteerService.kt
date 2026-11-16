@@ -11,11 +11,13 @@ data class NearbyQuery(val latitude: Double, val longitude: Double, val radiusKm
 data class NearbyRequest(val id: UUID, val category: String, val approximateLocation: LocationBody,
     val approximateDistanceKm: Double, val createdAt: Instant)
 data class NearbyPage(val items: List<NearbyRequest>, val limit: Int, val offset: Int)
+data class VolunteerRequestPreview(val description: String, val audioId: UUID?)
 data class RatingInput(val score: Int, val comment: String? = null)
 data class RatingBody(val requestId: UUID, val score: Int, val comment: String?, val createdAt: Instant)
 data class RatingPage(val items: List<RatingBody>, val limit: Int, val offset: Int)
 
 interface VolunteerRepository {
+    fun preview(volunteerId: UUID, requestId: UUID): VolunteerRequestPreview? = null
     fun updateLocation(volunteerId: UUID, latitude: Double, longitude: Double, radiusKm: Double) { throw RequestError.Forbidden() }
     fun nearby(volunteerId: UUID, query: NearbyQuery): List<NearbyRequest>
     fun dismiss(volunteerId: UUID, requestId: UUID)
@@ -24,6 +26,11 @@ interface VolunteerRepository {
 }
 
 class VolunteerService(private val repository: VolunteerRepository) {
+    fun preview(actor: Actor, requestId: UUID): VolunteerRequestPreview {
+        role(actor, Role.VOLUNTEER)
+        return repository.preview(actor.id, requestId) ?: throw RequestError.Missing()
+    }
+
     fun shareLocation(actor: Actor,query: NearbyQuery) {
         role(actor,Role.VOLUNTEER)
         if(!query.latitude.isFinite() || query.latitude !in -90.0..90.0 || !query.longitude.isFinite() ||

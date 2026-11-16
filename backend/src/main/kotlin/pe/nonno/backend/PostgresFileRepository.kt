@@ -60,8 +60,9 @@ class PostgresFileRepository(private val connect: () -> Connection) : FileReposi
     }
     suspend fun allowedReader(reader: String, file: PrivateFile): Boolean = withContext(Dispatchers.IO) {
         connect().use { db -> db.prepareStatement("""SELECT 1 FROM request_voice_notes n JOIN requests r ON r.id=n.request_id
-            WHERE n.file_id=? AND (r.owner_id=? OR r.volunteer_id=?)""").use { q ->
+            WHERE n.file_id=? AND (r.owner_id=? OR r.volunteer_id=? OR $VOLUNTEER_PREVIEW_ACCESS)""").use { q ->
             q.setObject(1,UUID.fromString(file.id));q.setObject(2,UUID.fromString(reader));q.setObject(3,UUID.fromString(reader))
+            q.setObject(4,UUID.fromString(reader))
             q.executeQuery().use { it.next() }
         } }
     }

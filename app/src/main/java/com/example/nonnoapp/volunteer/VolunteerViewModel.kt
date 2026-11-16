@@ -40,6 +40,11 @@ class VolunteerViewModel(private val repository: VolunteerRepository) : ViewMode
         mutable.value = mutable.value.copy(assigned = true, selected = null, items = emptyList())
         refresh()
     }
+    fun showDiscoveryWithoutArea() {
+        if (!mutable.value.busy) {
+            mutable.value = mutable.value.copy(assigned = false, selected = null, items = emptyList(), error = null)
+        }
+    }
     fun refresh() = operation {
         val current = mutable.value
         val items = if (current.assigned) repository.assigned() else current.area?.let { repository.nearby(it) }.orEmpty()
@@ -64,7 +69,7 @@ class VolunteerViewModel(private val repository: VolunteerRepository) : ViewMode
         }
     }
     fun open(request: VolunteerRequest) = operation {
-        val selected = if (mutable.value.assigned) repository.detail(request.id) else request
+        val selected = if (mutable.value.assigned) repository.detail(request.id) else repository.preview(request)
         mutable.value = mutable.value.copy(selected = selected)
     }
     fun back() { if (!mutable.value.busy) mutable.value = mutable.value.copy(selected = null, error = null) }

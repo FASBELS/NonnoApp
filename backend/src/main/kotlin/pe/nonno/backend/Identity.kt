@@ -127,6 +127,13 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
     fun logout(session: String) { connect().use { db -> db.prepareStatement("UPDATE auth_sessions SET revoked_at=now() WHERE id=? AND revoked_at IS NULL").use {
         it.setObject(1,UUID.fromString(session));it.executeUpdate()
     } } }
+    fun hasLocationConsent(id: UUID): Boolean = connect().use { db -> db.prepareStatement(
+        """SELECT EXISTS (SELECT 1 FROM user_consents WHERE user_id = ? AND purpose = 'LOCATION_SHARING'
+           AND revoked_at IS NULL AND accepted_at <= now())"""
+    ).use {
+        it.setObject(1, id)
+        it.executeQuery().use { result -> result.next(); result.getBoolean(1) }
+    } }
     fun locationConsent(id: UUID, accepted: Boolean) = transaction { db->
         consent(db,id,"LOCATION_SHARING",accepted)
         if(!accepted) db.prepareStatement("DELETE FROM volunteer_locations WHERE volunteer_id=?").use {it.setObject(1,id);it.executeUpdate()}
@@ -149,6 +156,10 @@ fun Route.identityRoutes(service: IdentityService) {
     authenticate("nonno-jwt") {
         get("/v1/me") { call.respond(withContext(Dispatchers.IO){service.me(call.actor().id)}) }
         patch("/v1/me") { val body=call.receive<ProfileUpdate>(); call.respond(withContext(Dispatchers.IO){service.update(call.actor().id,body)}) }
+        get("/v1/me/location-consent") {
+            val id = call.actor().id
+            call.respond(ConsentBody(withContext(Dispatchers.IO) { service.hasLocationConsent(id) }))
+        }
         put("/v1/me/location-consent") { val body=call.receive<ConsentBody>(); withContext(Dispatchers.IO){service.locationConsent(call.actor().id,body.accepted)};call.respond(HttpStatusCode.NoContent) }
         post("/v1/auth/logout") { val id=requireNotNull(call.principal<JWTPrincipal>()).payload.id;withContext(Dispatchers.IO){service.logout(id)};call.respond(HttpStatusCode.NoContent) }
     }

@@ -89,7 +89,8 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
                     app.sessions.current()?.takeIf { it.user.id == session.user.id }?.token
                 }
             }
-            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events,onProfile={profile=true})
+            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events,onProfile={profile=true},
+                automaticLocationEnabled = !consent)
         }
     }
     if(consent) AlertDialog(onDismissRequest={consent=false},title={Text("Ubicación para buscar ayuda cercana")},

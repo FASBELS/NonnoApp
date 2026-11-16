@@ -29,6 +29,7 @@ import com.example.nonnoapp.maps.MapMode
 import com.example.nonnoapp.maps.MapPoint
 import com.example.nonnoapp.maps.MapProvider
 import com.example.nonnoapp.maps.requestMarkerBadge
+import com.example.nonnoapp.maps.currentLocationDot
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -86,6 +87,9 @@ object GoogleMapsProvider : MapProvider {
                 loaded.setOnCameraMoveStartedListener {
                     if (picking) currentEvents.onMovingChanged(true)
                 }
+                loaded.setOnMapClickListener { point ->
+                    if (picking) currentEvents.onMapClick(point.toMapPoint())
+                }
                 loaded.setOnCameraIdleListener {
                     if (picking) {
                         currentEvents.onPointChanged(loaded.cameraPosition.target.toMapPoint())
@@ -130,11 +134,12 @@ object GoogleMapsProvider : MapProvider {
             loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(
                 content.camera.target.toLatLng(), content.camera.zoom.toFloat()
             ))
-            if (picking && loaded.cameraPosition.target == content.camera.target.toLatLng()) {
+            if (picking) {
                 currentEvents.onPointChanged(loaded.cameraPosition.target.toMapPoint())
+                currentEvents.onMovingChanged(false)
             }
         }
-        LaunchedEffect(map, content.markers, content.currentLocation, density) {
+        LaunchedEffect(map, content.markers, content.currentLocation, content.searchCenter, density) {
             val loaded = map ?: return@LaunchedEffect
             loaded.clear()
             val badges = content.markers.map { it.title }.distinct().associateWith { title ->
@@ -147,6 +152,10 @@ object GoogleMapsProvider : MapProvider {
             }
             content.currentLocation?.let {
                 loaded.addMarker(MarkerOptions().position(it.toLatLng()).title("Tu ubicación")
+                    .icon(BitmapDescriptorFactory.fromBitmap(currentLocationDot(density))).anchor(0.5f, 0.5f))
+            }
+            content.searchCenter?.let {
+                loaded.addMarker(MarkerOptions().position(it.toLatLng())
                     .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)))
             }
         }

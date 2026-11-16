@@ -23,6 +23,7 @@ interface VolunteerRepository {
     suspend fun nearby(area: SearchArea): List<VolunteerRequest>
     suspend fun refreshNearby(area: SearchArea): List<VolunteerRequest> = nearby(area)
     suspend fun assigned(): List<VolunteerRequest>
+    suspend fun preview(request: VolunteerRequest): VolunteerRequest = request
     suspend fun detail(id: String): VolunteerRequest
     suspend fun accept(id: String): VolunteerRequest
     suspend fun dismiss(id: String)
@@ -41,6 +42,9 @@ class HttpVolunteerRepository(baseUrl: String, client: OkHttpClient, private val
     }
     private val privateAudio by lazy { RetrofitSolicitudesRemotas.crear("$base/", client) }
 
+    internal suspend fun hasLocationConsent(): Boolean =
+        request("GET", "/v1/me/location-consent").getBoolean("accepted")
+
     internal suspend fun downloadAudio(id: String, destination: File) {
         privateAudio.descargarAudioPrivado(sessionToken(), safeId(id), destination)
     }
@@ -56,6 +60,13 @@ class HttpVolunteerRepository(baseUrl: String, client: OkHttpClient, private val
             if (category.isEmpty()) "" else "&category=$category", approximate = true)
     }
     override suspend fun assigned() = pages("/v1/requests?", approximate = false)
+    override suspend fun preview(request: VolunteerRequest): VolunteerRequest {
+        val content = request("GET", "/v1/volunteer/nearby/${safeId(request.id)}")
+        return request.copy(
+            description = content.getString("description"),
+            audioId = if (content.isNull("audioId")) null else content.getString("audioId")
+        )
+    }
     override suspend fun detail(id: String) = request("GET", "/v1/requests/${safeId(id)}").fullRequest()
     override suspend fun accept(id: String) = request("PUT", "/v1/requests/${safeId(id)}/accept").fullRequest()
     override suspend fun dismiss(id: String) { request("PUT", "/v1/volunteer/dismissals/${safeId(id)}") }
@@ -147,6 +158,8 @@ class DemoVolunteerRepository : VolunteerRepository {
         it.copy(description = null, distanceKm = 6371.0088 * 2 * asin(sqrt(a.coerceIn(0.0, 1.0))))
     }.filter { requireNotNull(it.distanceKm) <= area.radiusKm }.sortedBy { it.distanceKm }
     override suspend fun assigned() = requests.values.filter { it.status != "PENDIENTE" }
+    override suspend fun preview(request: VolunteerRequest) =
+        request.copy(description = requests[request.id]?.description)
     override suspend fun detail(id: String) = requests.getValue(id).also {
         if (it.status == "PENDIENTE") throw VolunteerApiException(404, "Acepta la solicitud para ver el detalle.")
     }
