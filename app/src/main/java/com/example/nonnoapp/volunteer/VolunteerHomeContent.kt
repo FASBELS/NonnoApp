@@ -45,8 +45,7 @@ internal fun VolunteerHomeContent(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onExplore: () -> Unit,
-    onTasks: () -> Unit,
-    onReport: ((String) -> Unit)? = null
+    onTasks: () -> Unit
 ) {
     var listOpen by rememberSaveable { mutableStateOf(false) }
     if (listOpen) {
@@ -54,7 +53,7 @@ internal fun VolunteerHomeContent(
             onReturnMap = { listOpen = false }, onChooseZone = onChooseZone, onFilters = onFilters,
             onLocation = onLocation, onOpen = onOpen, onAccept = onAccept, onDismiss = onDismiss,
             onBack = onBack, onRefresh = onRefresh,
-            onExplore = { listOpen = false; onExplore() }, onTasks = onTasks, onReport = onReport)
+            onExplore = { listOpen = false; onExplore() }, onTasks = onTasks)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -117,8 +116,7 @@ internal fun VolunteerHomeContent(
                             }
                         }
                         if (selected != null) {
-                            item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss,
-                                if (demonstration) null else onReport) }
+                            item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss) }
                         } else {
                             if (!state.assigned) item {
                                 LocationSearchButton(enabled = !state.busy, onLocation = onLocation)
@@ -223,7 +221,7 @@ internal fun RequestCard(request: VolunteerRequest, enabled: Boolean, assigned: 
 }
 
 @Composable
-internal fun RequestDetails(request: VolunteerRequest, assigned: Boolean, busy: Boolean, onAccept: () -> Unit, onDismiss: () -> Unit, onReport: ((String) -> Unit)? = null) {
+internal fun RequestDetails(request: VolunteerRequest, assigned: Boolean, busy: Boolean, onAccept: () -> Unit, onDismiss: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(request.category.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
@@ -237,12 +235,6 @@ internal fun RequestDetails(request: VolunteerRequest, assigned: Boolean, busy: 
             Button(onClick = onAccept, enabled = !busy, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Quiero ayudar", fontWeight = FontWeight.Bold) }
             TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Ahora no, ocultar para mí") }
         } else Text("El lugar de la solicitud está marcado en el mapa.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (assigned && onReport != null) {
-            OutlinedButton(onClick = { onReport(request.id) }, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                Text("Reportar un problema")
-            }
-        }
     }
 }
 

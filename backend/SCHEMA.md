@@ -13,7 +13,7 @@ Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PL
 | Solicitudes | `requests`, `request_events` | Dueño, operación idempotente, texto, coordenadas exactas, estado, voluntario, fechas y eventos confirmados. Dueño y asignado tienen claves foráneas a los perfiles correspondientes. |
 | Archivos privados | `private_files`, `profile_photos`, `request_voice_notes` | Referencia a archivo del VPS, propietario, tipo, tamaño, formato y checksum. Las claves compuestas impiden asociar un archivo de otra persona o del tipo equivocado. El contenido no se guarda en PostgreSQL. |
 | Descubrimiento | `volunteer_locations`, `volunteer_interests`, `request_dismissals` | Ubicación temporal del voluntario, categorías de interés y descartes personales que no cancelan la solicitud. |
-| Confianza | `ratings`, `incident_reports` | Una calificación por solicitud finalizada y vinculada a sus participantes; reportes de seguridad o conducta con seguimiento. |
+| Calificaciones | `ratings` | Una calificación por solicitud finalizada y vinculada a sus participantes. La tabla histórica `incident_reports` permanece por compatibilidad con migraciones ya aplicadas, pero la aplicación no ofrece un flujo para usarla. |
 | Avisos | `notification_devices`, `notification_jobs`, `notification_attempts` | Dispositivos FCM, cola con clave de deduplicación e intentos de entrega. El token FCM se diseña como valor cifrado más hash para búsqueda. |
 
 `request_discovery` es una vista de solicitudes pendientes con coordenadas redondeadas a dos decimales. Omite descripción, ubicación exacta y datos personales. El servicio de búsqueda del integrante 3 aplica autorización por rol, consentimiento vigente, radio aproximado, categoría y descartes. Disponibilidad e intereses del perfil siguen pendientes de integración. `flyway_schema_history` es la tabla interna de migraciones.
@@ -25,7 +25,7 @@ Este esquema traduce los requisitos de los dos entregables enlazados en `docs/PL
 - `V4` crea cuentas `MIGRATED` sin credenciales para conservar las solicitudes que existían antes de la tabla `users`. No deben habilitar inicio de sesión hasta que el integrante de identidad implemente el alta real. El generador de JWT local crea este tipo de cuenta solo para pruebas.
 - `V5` permite una descripción vacía en la base para una futura solicitud solo con nota de voz. La API textual actual aún exige descripción; el flujo de audio deberá validar que exista texto o una nota válida antes de confirmar la solicitud.
 - `ratings` comprueba en la base que la solicitud esté finalizada y que dueño y voluntario coincidan. Los índices cubren claves foráneas y consultas previstas; no se añade PostGIS al prototipo.
-- La búsqueda, los descartes y las calificaciones tienen servicios implementados; consulta `docs/INTEGRANTE_3.md`. La gestión de consentimientos, archivos, FCM y reportes conserva estructura persistente, pero sus rutas y servicios aún deben implementarse por los integrantes responsables.
+- La búsqueda, los descartes y las calificaciones tienen servicios implementados; consulta `docs/INTEGRANTE_3.md`. La gestión de consentimientos, archivos y FCM conserva estructura persistente. La migración V6 no se modifica para respetar el historial de Flyway.
 
 ## Datos que permanecen en Android
 

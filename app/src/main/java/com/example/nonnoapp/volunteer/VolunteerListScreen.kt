@@ -31,8 +31,7 @@ internal fun VolunteerListScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onExplore: () -> Unit,
-    onTasks: () -> Unit,
-    onReport: ((String) -> Unit)? = null
+    onTasks: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -62,8 +61,7 @@ internal fun VolunteerListScreen(
                     state.error?.let { Text(it, Modifier.padding(top = 8.dp), color = colors.error) }
                 }
                 if (selected != null) {
-                    item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss,
-                                if (demonstration) null else onReport) }
+                    item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss) }
                     item {
                         OutlinedButton(onClick = onReturnMap, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                             Text("Ver ubicación en el mapa")
