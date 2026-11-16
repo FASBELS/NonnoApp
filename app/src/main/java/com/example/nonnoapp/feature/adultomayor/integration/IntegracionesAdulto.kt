@@ -9,5 +9,4 @@ data class IntegracionesAdulto(
     val onEmergencia: (() -> Unit)? = null,
     val onSincronizar: (() -> Unit)? = null,
     val cambiosSolicitud: Flow<String> = emptyFlow(),
-    val onReportar: ((String) -> Unit)? = null,
 )

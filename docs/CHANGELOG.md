@@ -1,3 +1,8 @@
+## 2026-11-16 — Retiro del flujo de reporte de problemas
+
+- Retirados los accesos y el formulario de reporte de las pantallas del adulto mayor y del voluntario, tanto en Android como en el diseño actual de Figma.
+- Eliminados el servicio y la ruta de reportes del backend. La migración V6 y su tabla histórica permanecen sin cambios para conservar la compatibilidad de Flyway con bases ya migradas.
+
 ## 2026-11-03 — Reporte básico de incidentes e integración de identidad
 
 **Responsable: Fabio · Rama: fabio/revision-integracion · Cambios locales pendientes de commit**
