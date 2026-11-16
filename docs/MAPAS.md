@@ -1,6 +1,6 @@
 # Proveedor de mapas de NONNO
 
-MapLibre continúa siendo el motor activo. La separación permite sustituir el motor sin reescribir búsqueda de direcciones, selección de punto, ubicación del dispositivo o reglas de solicitudes. Google Maps no está implementado todavía.
+Con una clave configurada, NONNO dibuja el mapa con Google Maps SDK for Android. Sin clave, usa MapLibre con OpenStreetMap. El buscador sigue usando Nominatim a través del backend.
 
 ## Organización
 
@@ -9,6 +9,7 @@ MapLibre continúa siendo el motor activo. La separación permite sustituir el m
 | `maps/MapProvider.kt` | Contrato `MapProvider`, modelos neutrales y `LocalMapProvider`. No contiene tipos de ningún SDK. |
 | `maps/MapSurface.kt` | Componente común: pin fijo de selección, vista previa, mensajes de error y composición del proveedor. |
 | `maps/maplibre/MapLibreMapProvider.kt` | Único adaptador que importa `org.maplibre`. Inicialización, MapView, ciclo de vida, HTTP/caché OSM, atribución, cámara, marcadores y conversiones. |
+| `maps/google/GoogleMapsProvider.kt` | Adaptador de Google Maps para cámara, marcadores, eventos de selección y ciclo de vida. |
 | `volunteer/MapPresentation.kt` | Convierte solicitudes y áreas de búsqueda a puntos, marcadores y cámara neutrales. No redondea ni añade datos privados. |
 | `MainActivity.kt` | Selecciona el motor activo para toda la composición, incluidos los diálogos. |
 
@@ -27,27 +28,16 @@ En selección, el centro informado debe ser el punto geográfico bajo la punta d
 
 Cada proveedor administra su propio ciclo de vida nativo y la atribución o logotipos exigidos. `MapSurface` elimina la composición anterior si se cambia de proveedor, liberando su vista nativa. Los callbacks deben usar sus versiones actuales y no publicar eventos tras destruir la vista.
 
-## Elección actual
+## Activar Google Maps
 
-En `MainActivity`:
+1. Habilita **Maps SDK for Android** en un proyecto de Google Cloud con facturación vinculada.
+2. Ejecuta `gradlew.bat :app:signingReport`. En Google Cloud, restringe la clave a **Maps SDK for Android** y a la aplicación Android `com.example.nonnoapp` con el SHA-1 de la variante que vayas a instalar.
+3. Añade `NONNO_MAPS_API_KEY=tu_clave` al archivo `.env` de la raíz del proyecto. Git ignora el archivo. En una compilación automatizada también puedes definir `NONNO_MAPS_API_KEY` como variable de entorno.
+4. Reinstala con `gradlew.bat :app:installDebug` y abre Voluntariado. Comprueba que el mapa muestre el logotipo de Google, que puedas moverlo y seleccionar un punto, y que al pulsar un marcador se abra su solicitud.
 
-```kotlin
-CompositionLocalProvider(LocalMapProvider provides MapLibreMapProvider) {
-    // Navegación / contenido de la aplicación.
-}
-```
+Para una APK de entrega, registra el SHA-1 de la firma de esa APK. Si se distribuye por Google Play con Play App Signing, usa el SHA-1 del certificado de firma de la app de Play Console.
 
 Las pantallas usan `MapSurface`; no crean el SDK. Se puede proporcionar una implementación de prueba mediante el mismo `LocalMapProvider`, sin modificar los flujos del voluntario o el selector. Las vistas previas muestran un sustituto estático para evitar inicializar un mapa nativo o descargar mosaicos.
-
-## Futuro adaptador Google Maps
-
-1. Añadir y validar su dependencia Android y configuración de credenciales con el responsable de la base Android. Mantener las claves fuera del repositorio.
-2. Implementar `MapProvider` en una carpeta `maps/google/`, convirtiendo los modelos neutrales a los tipos del SDK. Respetar sus requisitos de atribución y ciclo de vida.
-3. Traducir eventos de clic y cámara al contrato común, con la punta del pin alineada al punto confirmado.
-4. Cambiar la implementación proporcionada en `MainActivity`.
-5. Verificar en teléfono mapa, gestos, clic en marcador, pin, búsqueda seguida de ajuste, recentrado, cancelación, rotación y regreso desde segundo plano.
-
-No basta cambiar el nombre del proveedor: el adaptador y la configuración de Google deben existir primero. El código de solicitudes, sus permisos de detalle, el gateway Nominatim, la obtención de GPS y el botón de confirmar no necesitan sustituirse por ese cambio. La decisión de usar otro buscador de direcciones es independiente del motor que dibuja el mapa.
 
 ## Validación
 
@@ -55,4 +45,4 @@ No basta cambiar el nombre del proveedor: el adaptador y la configuración de Go
 gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-La separación se verificó con compilación, siete pruebas Android y Lint. Las pruebas de presentación comprueban conservación de precisión al cruzar la interfaz, posición e identificador de marcadores y zoom por radio. Solo el adaptador MapLibre importa clases `org.maplibre`. La equivalencia táctil entre motores requerirá validar el futuro adaptador Google en un dispositivo.
+Las pruebas de presentación comprueban la precisión de las coordenadas, la posición e identidad de los marcadores y el zoom por radio. La carga de Google Maps y los gestos se comprueban en un dispositivo con una clave activa.

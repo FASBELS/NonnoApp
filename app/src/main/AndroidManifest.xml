@@ -35,6 +35,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.NonnoApp">
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsApiKey}" />
+        <uses-library android:name="org.apache.http.legacy" android:required="false" />
         <service android:name=".feature.adultomayor.recordatorios.RecordatorioVozService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".core.network.NonnoMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>

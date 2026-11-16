@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.File
 
 /** A separate page with normal list scrolling; no map, sheet anchors or drag handle. */
 @Composable
@@ -21,10 +22,11 @@ internal fun VolunteerListScreen(
     radius: String,
     category: String,
     modifier: Modifier,
+    downloadAudio: (suspend (String, File) -> Unit)?,
     onReturnMap: () -> Unit,
+    onShowRequestMap: () -> Unit,
     onChooseZone: () -> Unit,
     onFilters: () -> Unit,
-    onLocation: (SearchArea) -> Unit,
     onOpen: (VolunteerRequest) -> Unit,
     onAccept: () -> Unit,
     onDismiss: () -> Unit,
@@ -36,46 +38,56 @@ internal fun VolunteerListScreen(
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     val selected = state.selected
-    BackHandler { if (!state.busy) { if (selected != null) onBack() else onReturnMap() } }
+    val goBack = if (selected != null) onBack else onReturnMap
+    BackHandler { if (!state.busy) goBack() }
     LaunchedEffect(selected?.id, state.assigned) { listState.scrollToItem(0) }
     Surface(modifier.fillMaxSize(), color = colors.surface) {
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onReturnMap, enabled = !state.busy) { Text("← Volver") }
+                if (selected != null) Spacer(Modifier.weight(1f))
+                TextButton(onClick = goBack, enabled = !state.busy) { Text("← Volver") }
                 Spacer(Modifier.weight(1f))
-                if (selected == null && !state.assigned) TextButton(onClick = onFilters, enabled = !state.busy) { Text("Filtros") }
+                if (selected == null && !state.assigned) {
+                    TextButton(onClick = onFilters, enabled = !state.busy) { Text("Filtros") }
+                }
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    if (selected != null) TextButton(onClick = onBack, enabled = !state.busy) {
-                        Text("← Volver")
-                    }
                     Text(if (selected != null) "Detalle de la solicitud" else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(if (demonstration) "Solicitudes de prueba" else if (state.assigned) "Las solicitudes que aceptaste"
-                        else "Hasta " + radius + " km · " + category.ifBlank { "Todas las categorías" },
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (selected == null) {
+                        Text(if (demonstration) "Solicitudes de prueba" else if (state.assigned) "Las solicitudes que aceptaste"
+                            else "Hasta $radius km · " + category.ifBlank { "Todas las categorías" },
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-                    state.error?.let { Text(it, Modifier.padding(top = 8.dp), color = colors.error) }
                 }
                 if (selected != null) {
-                    item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss) }
+                    state.error?.let { error -> item { Text(error, color = colors.error) } }
+                    item { RequestDetails(selected, state.assigned, state.busy, onAccept, onDismiss, downloadAudio) }
                     item {
-                        OutlinedButton(onClick = onReturnMap, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onShowRequestMap, enabled = !state.busy, modifier = Modifier.fillMaxWidth(),
+                            shape = VolunteerControlShape) {
                             Text("Ver ubicación en el mapa")
                         }
                     }
                 } else {
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!state.assigned) OutlinedButton(onClick = onChooseZone, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text("Cambiar zona") }
-                            OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text("Actualizar") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = onChooseZone, enabled = !state.busy) { Text("Cambiar zona") }
+                            TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Actualizar") }
                         }
-                        if (!state.assigned) LocationSearchButton(enabled = !state.busy, onLocation = onLocation)
                     }
-                    if (state.items.isEmpty() && !state.busy) item {
+                    val error = state.error
+                    if (error != null) item {
+                        Text(error, color = colors.error)
+                        OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth(),
+                            shape = VolunteerControlShape) { Text("Actualizar") }
+                    }
+                    if (state.items.isEmpty() && !state.busy && error == null) item {
                         Text(if (state.assigned) "Todavía no tienes tareas asignadas." else "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros.")
                     }
                     items(state.items, key = { it.id }) { request ->

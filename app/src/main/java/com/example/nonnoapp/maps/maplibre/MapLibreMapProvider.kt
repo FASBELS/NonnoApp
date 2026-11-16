@@ -162,11 +162,15 @@ object MapLibreMapProvider : MapProvider {
             }
         }
         // Rebuild only annotations. Camera follows a new search center, not each recomposition.
-        androidx.compose.runtime.LaunchedEffect(map, content.markers, content.currentLocation) {
+        androidx.compose.runtime.LaunchedEffect(map, content.markers, content.currentLocation, density) {
             map?.let { loaded ->
                 loaded.clear()
+                val badges = content.markers.map { it.title }.distinct().associateWith { title ->
+                    IconFactory.getInstance(context).fromBitmap(requestMarkerBadge(title, density))
+                }
                 content.markers.forEach { marker -> loaded.addMarker(MarkerOptions()
-                    .position(LatLng(marker.point.latitude, marker.point.longitude)).title(marker.title).snippet(marker.id)) }
+                    .position(LatLng(marker.point.latitude, marker.point.longitude)).title(marker.title).snippet(marker.id)
+                    .icon(badges.getValue(marker.title))) }
                 content.currentLocation?.let { location -> loaded.addMarker(MarkerOptions()
                     .position(LatLng(location.latitude, location.longitude)).title("Tu ubicación").icon(locationIcon)) }
             }

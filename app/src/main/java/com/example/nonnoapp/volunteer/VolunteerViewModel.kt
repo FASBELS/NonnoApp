@@ -45,6 +45,24 @@ class VolunteerViewModel(private val repository: VolunteerRepository) : ViewMode
         val items = if (current.assigned) repository.assigned() else current.area?.let { repository.nearby(it) }.orEmpty()
         mutable.value = mutable.value.copy(items = items)
     }
+
+    suspend fun refreshDiscovery() {
+        val current = mutable.value
+        val area = current.area ?: return
+        if (current.assigned || current.selected != null || current.busy || current.error != null) return
+        try {
+            val items = repository.refreshNearby(area)
+            if (mutable.value === current) mutable.value = current.copy(items = items)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: VolunteerApiException) {
+            if ((error.statusCode == 401 || error.statusCode == 403) && mutable.value === current) {
+                mutable.value = current.copy(items = emptyList(), error = error.message)
+            }
+        } catch (_: Exception) {
+            // Keep the last results during a brief interruption; the next poll retries.
+        }
+    }
     fun open(request: VolunteerRequest) = operation {
         val selected = if (mutable.value.assigned) repository.detail(request.id) else request
         mutable.value = mutable.value.copy(selected = selected)

@@ -1,14 +1,18 @@
 package com.example.nonnoapp.volunteer
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,10 +21,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,15 +37,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.nonnoapp.maps.MapCamera
 import com.example.nonnoapp.maps.MapContent
 import com.example.nonnoapp.maps.MapEvents
+import com.example.nonnoapp.maps.MapMarker
 import com.example.nonnoapp.maps.MapMode
 import com.example.nonnoapp.maps.MapSurface
+import com.example.nonnoapp.maps.reverseAddress
 
 /** Reusable point picker for either role. Only confirmation publishes the draft location. */
 @Composable
@@ -49,7 +57,8 @@ fun LocationPickerDialog(
     initialPoint: SearchArea,
     onDismiss: () -> Unit,
     onConfirm: (SearchArea) -> Unit,
-    placeSearchRepository: PlaceSearchRepository? = null
+    placeSearchRepository: PlaceSearchRepository? = null,
+    markers: List<MapMarker> = emptyList()
 ) {
     val context = LocalContext.current
     val places = placeSearchRepository ?: remember { defaultPlaceSearchRepository(context) }
@@ -65,6 +74,16 @@ fun LocationPickerDialog(
     var ready by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var recenterKey by remember { mutableStateOf(0) }
+    val settledPoint = if (ready && !moving) draftPoint.toMapPoint() else null
+    var pinnedAddress by remember(settledPoint) { mutableStateOf<String?>(null) }
+    var addressChecked by remember(settledPoint) { mutableStateOf(false) }
+    LaunchedEffect(context, settledPoint) {
+        if (settledPoint != null) {
+            delay(450)
+            pinnedAddress = reverseAddress(context, settledPoint)
+            addressChecked = true
+        }
+    }
     fun search() {
         if (searching) return
         keyboard?.hide()
@@ -89,44 +108,69 @@ fun LocationPickerDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text("Elige la ubicación", style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Elige la ubicación", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    }
                     OutlinedTextField(value = query, onValueChange = { query = it; results = emptyList(); searchMessage = null },
                         enabled = !searching, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Dirección o lugar en Perú") },
                         placeholder = { Text("Ej.: Plaza de Armas, Arequipa") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { search() }))
-                    Button(onClick = ::search, enabled = !searching, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = ::search, enabled = !searching, modifier = Modifier.fillMaxWidth(),
+                        shape = VolunteerControlShape) {
                         Text(if (searching) "Buscando…" else "Buscar")
                     }
-                    Text("La búsqueda se envía a OpenStreetMap/Nominatim. Usa calles o lugares públicos, sin datos personales.", style = MaterialTheme.typography.bodySmall)
                     searchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (results.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp)) {
+                    items(results) { result ->
+                        TextButton(onClick = {
+                            cameraCenter = result.point
+                            draftPoint = result.point
+                            ready = false
+                            recenterKey++
+                            results = emptyList()
+                            searchMessage = "Lugar ubicado. Ajusta el pin antes de confirmar."
+                            keyboard?.hide()
+                        }, modifier = Modifier.fillMaxWidth()) { Text(result.name) }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     MapSurface(content = MapContent(
                         camera = MapCamera(cameraCenter.toMapPoint(), zoom = 17.0, recenterKey = recenterKey),
+                        markers = markers,
                         currentLocation = myLocation?.toMapPoint(), mode = MapMode.SELECT_LOCATION),
                         events = MapEvents(onPointChanged = { draftPoint = it.toSearchArea(); ready = true },
-                            onMovingChanged = { moving = it }), modifier = Modifier.fillMaxSize())
-                    if (results.isNotEmpty()) Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = 180.dp), shadowElevation = 4.dp) {
-                        LazyColumn {
-                            items(results) { result ->
-                                TextButton(onClick = {
-                                    cameraCenter = result.point
-                                    draftPoint = result.point
-                                    ready = false
-                                    recenterKey++
-                                    results = emptyList()
-                                    searchMessage = "Lugar ubicado. Ajusta el pin antes de confirmar."
-                                    keyboard?.hide()
-                                }, modifier = Modifier.fillMaxWidth()) { Text(result.name) }
+                            onMovingChanged = { moving = it }), modifier = Modifier.matchParentSize())
+                    val addressText = when {
+                        moving -> "Ajustando el punto…"
+                        !ready -> "Cargando ubicación…"
+                        !addressChecked -> "Buscando dirección…"
+                        else -> pinnedAddress ?: "Dirección no disponible"
+                    }
+                    if (maxHeight >= 150.dp) {
+                        Box(Modifier.fillMaxWidth().height((maxHeight / 2 - 48.dp).coerceAtLeast(52.dp)),
+                            contentAlignment = Alignment.BottomCenter) {
+                            Surface(
+                                modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 306.dp),
+                                shape = VolunteerControlShape,
+                                color = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                shadowElevation = 4.dp
+                            ) {
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                    Text("Ubicación elegida", style = MaterialTheme.typography.labelSmall)
+                                    Text(addressText, style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
                 }
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (moving) "Ajustando el punto…" else "El lugar elegido es el que está bajo la punta del pin.")
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LocationSearchButton(enabled = true, onLocation = {
                         myLocation = it
                         cameraCenter = it
@@ -136,10 +180,10 @@ fun LocationPickerDialog(
                         ready = false
                         recenterKey++
                     })
-                    Button(onClick = { onConfirm(draftPoint) }, enabled = ready && !moving, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { onConfirm(draftPoint) }, enabled = ready && !moving, modifier = Modifier.fillMaxWidth(),
+                        shape = VolunteerControlShape) {
                         Text("Usar este punto")
                     }
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
                 }
             }
         }

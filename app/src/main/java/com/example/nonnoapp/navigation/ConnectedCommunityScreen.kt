@@ -1,6 +1,9 @@
 package com.example.nonnoapp.navigation
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +40,15 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
     var busy by remember {mutableStateOf(false)}
     var profile by remember {mutableStateOf(false)}
     var name by remember(session.user.fullName){mutableStateOf(session.user.fullName)}
-    var consent by rememberSaveable(session.user.id){mutableStateOf(session.user.role=="VOLUNTEER")}
+    val isVolunteer = session.user.role == "VOLUNTEER"
+    val prompts = remember(app) { app.getSharedPreferences("nonno_community_prompts", Context.MODE_PRIVATE) }
+    val locationPromptKey = "volunteer_location_shown_${session.user.id}"
+    var consent by rememberSaveable(session.user.id) {
+        mutableStateOf(isVolunteer && !prompts.getBoolean(locationPromptKey, false))
+    }
+    LaunchedEffect(locationPromptKey, consent) {
+        if (consent) prompts.edit().putBoolean(locationPromptKey, true).apply()
+    }
     LaunchedEffect(session.token) { app.api.requestEvents(session).collect {events.emit(it)} }
     LaunchedEffect(session.token) { app.pushChanges.collect {events.emit(it)} }
     LaunchedEffect(session.token) {
@@ -73,26 +84,44 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
                 onPerfil={profile=true},onCalificar={rating=it;score=5},onEmergencia=onEmergency,
                 onSincronizar={runtime.reanudar()},cambiosSolicitud=events))}
         } else {
-            val repository=remember(session.user.id){HttpVolunteerRepository(ApiEnvironment.baseUrl){app.sessions.current()?.token}}
+            val repository=remember(session.user.id){
+                HttpVolunteerRepository(ApiEnvironment.baseUrl, app.client) {
+                    app.sessions.current()?.takeIf { it.user.id == session.user.id }?.token
+                }
+            }
             VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events,onProfile={profile=true})
         }
     }
     if(consent) AlertDialog(onDismissRequest={consent=false},title={Text("Ubicación para buscar ayuda cercana")},
+        containerColor=MaterialTheme.colorScheme.surfaceVariant,
         text={Text("¿Autorizas usar tu ubicación para buscar solicitudes cercanas? Puedes cambiar esta decisión desde tu perfil.")},
         confirmButton={TextButton(enabled=!busy,onClick={action{app.api.request("PUT","/v1/me/location-consent",mapOf("accepted" to true));consent=false;events.emit("*")}}){Text("Autorizar")}},
         dismissButton={TextButton(onClick={consent=false}){Text("Ahora no")}})
-    if(profile) AlertDialog(onDismissRequest={profile=false},title={Text("Mi perfil")},text={Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(20.dp)) {
-        OutlinedTextField(name,{name=it},label={Text("Nombre")},singleLine=true)
-        Text(session.user.email.orEmpty())
-        TextButton(enabled=!busy,onClick={action {try{app.api.request("POST","/v1/auth/logout")}finally{onLogout()}}}){Text("Cerrar sesión")}
-        Text(if(session.user.role=="VOLUNTEER") "Voluntario: verificación declarativa" else "Adulto mayor")
-        if(session.user.role=="VOLUNTEER") {
-            TextButton(onClick={profile=false;consent=true}){Text("Autorizar ubicación")}
-            TextButton(enabled=!busy,onClick={action{app.api.request("PUT","/v1/me/location-consent",mapOf("accepted" to false));message="Ubicación revocada"}}){Text("Revocar ubicación")}
+    if(profile) {
+        val logoutButton: @Composable () -> Unit = {
+            TextButton(enabled=!busy,onClick={action {try{app.api.request("POST","/v1/auth/logout")}finally{onLogout()}}}){Text("Cerrar sesión")}
         }
-    }},confirmButton={TextButton(enabled=!busy,onClick={action{app.api.request("PATCH","/v1/me",mapOf("fullName" to name));
-        app.sessions.save(session.copy(user=session.user.copy(fullName=name.trim())));profile=false}}){Text("Guardar")}},
-        dismissButton={TextButton(onClick={profile=false}){Text("Cerrar")}})
+        AlertDialog(onDismissRequest={profile=false},title={Text("Mi perfil")},
+        containerColor=if(isVolunteer) MaterialTheme.colorScheme.surfaceVariant else AlertDialogDefaults.containerColor,
+            text={
+                val scroll = if (isVolunteer) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                Column(Modifier.fillMaxWidth().then(scroll), verticalArrangement=Arrangement.spacedBy(if(isVolunteer) 8.dp else 20.dp)) {
+                    OutlinedTextField(name,{name=it},label={Text("Nombre")},singleLine=true,
+                        modifier=if(isVolunteer) Modifier.fillMaxWidth() else Modifier)
+                    Text(session.user.email.orEmpty())
+                    if(!isVolunteer) logoutButton()
+                    Text(if(isVolunteer) "Voluntario: verificación declarativa" else "Adulto mayor")
+                    if(isVolunteer) {
+                        TextButton(onClick={profile=false;consent=true}, modifier=Modifier.fillMaxWidth()){Text("Autorizar ubicación")}
+                        TextButton(enabled=!busy,onClick={action{app.api.request("PUT","/v1/me/location-consent",mapOf("accepted" to false));message="Ubicación revocada"}},
+                            modifier=Modifier.fillMaxWidth()){Text("Revocar ubicación")}
+                        logoutButton()
+                    }
+                }
+            },confirmButton={TextButton(enabled=!busy,onClick={action{app.api.request("PATCH","/v1/me",mapOf("fullName" to name));
+                app.sessions.save(session.copy(user=session.user.copy(fullName=name.trim())));profile=false}}){Text("Guardar")}},
+            dismissButton={TextButton(onClick={profile=false}){Text("Cerrar")}})
+    }
     rating?.let {id->AlertDialog(onDismissRequest={rating=null},title={Text("Calificar la ayuda recibida")},
         text={Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(20.dp)) {Text("Puntuación: $score de 5");Slider(score.toFloat(),{score=it.toInt()},valueRange=1f..5f,steps=3)}},
         confirmButton={TextButton(enabled=!busy,onClick={action {

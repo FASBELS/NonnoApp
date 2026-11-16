@@ -15,7 +15,7 @@ class MapPresentationTest {
             description = "Private text is not part of a marker")
         val marker = request.toMapMarker()
         assertEquals(request.id, marker.id)
-        assertEquals("compras", marker.title)
+        assertEquals("Compras", marker.title)
         assertEquals(MapPoint(-12.05, -77.04), marker.point)
     }
 

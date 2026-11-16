@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.example.nonnoapp.core.ui.theme.NonnoAppTheme
 import com.example.nonnoapp.maps.LocalMapProvider
+import com.example.nonnoapp.maps.google.GoogleMapsProvider
 import com.example.nonnoapp.maps.maplibre.MapLibreMapProvider
 import com.example.nonnoapp.navigation.AppNavigation
 
@@ -25,9 +26,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
         )
+        val mapProvider = if (BuildConfig.GOOGLE_MAPS_CONFIGURED) GoogleMapsProvider else MapLibreMapProvider
         setContent {
             NonnoAppTheme {
-                CompositionLocalProvider(LocalMapProvider provides MapLibreMapProvider) {
+                CompositionLocalProvider(LocalMapProvider provides mapProvider) {
                     val snackbarHostState = remember { SnackbarHostState() }
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),

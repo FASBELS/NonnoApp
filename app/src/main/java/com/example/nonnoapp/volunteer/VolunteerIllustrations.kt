@@ -24,7 +24,7 @@ import kotlin.math.sin
 /** Decorative vector artwork, drawn locally; no remote assets or invented user profiles. */
 @Composable
 internal fun VolunteerCanvaHeader(demonstration: Boolean) {
-    Box(Modifier.fillMaxWidth().height(116.dp)) {
+    Box(Modifier.fillMaxWidth().height(96.dp)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
@@ -48,7 +48,7 @@ internal fun VolunteerCanvaHeader(demonstration: Boolean) {
             leaves(Offset(w - 20.dp.toPx(), h * .95f), 52.dp.toPx())
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TogetherMark(Modifier.size(50.dp))
+            TogetherMark(Modifier.size(38.dp))
             Text("NONNO", color = Color(0xFF08265F), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 20.sp)
             Text("siempre cerca", color = Color(0xFF6A80A6), fontSize = 10.sp, lineHeight = 12.sp)
         }

@@ -4,6 +4,14 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val mapsApiKey = providers.environmentVariable("NONNO_MAPS_API_KEY").orElse(
+    providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.map { text ->
+        val entry = Regex("""^\s*NONNO_MAPS_API_KEY\s*=\s*(.*)$""")
+        text.lineSequence().mapNotNull { entry.matchEntire(it)?.groupValues?.get(1) }
+            .lastOrNull()?.substringBefore(" #")?.trim()?.removeSurrounding("\"")?.removeSurrounding("'").orEmpty()
+    }
+).orElse("").get().trim()
+
 android {
     namespace = "com.example.nonnoapp"
     compileSdk {
@@ -17,6 +25,8 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
+        buildConfigField("boolean", "GOOGLE_MAPS_CONFIGURED", mapsApiKey.isNotEmpty().toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         providers.gradleProperty("nonno.firebaseAppId").orNull?.let { appId ->
             resValue("string", "google_app_id", appId)
@@ -79,6 +89,7 @@ implementation(libs.androidx.lifecycle.runtime.compose)
 
 implementation(libs.androidx.navigation.compose)
     implementation(libs.maplibre.android)
+    implementation(libs.google.maps.android)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.1")
 
     testImplementation(libs.junit)

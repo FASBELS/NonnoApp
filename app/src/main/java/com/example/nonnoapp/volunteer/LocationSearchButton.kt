@@ -7,7 +7,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun LocationSearchButton(enabled: Boolean, onLocation: (SearchArea) -> Unit) {
+internal fun LocationSearchButton(enabled: Boolean, compact: Boolean = false, onLocation: (SearchArea) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var locating by remember { mutableStateOf(false) }
@@ -44,11 +44,18 @@ internal fun LocationSearchButton(enabled: Boolean, onLocation: (SearchArea) -> 
         if (granted.values.any { it }) locate()
         else message = "Ubicación no autorizada. Puedes elegir el lugar con el pin del mapa. Si el permiso está bloqueado, actívalo en Ajustes > Aplicaciones > NONNO."
     }
-    Button(onClick = {
+    val requestLocation: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) locate()
         else permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-    }, enabled = enabled && !locating, modifier = Modifier.fillMaxWidth()) { Text(if (locating) "Buscando ubicación…" else "Usar mi ubicación") }
+    }
+    val label = if (locating) "Buscando ubicación…" else "Usar mi ubicación"
+    if (compact) {
+        TextButton(onClick = requestLocation, enabled = enabled && !locating) { Text(label) }
+    } else {
+        OutlinedButton(onClick = requestLocation, enabled = enabled && !locating,
+            modifier = Modifier.fillMaxWidth(), shape = VolunteerControlShape) { Text(label) }
+    }
     message?.let {
         Text(it)
         TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) { Text("Abrir ajustes de ubicación") }

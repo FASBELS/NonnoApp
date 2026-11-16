@@ -2,6 +2,9 @@ package com.example.nonnoapp.feature.adultomayor.data.remote
 
 import com.example.nonnoapp.feature.adultomayor.data.sync.*
 import com.example.nonnoapp.feature.adultomayor.domain.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -51,7 +54,8 @@ class RetrofitSolicitudesRemotas(private val api: SolicitudesApi) : SolicitudesR
                 .addConverterFactory(GsonConverterFactory.create()).build().create(SolicitudesApi::class.java))
         }
     }
-    private fun SesionAdulto.auth(): String {
+    private fun SesionAdulto.auth() = bearer(token)
+    private fun bearer(token: String): String {
         if (token.isBlank() || token.any { it == '\r' || it == '\n' }) throw FalloRemoto(TipoFalloRemoto.SESION)
         return "Bearer $token"
     }
@@ -80,13 +84,16 @@ class RetrofitSolicitudesRemotas(private val api: SolicitudesApi) : SolicitudesR
         val part = MultipartBody.Part.createFormData("file", "nota.m4a", archivo.asRequestBody("audio/mp4".toMediaType()))
         api.subir(sesion.auth(), operationId, part).id?.takeIf { it.isNotBlank() } ?: throw FalloRemoto(TipoFalloRemoto.VALIDACION)
     }
-    override suspend fun descargarAudio(sesion: SesionAdulto, audioId: String, destino: File) = peticion {
-        api.descargar(sesion.auth(), audioId).use { body ->
+    override suspend fun descargarAudio(sesion: SesionAdulto, audioId: String, destino: File) =
+        descargarAudioPrivado(sesion.token, audioId, destino)
+
+    internal suspend fun descargarAudioPrivado(token: String, audioId: String, destino: File) = withContext(Dispatchers.IO) {
+        peticion { api.descargar(bearer(token), audioId) }.use { body ->
             val temporal = File(destino.parentFile, destino.name + ".part")
             try {
                 body.byteStream().use { input -> temporal.outputStream().use { output ->
                     val buffer = ByteArray(8192); var total = 0L
-                    while (true) { val n = input.read(buffer); if (n < 0) break; total += n
+                    while (true) { ensureActive(); val n = input.read(buffer); if (n < 0) break; total += n
                         if (total > 5 * 1024 * 1024) throw FalloRemoto(TipoFalloRemoto.VALIDACION)
                         output.write(buffer, 0, n)
                     }

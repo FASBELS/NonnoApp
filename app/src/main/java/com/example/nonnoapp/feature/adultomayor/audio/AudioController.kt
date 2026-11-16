@@ -78,16 +78,19 @@ class AndroidAudioController(context: Context, private val directorio: File) : A
         archivoActual = null
     }
 
-    override fun reproducir(nota: NotaVoz, alTerminar: () -> Unit) {
+    override fun reproducir(nota: NotaVoz, alTerminar: () -> Unit) =
+        reproducirArchivo(nota.archivo) { alTerminar() }
+
+    internal fun reproducirArchivo(nombre: String, alTerminar: (Boolean) -> Unit) {
         detenerReproduccion()
-        val file = archivoSeguro(nota)
+        val file = archivoSeguro(nombre)
         check(file.isFile && file.length() > 0)
         val nuevo = MediaPlayer()
         player = nuevo
         try {
             nuevo.setDataSource(file.absolutePath)
-            nuevo.setOnCompletionListener { detenerReproduccion(); alTerminar() }
-            nuevo.setOnErrorListener { _, _, _ -> detenerReproduccion(); alTerminar(); true }
+            nuevo.setOnCompletionListener { detenerReproduccion(); alTerminar(true) }
+            nuevo.setOnErrorListener { _, _, _ -> detenerReproduccion(); alTerminar(false); true }
             nuevo.prepare()
             nuevo.start()
         } catch (e: Exception) {
@@ -96,13 +99,13 @@ class AndroidAudioController(context: Context, private val directorio: File) : A
         }
     }
 
-    private fun archivoSeguro(nota: NotaVoz): File {
-        require(nota.archivo.matches(Regex("[A-Za-z0-9_-]+\\.m4a")))
-        return File(directorio, nota.archivo)
+    private fun archivoSeguro(nombre: String): File {
+        require(nombre.matches(Regex("[A-Za-z0-9_-]+\\.m4a")))
+        return File(directorio, nombre)
     }
 
-    override fun existe(nota: NotaVoz) = runCatching { archivoSeguro(nota).let { it.isFile && it.length() > 0 } }.getOrDefault(false)
-    override fun eliminar(nota: NotaVoz) { archivoSeguro(nota).delete() }
+    override fun existe(nota: NotaVoz) = runCatching { archivoSeguro(nota.archivo).let { it.isFile && it.length() > 0 } }.getOrDefault(false)
+    override fun eliminar(nota: NotaVoz) { archivoSeguro(nota.archivo).delete() }
     override fun detenerReproduccion() { player?.release(); player = null }
     override fun liberar() { descartarGrabacion(); detenerReproduccion() }
 }

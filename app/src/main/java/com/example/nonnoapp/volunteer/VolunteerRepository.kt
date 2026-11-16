@@ -1,8 +1,11 @@
 package com.example.nonnoapp.volunteer
 
+import com.example.nonnoapp.feature.adultomayor.data.remote.RetrofitSolicitudesRemotas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -11,12 +14,14 @@ import kotlin.math.*
 
 data class SearchArea(val latitude: Double, val longitude: Double, val radiusKm: Double = 10.0, val category: String = "")
 data class VolunteerRequest(val id: String, val category: String, val latitude: Double, val longitude: Double,
-    val status: String = "PENDIENTE", val description: String? = null, val distanceKm: Double? = null)
+    val status: String = "PENDIENTE", val description: String? = null, val distanceKm: Double? = null,
+    val audioId: String? = null)
 class VolunteerApiException(val statusCode: Int, message: String) : Exception(message)
 
 interface VolunteerRepository {
     val demonstration: Boolean
     suspend fun nearby(area: SearchArea): List<VolunteerRequest>
+    suspend fun refreshNearby(area: SearchArea): List<VolunteerRequest> = nearby(area)
     suspend fun assigned(): List<VolunteerRequest>
     suspend fun detail(id: String): VolunteerRequest
     suspend fun accept(id: String): VolunteerRequest
@@ -24,7 +29,7 @@ interface VolunteerRepository {
 }
 
 /** Supply a live session token; never store it in source code or build configuration. */
-class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?) : VolunteerRepository {
+class HttpVolunteerRepository(baseUrl: String, client: OkHttpClient, private val token: () -> String?) : VolunteerRepository {
     val placeSearch: PlaceSearchRepository = GatewayPlaceSearchRepository(
         baseUrl,
         token,
@@ -32,12 +37,20 @@ class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?)
     )
     override val demonstration = false
     private val base = baseUrl.trimEnd('/').also {
-        val uri = URI(it)
         com.example.nonnoapp.core.network.ApiEnvironment.validate(it)
+    }
+    private val privateAudio by lazy { RetrofitSolicitudesRemotas.crear("$base/", client) }
+
+    internal suspend fun downloadAudio(id: String, destination: File) {
+        privateAudio.descargarAudioPrivado(sessionToken(), safeId(id), destination)
     }
 
     override suspend fun nearby(area: SearchArea): List<VolunteerRequest> {
         request("PUT","/v1/volunteer/location",JSONObject().put("latitude",area.latitude).put("longitude",area.longitude).put("radiusKm",area.radiusKm))
+        return refreshNearby(area)
+    }
+
+    override suspend fun refreshNearby(area: SearchArea): List<VolunteerRequest> {
         val category = URLEncoder.encode(area.category.trim(), "UTF-8")
         return pages("/v1/volunteer/nearby?latitude=${area.latitude}&longitude=${area.longitude}&radiusKm=${area.radiusKm}" +
             if (category.isEmpty()) "" else "&category=$category", approximate = true)
@@ -68,8 +81,7 @@ class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?)
     }
 
     private suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-        val jwt = token()?.takeIf { it.isNotBlank() }
-            ?: throw VolunteerApiException(401, "Inicia sesión para continuar.")
+        val jwt = sessionToken()
         val connection = URI(base + path).toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -94,11 +106,15 @@ class HttpVolunteerRepository(baseUrl: String, private val token: () -> String?)
             if (status == 204) JSONObject() else connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         } finally { connection.disconnect() }
     }
+    private fun sessionToken() = token()?.takeIf { it.isNotBlank() }
+        ?: throw VolunteerApiException(401, "Inicia sesión para continuar.")
+
     private fun safeId(id: String) = java.util.UUID.fromString(id).toString()
     private fun JSONObject.fullRequest(): VolunteerRequest {
         val location = getJSONObject("location")
         return VolunteerRequest(getString("id"), getString("category"), location.getDouble("latitude"),
-            location.getDouble("longitude"), getString("status"), getString("description"))
+            location.getDouble("longitude"), getString("status"), getString("description"),
+            audioId = if (isNull("audioId")) null else optString("audioId").takeIf { it.isNotBlank() })
     }
 }
 
