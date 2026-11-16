@@ -12,10 +12,25 @@
 - Retirados demos, duplicados, código y recursos sin uso. Las 184 pruebas se ejecutaron antes de retirar las suites, sus dependencias y resultados generados por solicitud del equipo.
 - Unificados formato e imports; retirados comentarios extensos y notas provisionales.
 
+
+## 2026-11-16 - Rediseño de interfaces del adulto mayor y voluntario
+
+- Se integró la cabecera del adulto mayor sobre el fondo ilustrado, retirando la barra superior separada y su divisor. El nombre/avatar abre el perfil mediante `IntegracionesAdulto.onPerfil`; en voluntariado, la cabecera también permite abrirlo.
+- Se retiró la fila superior compartida de nombre, SOS y cierre de sesión de `ConnectedCommunityScreen`. El cierre de sesión se trasladó al diálogo de perfil; el acceso a emergencia desde la bienvenida y el inicio del adulto mayor se conserva.
+- Se aumentaron los tamaños de letra y los interlineados de ambos roles. Los diálogos de perfil y calificación adoptan el tema del rol y mayor separación entre controles.
+- La entrada «Tu agenda» presenta dos tarjetas grandes de color: «Mi agenda» para recordatorios y «Solicitudes» para pedidos de ayuda. El listado de solicitudes usa un selector segmentado de activas/historial y una etiqueta de estado ancha y centrada.
+- El botón flotante de recordatorios muestra «+ Agregar recordatorio». El editor solicita elegir explícitamente fecha y hora al crear y mantiene Guardar deshabilitado hasta completar esas selecciones y un título; la validación de fecha futura permanece en el dominio.
+- Se ajustaron tamaños y espacios del formulario de ayuda, la presentación del micrófono y reproducción, y las acciones inferiores. La confirmación muestra «Guardada sin conexión» mientras la solicitud no está `CONFIRMADA`, y «Tu solicitud fue enviada correctamente» cuando el servidor la confirma. La primera condición representa el estado de sincronización, no una comprobación directa de conectividad.
+- En voluntariado se aumentó el título y se ajustó la altura visible del panel inferior de solicitudes para acompañar la nueva tipografía.
+- Registro contrastado con el código y el commit `8d5f43c` («Rediseño de interfaces de usuario»). Esta actualización documental no añade una validación visual en dispositivo ni una nueva ejecución de pruebas de la app.
+
+
 ## 2026-11-16 — Retiro del flujo de reporte de problemas
 
 - Retirados los accesos y el formulario de reporte de las pantallas del adulto mayor y del voluntario, tanto en Android como en el diseño actual de Figma.
 - Eliminados el servicio y la ruta de reportes del backend. La migración V6 y su tabla histórica permanecen sin cambios para conservar la compatibilidad de Flyway con bases ya migradas.
+- El retiro comprende el diálogo compartido `IncidentReportDialog`, su cliente Android, callbacks de navegación y las acciones de reporte de detalles del adulto mayor y tareas del voluntario; ya no se publica `POST /v1/incident-reports`. Se mantiene la calificación de ayudas finalizadas, que es una función distinta.
+- La entrada del 2026-11-03 se conserva como antecedente histórico de la función posteriormente retirada. Las menciones a reportes en el plan original describen el alcance inicial; no acreditan una función vigente.
 
 ## 2026-11-03 — Reporte básico de incidentes e integración de identidad
 
