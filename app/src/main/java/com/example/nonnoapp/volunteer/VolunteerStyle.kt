@@ -31,8 +31,13 @@ internal fun VolunteerAppearance(content: @Composable () -> Unit) {
     val base = MaterialTheme.typography
     MaterialTheme(colorScheme = colors, typography = base.copy(
         titleLarge = base.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, letterSpacing = (-0.5).sp),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 30.sp),
+        bodyLarge = base.bodyLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
+        bodyMedium = base.bodyMedium.copy(fontSize = 18.sp, lineHeight = 25.sp),
+        bodySmall = base.bodySmall.copy(fontSize = 18.sp, lineHeight = 25.sp),
+        labelMedium = base.labelMedium.copy(fontSize = 18.sp, lineHeight = 25.sp),
+        labelSmall = base.labelSmall.copy(fontSize = 18.sp, lineHeight = 25.sp),
         headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp)
     ), content = content)
 }

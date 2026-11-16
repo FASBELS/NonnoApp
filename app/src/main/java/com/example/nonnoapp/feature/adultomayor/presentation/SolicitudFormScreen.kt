@@ -60,7 +60,7 @@ internal fun SolicitudFormScreen(
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
         item {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(3.dp)) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (ui.grabando) "Grabando…" else if (form.notaVoz != null) "Verifica tu grabación" else "Grabar solicitud",
                         color = if (ui.grabando) MaterialTheme.colorScheme.error else AzulGrabacion, fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -80,11 +80,8 @@ internal fun SolicitudFormScreen(
                             Icon(painterResource(R.drawable.adulto_escuchar),
                                 if (ui.reproduciendo) "Detener la grabación" else "Escuchar la grabación", Modifier.size(64.dp))
                         }
-                        Text(if (ui.reproduciendo) "Escuchando tu solicitud…" else "Escucha tu solicitud antes de enviarla",
+                        Text(if (ui.reproduciendo) "Escuchando tu solicitud…" else "Escúchala antes de enviarla.",
                             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Text("Comprueba que se entienda la ayuda que necesitas. Puedes volver a grabarla si deseas corregirla.",
-                            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(onClick = onEscuchar, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("reproducir_audio")) {
                             Text(if (ui.reproduciendo) "Detener audio" else "Reproducir audio · ${form.notaVoz.duracionMs / 1000} s", textAlign = TextAlign.Center)
                         }
@@ -94,27 +91,27 @@ internal fun SolicitudFormScreen(
             }
         }
         if (ui.grabando) item {
-            OutlinedButton(onClick = onCancelar, colors = coloresCancelar(), border = BorderStroke(1.dp, ApoyoColors.Destructivo), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Cancelar grabación") }
+            OutlinedButton(onClick = onCancelar, colors = coloresCancelar(), border = BorderStroke(1.dp, ApoyoColors.Destructivo), modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Cancelar grabación") }
         } else {
             if (form.notaVoz != null) item {
-                OutlinedButton(onClick = onGrabar, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Volver a grabar") }
+                OutlinedButton(onClick = onGrabar, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Volver a grabar") }
 
             }
             if (form.notaVoz == null) item {
-                OutlinedButton(onClick = { escribir = !escribir }, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("escribir_solicitud")) {
+                OutlinedButton(onClick = { escribir = !escribir }, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("escribir_solicitud")) {
                     Text(if (escribir) "Ocultar texto" else "Escribir solicitud")
                 }
                 if (form.descripcion.isNotBlank() && !escribir) Text("Tu texto se conserva. Puedes volver a editarlo.", style = MaterialTheme.typography.bodyMedium)
             }
             if (escribir && form.notaVoz == null) item {
                 OutlinedTextField(value = form.descripcion, onValueChange = descripcion, enabled = !ui.guardando, label = { Text("¿Qué ayuda necesitas?") },
-                    placeholder = { Text("Por ejemplo: necesito ayuda para comprar frutas.") }, minLines = 4,
+                    placeholder = { Text("Por ejemplo: necesito ayuda para comprar frutas.") }, minLines = 4, textStyle = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.fillMaxWidth().testTag("campo_descripcion"), isError = ui.errores.descripcion != null,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     supportingText = { Column { Text("Puedes escribir tu solicitud en lugar de grabarla."); Text("${form.descripcion.length}/${SolicitudValidator.MAX_DESCRIPCION}"); ErrorTexto(ui.errores.descripcion) } })
             }
             item {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
                     .toggleable(form.consentimiento, enabled = !ui.guardando && !localizando, role = Role.Checkbox, onValueChange = consentimiento)
                     .padding(vertical = 12.dp)
                     .testTag("consentimiento"), verticalAlignment = Alignment.Top,
@@ -129,21 +126,21 @@ internal fun SolicitudFormScreen(
                 if (localizando) Text("Obteniendo ubicación…", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 else if (form.latitud != null && form.longitud != null) Text(stringResource(R.string.adulto_ubicacion_lista))
                 else if (form.consentimiento) TextButton(onClick = onUbicacion, enabled = !ui.guardando,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Volver a obtener ubicación") }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Volver a obtener ubicación") }
             }
         }
     }
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = Color.Transparent) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (localizando) {
                 Text("Obteniendo ubicación. Espera un momento para enviar.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (!ui.grabando) Button(onClick = enviar, enabled = !ui.guardando && !localizando, shape = RoundedCornerShape(12.dp), colors = coloresConfirmar(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("guardar_solicitud")) {
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("guardar_solicitud")) {
                 Text(if (ui.guardando) "Guardando…" else "Enviar solicitud")
             }
-            TextButton(onClick = volver, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Volver") }
+            TextButton(onClick = volver, enabled = !ui.guardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Volver") }
         }
     }
     }

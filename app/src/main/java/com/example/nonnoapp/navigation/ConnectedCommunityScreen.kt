@@ -57,12 +57,8 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
         try {block()} catch(e: CancellationException){throw e} catch(e: Exception){message=e.message ?: "No se pudo completar la operación"}
         finally {busy=false}
     } }
+    CommunityAppearance(session.user.role) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick={profile=true}){Text(name)}
-            TextButton(onClick=onEmergency){Text("SOS")}
-            TextButton(enabled=!busy,onClick={action {try{app.api.request("POST","/v1/auth/logout")}finally{onLogout()}}}){Text("Cerrar sesión")}
-        }
         message?.let {Text(it,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)}
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(session.user.role=="ELDER") {
@@ -74,20 +70,21 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
             }})
             LaunchedEffect(runtime){runtime.reanudar();model.refrescar()}
             Box(Modifier.weight(1f)){AdultoMayorRoute(model,name,integraciones=IntegracionesAdulto(
-                onCalificar={rating=it;score=5},onEmergencia=onEmergency,
+                onPerfil={profile=true},onCalificar={rating=it;score=5},onEmergencia=onEmergency,
                 onSincronizar={runtime.reanudar()},cambiosSolicitud=events))}
         } else {
             val repository=remember(session.user.id){HttpVolunteerRepository(ApiEnvironment.baseUrl){app.sessions.current()?.token}}
-            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events)
+            VolunteerScreen(Modifier.weight(1f),repository=repository,changes=events,onProfile={profile=true})
         }
     }
     if(consent) AlertDialog(onDismissRequest={consent=false},title={Text("Ubicación para buscar ayuda cercana")},
         text={Text("¿Autorizas usar tu ubicación para buscar solicitudes cercanas? Puedes cambiar esta decisión desde tu perfil.")},
         confirmButton={TextButton(enabled=!busy,onClick={action{app.api.request("PUT","/v1/me/location-consent",mapOf("accepted" to true));consent=false;events.emit("*")}}){Text("Autorizar")}},
         dismissButton={TextButton(onClick={consent=false}){Text("Ahora no")}})
-    if(profile) AlertDialog(onDismissRequest={profile=false},title={Text("Mi perfil")},text={Column {
+    if(profile) AlertDialog(onDismissRequest={profile=false},title={Text("Mi perfil")},text={Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(20.dp)) {
         OutlinedTextField(name,{name=it},label={Text("Nombre")},singleLine=true)
         Text(session.user.email.orEmpty())
+        TextButton(enabled=!busy,onClick={action {try{app.api.request("POST","/v1/auth/logout")}finally{onLogout()}}}){Text("Cerrar sesión")}
         Text(if(session.user.role=="VOLUNTEER") "Voluntario: verificación declarativa" else "Adulto mayor")
         if(session.user.role=="VOLUNTEER") {
             TextButton(onClick={profile=false;consent=true}){Text("Autorizar ubicación")}
@@ -97,8 +94,14 @@ fun ConnectedCommunityScreen(app: NonnoApplication,session: AccountSession,onLog
         app.sessions.save(session.copy(user=session.user.copy(fullName=name.trim())));profile=false}}){Text("Guardar")}},
         dismissButton={TextButton(onClick={profile=false}){Text("Cerrar")}})
     rating?.let {id->AlertDialog(onDismissRequest={rating=null},title={Text("Calificar la ayuda recibida")},
-        text={Column {Text("Puntuación: $score de 5");Slider(score.toFloat(),{score=it.toInt()},valueRange=1f..5f,steps=3)}},
+        text={Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(20.dp)) {Text("Puntuación: $score de 5");Slider(score.toFloat(),{score=it.toInt()},valueRange=1f..5f,steps=3)}},
         confirmButton={TextButton(enabled=!busy,onClick={action {
             app.api.request("POST","/v1/requests/$id/rating",mapOf("score" to score));rating=null;message="Calificación guardada"
         }}){Text("Enviar")}},dismissButton={TextButton(onClick={rating=null}){Text("Cancelar")}})}
+    }
+}
+
+@Composable
+private fun CommunityAppearance(role: String, content: @Composable () -> Unit) {
+    if (role == "ELDER") AdultoMayorTheme(content) else VolunteerAppearance(content)
 }

@@ -12,7 +12,8 @@ import java.util.UUID
 
 enum class FileKind(val mime: String, val extension: String) { AUDIO("audio/mp4", "m4a"), PHOTO("image/png", "png") }
 data class PrivateFile(val id: String, val owner: String, val operation: String, val kind: FileKind,
-    val mime: String, val extension: String, val size: Long, val sha256: String, val createdAt: Long, val requestId: String? = null)
+    val mime: String, val extension: String, val size: Long, val sha256: String, val createdAt: Long, val requestId: String? = null,
+    val storageKey: String? = null)
 data class FileResponse(val id: String, val mime: String, val size: Long)
 class FileProblem(val status: Int, val code: String) : RuntimeException(code)
 
@@ -29,8 +30,10 @@ class PrivateFileStorage(root: Path) {
     val root: Path = root.toAbsolutePath().normalize().also { Files.createDirectories(it) }
     fun path(file: PrivateFile): Path {
         UUID.fromString(file.id)
-        require(file.extension in setOf("m4a", "png", "jpg"))
-        return root.resolve(file.id + "." + file.extension)
+        require(file.extension in setOf("m4a", "mp4", "png", "jpg", "jpeg", "webp", "mp3", "ogg", "webm", "3gp", "3gpp"))
+        return root.resolve(file.storageKey ?: (file.id + "." + file.extension)).normalize().also {
+            require(it.startsWith(root) && it != root) { "Invalid private storage key" }
+        }
     }
     fun write(file: PrivateFile, content: ByteArray) { Files.write(path(file), content, java.nio.file.StandardOpenOption.CREATE_NEW) }
     fun delete(file: PrivateFile) { Files.deleteIfExists(path(file)) }

@@ -41,7 +41,9 @@ import java.util.Locale
 
 @Composable
 internal fun AgendaMenuScreen(recordatorios: () -> Unit, solicitudes: () -> Unit) {
-    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Tu agenda", style = MaterialTheme.typography.headlineMedium)
+        Text("Elige lo que quieres consultar.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AgendaTile("Mi agenda", "Ver y crear mis recordatorios", R.drawable.adulto_agenda, recordatorios, "mi_agenda")
         AgendaTile("Solicitudes", "Consultar mis pedidos de ayuda", R.drawable.adulto_compania, solicitudes, "mis_solicitudes")
     }
@@ -49,15 +51,15 @@ internal fun AgendaMenuScreen(recordatorios: () -> Unit, solicitudes: () -> Unit
 
 @Composable private fun AgendaTile(titulo: String, ayuda: String, icon: Int, click: () -> Unit, tag: String) {
     OutlinedCard(onClick = click, shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 144.dp).testTag(tag)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 144.dp).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(36.dp), tint = ApoyoColors.Principal) }
+        colors = CardDefaults.outlinedCardColors(containerColor = if (tag == "mi_agenda") ApoyoColors.Principal else ApoyoColors.Otro, contentColor = Color.White),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 176.dp).testTag(tag)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 176.dp).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color.Transparent, modifier = Modifier.size(56.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(56.dp), tint = Color.White) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(titulo, style = MaterialTheme.typography.titleLarge)
-                Text(ayuda, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ayuda, style = MaterialTheme.typography.bodyMedium, color = Color.White)
             }
         }
     }
@@ -82,9 +84,9 @@ internal fun RecordatoriosScreen(rows: List<Recordatorio>, disponible: Boolean, 
             if (anteriores.isNotEmpty()) item { Text("Recordatorios anteriores", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
             items(anteriores, key = { it.id }) { row -> RecordatorioCard(row, true, { editar(row.id) }, { borrar = row }) }
         }
-        if (disponible) FloatingActionButton(onClick = crear, containerColor = ApoyoColors.Principal, contentColor = Color.White, shape = CircleShape,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).size(64.dp).testTag("agregar_recordatorio"),
-        ) { Text("+", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { contentDescription = "Agregar recordatorio" }) }
+        if (disponible) ExtendedFloatingActionButton(onClick = crear, containerColor = ApoyoColors.Principal, contentColor = Color.White, shape = CircleShape,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).heightIn(min = 64.dp).testTag("agregar_recordatorio"),
+        ) { Text("+  Agregar recordatorio", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { contentDescription = "Agregar recordatorio" }) }
     }
     borrar?.let { row -> AlertDialog(onDismissRequest = { borrar = null }, title = { Text("¿Eliminar recordatorio?") }, text = { Text("Se eliminará «${row.titulo}» y se cancelará su alarma.") },
         confirmButton = { TextButton(onClick = { eliminar(row.id); borrar = null }, modifier = Modifier.heightIn(min = 56.dp).testTag("confirmar_eliminar_recordatorio")) { Text("Sí, eliminar", color = MaterialTheme.colorScheme.error) } },
@@ -152,6 +154,8 @@ internal fun RecordatorioEditorScreen(row: Recordatorio?, editando: Boolean, ui:
     var titulo by rememberSaveable(row?.id) { mutableStateOf(row?.titulo ?: "") }
     var fechaTexto by rememberSaveable(row?.id) { mutableStateOf(inicial.toLocalDate().toString()) }
     var horaTexto by rememberSaveable(row?.id) { mutableStateOf(inicial.toLocalTime().toString()) }
+    var fechaElegida by rememberSaveable(row?.id) { mutableStateOf(editando) }
+    var horaElegida by rememberSaveable(row?.id) { mutableStateOf(editando) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val fecha = LocalDate.parse(fechaTexto)
     val hora = LocalTime.parse(horaTexto)
@@ -164,21 +168,21 @@ internal fun RecordatorioEditorScreen(row: Recordatorio?, editando: Boolean, ui:
                 supportingText = { Text("${titulo.length}/100") })
         }
         item {
-            OutlinedButton(onClick = { DatePickerDialog(context, { _, y, m, d -> fechaTexto = LocalDate.of(y, m + 1, d).toString(); error = null }, fecha.year, fecha.monthValue - 1, fecha.dayOfMonth).colorearAcciones().show() },
+            OutlinedButton(onClick = { DatePickerDialog(context, { _, y, m, d -> fechaTexto = LocalDate.of(y, m + 1, d).toString(); fechaElegida = true; error = null }, fecha.year, fecha.monthValue - 1, fecha.dayOfMonth).colorearAcciones().show() },
                 enabled = !ui.recordatorioGuardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("fecha_recordatorio")) {
-                Text("Fecha: " + fecha.format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es-PE"))), textAlign = TextAlign.Center)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("Fecha (obligatoria)"); Text(if (fechaElegida) fecha.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("es-PE"))) else "Selecciona una fecha") }
             }
         }
         item {
-            OutlinedButton(onClick = { TimePickerDialog(context, { _, h, m -> horaTexto = LocalTime.of(h, m).toString(); error = null }, hora.hour, hora.minute, android.text.format.DateFormat.is24HourFormat(context)).colorearAcciones().show() },
+            OutlinedButton(onClick = { TimePickerDialog(context, { _, h, m -> horaTexto = LocalTime.of(h, m).toString(); horaElegida = true; error = null }, hora.hour, hora.minute, android.text.format.DateFormat.is24HourFormat(context)).colorearAcciones().show() },
                 enabled = !ui.recordatorioGuardando, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("hora_recordatorio")) {
-                Text("Hora: " + hora.format(DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("es-PE"))))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("Hora (obligatoria)"); Text(if (horaElegida) hora.format(DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("es-PE"))) else "Selecciona una hora") }
             }
         }
         item { Text("La alarma anunciará el título, la fecha y la hora. Revisa el volumen de alarmas del teléfono.", style = MaterialTheme.typography.bodyMedium); PermisosAgenda({}) }
         (error ?: ui.errorRecordatorio)?.let { mensaje -> item { Text(mensaje, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } }
         item {
-            Button(onClick = { val fechaHora = LocalDateTime.of(fecha, hora); error = RecordatorioValidator.validar(titulo, fechaHora); if (error == null) guardar(titulo, fechaHora) }, enabled = !ui.recordatorioGuardando && (!editando || row != null),
+            Button(onClick = { val fechaHora = LocalDateTime.of(fecha, hora); error = RecordatorioValidator.validar(titulo, fechaHora); if (error == null) guardar(titulo, fechaHora) }, enabled = !ui.recordatorioGuardando && fechaElegida && horaElegida && titulo.isNotBlank() && (!editando || row != null),
                 colors = ButtonDefaults.buttonColors(containerColor = AccionPrincipal, contentColor = Color.White), modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("guardar_recordatorio")) { Text(if (ui.recordatorioGuardando) "Guardando…" else "Guardar recordatorio") }
             TextButton(onClick = volver, enabled = !ui.recordatorioGuardando, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Volver") }
         }
@@ -192,8 +196,8 @@ internal fun SolicitudGuardadaScreen(row: com.example.nonnoapp.feature.adultomay
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(3.dp)) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Surface(shape = CircleShape, color = ApoyoColors.FondoExito, modifier = Modifier.size(104.dp)) { Box(contentAlignment = Alignment.Center) { Text("✓", style = MaterialTheme.typography.headlineLarge, color = ApoyoColors.Confirmar) } }
-                Text(if (confirmada) "Tu solicitud fue enviada correctamente" else "Tu solicitud quedó guardada", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                if (!confirmada) Text("Está pendiente de envío. Puedes consultar su estado en Solicitudes.", textAlign = TextAlign.Center)
+                Text(if (confirmada) "Tu solicitud fue enviada correctamente" else "Guardada sin conexión", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                if (!confirmada) Text("Se guardó en este teléfono. Se enviará automáticamente cuando vuelva internet.", textAlign = TextAlign.Center)
                 Button(onClick = inicio, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("volver_inicio")) { Text("Volver al inicio") }
                 TextButton(onClick = detalle, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Ver solicitud") }
             }

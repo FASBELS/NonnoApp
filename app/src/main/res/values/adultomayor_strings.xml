@@ -124,7 +124,7 @@
     <string name="adulto_sync_proceso">Enviando · esperando confirmación</string>
     <string name="adulto_sync_temporal">Sin enviar · se reintentará con conexión</string>
     <string name="adulto_sync_validacion">Sin enviar · requiere revisión</string>
-    <string name="adulto_confirmada">Solicitud confirmada por el servidor.</string>
+    <string name="adulto_confirmada">Tu solicitud fue enviada correctamente.</string>
     <string name="adulto_ubicacion">Usar mi ubicación</string>
     <string name="adulto_ubicacion_lista">Ubicación del dispositivo añadida a la solicitud.</string>
     <string name="adulto_quitar_ubicacion">Quitar ubicación</string>
