@@ -1,34 +1,5 @@
 package com.example.nonnoapp.emergency.ui
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.nonnoapp.emergency.domain.*
-import java.text.SimpleDateFormat
-import java.util.*
-
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -36,17 +7,27 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.nonnoapp.emergency.domain.*
 
-// ── Main emergency screen ──────────────────────────────────────────────────────
-
-/**
- * Primary composable for the emergency module. Shows the panic button,
- * live alert state, quick actions, navigation to sub-screens, and handles
- * the SEND_SMS permission rationale flow for elderly users (Task U-13).
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EmergencyHomeScreen(
     state: EmergencyUiState,
@@ -58,548 +39,219 @@ internal fun EmergencyHomeScreen(
     requestSmsPermission: Boolean,
     onPermissionPromptShown: () -> Unit,
     modifier: Modifier = Modifier,
+    onExit: (() -> Unit)? = null,
+    onRefreshLines: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var showPermissionRationale by remember { mutableStateOf(false) }
     var showPermissionDenied by remember { mutableStateOf(false) }
+    var activateAfterPermission by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestSmsPermission) {
         if (requestSmsPermission) {
+            activateAfterPermission = true
             showPermissionRationale = true
             onPermissionPromptShown()
         }
     }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { isGranted ->
-        if (isGranted) {
-            onActivate()
-        } else {
-            showPermissionDenied = true
-        }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) { onRefreshLines(); if (activateAfterPermission) onActivate() }
+        else showPermissionDenied = true
     }
-
-    val handlePanicClick: () -> Unit = {
-        val hasPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.SEND_SMS,
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (state.isDemonstration || hasPermission) {
+    val activate = {
+        val missingSetup = state.preparationSteps().take(3).firstOrNull { !it.complete }
+        if (missingSetup != null) onNavigate(EmergencySection.PREPARATION)
+        else if (state.isDemonstration || ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             onActivate()
-        } else {
-            showPermissionRationale = true
-        }
+        } else { activateAfterPermission = true; showPermissionRationale = true }
     }
+    val recipients = selectedEmergencyRecipients(state.contacts, state.groups).size
+    var showOfficialCalls by rememberSaveable { mutableStateOf(false) }
+    val prepared = state.preparationSteps().all { it.complete }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EmergencyBackground),
+        modifier = modifier.fillMaxSize().background(EmergencyBackground),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
-        // ── Demo banner ─────────────────────────────────────────────────────
+        item("heading") {
+            EmergencyTopBar("Emergencia", onExit)
+            Text("Pide ayuda a alguien de confianza.", Modifier.padding(horizontal = 24.dp),
+                style = MaterialTheme.typography.bodyLarge, color = EmergencyTextSecondary)
+        }
         if (state.isDemonstration) {
-            item(key = "demo-banner") {
-                DemoBanner()
+            item("demonstration") {
+                Text("Modo de prueba. No se enviarán SMS ni se realizarán llamadas.",
+                    Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = EmergencyAmber)
             }
         }
+        item("sos") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
+                Button(
+                    onClick = activate,
+                    enabled = !state.isActivating && state.alertState.alerta?.enProceso != true,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp)
+                        .semantics { contentDescription = "Pedir ayuda por mensaje SMS, SOS" },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed,
+                        disabledContainerColor = EmergencyOutline, disabledContentColor = EmergencyTextSecondary),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Text("SOS", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        Column(Modifier.weight(1f)) {
+                            Text(when {
+                                state.isActivating -> "Enviando aviso…"
+                                state.alertState.alerta?.enProceso == true -> "Alerta en proceso"
+                                else -> "Pedir ayuda"
+                            }, style = MaterialTheme.typography.titleMedium)
+                            Text("Enviar mensaje de ayuda", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (recipients > 0) "Se avisará a $recipients ${if (recipients == 1) "contacto seleccionado" else "contactos seleccionados"}."
+                    else "Antes de usarlo, elige a quién avisar en Preparar mi ayuda.",
+                    style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
 
-        // ── Header ──────────────────────────────────────────────────────────
-        item(key = "header") {
-            EmergencyHeader()
-        }
-
-        // ── Panic button ────────────────────────────────────────────────────
-        item(key = "panic") {
-            PanicButton(
-                isActivating = state.isActivating,
-                hasActiveAlert = state.alertState.alerta?.enProceso == true,
-                onClick = handlePanicClick,
-            )
-        }
-
-        // ── Active alert status ─────────────────────────────────────────────
-        val currentAlert = state.alertState.alerta
-        if (currentAlert != null) {
-            item(key = "alert-status") {
-                ActiveAlertCard(
-                    alert = currentAlert,
-                    onRetry = { onRetry(currentAlert.id) },
-                )
             }
         }
-
-        // ── Quick actions ───────────────────────────────────────────────────
-        item(key = "quick-call") {
-            QuickCallSection(
-                primaryContact = state.primaryContact,
-                onDialPrimary = onDialPrimary,
-            )
+        state.alertState.alerta?.let { alert ->
+            item("alert") { ActiveAlertCard(alert) { onRetry(alert.id) } }
         }
-
-        item(key = "official-calls") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Números oficiales de Perú", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Se abrirá el marcador. Tú confirmas la llamada.", style = MaterialTheme.typography.bodyMedium)
-                state.officialNumbers.forEach { number ->
-                    OutlinedButton(onClick = { onDialOfficial(number.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                        Text("${number.nombre}: ${number.telefono}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        item("primary-call") {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = EmergencyWhite,
+                    border = BorderStroke(1.dp, EmergencyOutline)) {
+                        EmergencyActionRow(EmergencySymbol.PHONE, state.primaryContact?.let { "Llamar a ${it.nombre}" } ?: "Elegir a quién llamar",
+                            state.primaryContact?.telefono ?: "Añade una persona de confianza") {
+                            if (state.primaryContact != null) onDialPrimary() else onNavigate(EmergencySection.CONTACTS)
+                        }
+                }
+                OutlinedButton(onClick = { showOfficialCalls = !showOfficialCalls },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp)) {
+                    Text(if (showOfficialCalls) "Ocultar números de emergencia" else "Servicios de emergencia")
+                }
+            }
+        }
+        if (showOfficialCalls) {
+        item("calls") {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                SectionHeading("Servicios de emergencia", "El marcador se abrirá para que confirmes la llamada.")
+                Surface(shape = RoundedCornerShape(12.dp), color = EmergencyWhite,
+                    border = BorderStroke(1.dp, EmergencyOutline)) {
+                    Column {
+                        state.officialNumbers.forEachIndexed { index, number ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = EmergencyOutline)
+                            OfficialCallRow(number) { onDialOfficial(number.id) }
+                        }
                     }
                 }
             }
         }
-
-        // ── Navigation cards ────────────────────────────────────────────────
-        item(key = "nav-cards") {
-            NavigationCards(
-                contactCount = state.contacts.size,
-                hasConfig = state.configuration != null,
-                historyCount = state.history.size,
-                onNavigate = onNavigate,
-            )
         }
-
-        // ── Config summary ──────────────────────────────────────────────────
-        val config = state.configuration
-        if (config != null) {
-            item(key = "config-summary") {
-                ConfigSummaryCard(config)
+        item("preparation") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (prepared) "Tu ayuda está preparada" else "Prepara tu ayuda en 3 pasos",
+                    style = MaterialTheme.typography.titleMedium)
+                Text(if (prepared) "Se avisará a: ${selectedEmergencyRecipients(state.contacts, state.groups).joinToString { it.nombre }}."
+                    else "Elige una persona y guarda el mensaje que recibirá cuando necesites ayuda.",
+                    style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+                Button(onClick = { onNavigate(EmergencySection.PREPARATION) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text(if (prepared) "Revisar mis datos" else "Preparar mi ayuda")
+                }
+                TextButton(onClick = { onNavigate(EmergencySection.HISTORY) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text("Ver mensajes enviados")
+                }
             }
         }
     }
-
-    // ── Permission Rationale Dialog (Task U-13) ─────────────────────────────
     if (showPermissionRationale) {
         AlertDialog(
             onDismissRequest = { showPermissionRationale = false },
-            title = {
-                Text(
-                    text = "Permiso para enviar SMS",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                )
-            },
-            text = {
-                Text(
-                    text = "Nonno necesita permiso para enviar SMS a los contactos habilitados de tus grupos seleccionados. El envío usa tu SIM, cobertura y saldo o plan.\n\nLa emergencia funciona sin internet y guarda su configuración en este dispositivo.",
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                )
-            },
+            title = { Text("Permiso para enviar SMS") },
+            text = { Text((if (activateAfterPermission) "Si aceptas, se iniciará el envío.\n\n" else "Activar este permiso no envía SMS.\n\n") + "NONNO enviará tu mensaje a las personas que elegiste. Necesitas señal y saldo o plan en este teléfono.\n\nNo necesitas internet.") },
             confirmButton = {
-                Button(
-                    onClick = {
-                        showPermissionRationale = false
-                        permissionLauncher.launch(Manifest.permission.SEND_SMS)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
-                ) {
-                    Text("Permitir envío de SMS", fontWeight = FontWeight.Bold)
+                Button(onClick = { showPermissionRationale = false; permissionLauncher.launch(Manifest.permission.SEND_SMS) }) {
+                    Text("Permitir envío de SMS")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showPermissionRationale = false }) {
-                    Text("Cancelar")
-                }
-            },
+            dismissButton = { TextButton(onClick = { showPermissionRationale = false }) { Text("Cancelar") } },
         )
     }
-
-    // ── Permission Denied Dialog (Task U-13) ────────────────────────────────
     if (showPermissionDenied) {
         AlertDialog(
             onDismissRequest = { showPermissionDenied = false },
-            title = {
-                Text(
-                    text = "Permiso de SMS denegado",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = EmergencyRed,
-                )
-            },
-            text = {
-                Text(
-                    text = "Sin el permiso de SMS, la aplicación no podrá enviar los mensajes de auxilio en una emergencia.\n\nPara activarlo manualmente:\n1. Toca 'Abrir Ajustes'\n2. Entra a 'Permisos'\n3. Activa 'SMS'",
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                )
-            },
+            title = { Text("Permiso de SMS denegado") },
+            text = { Text("Para enviar el aviso, activa el permiso SMS en los ajustes de NONNO. Entra a Permisos y selecciona SMS.") },
             confirmButton = {
-                Button(
-                    onClick = {
-                        showPermissionDenied = false
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", context.packageName, null)
-                        }
-                        context.startActivity(intent)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
-                ) {
-                    Text("Abrir Ajustes", fontWeight = FontWeight.Bold)
-                }
+                Button(onClick = {
+                    showPermissionDenied = false
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)))
+                }) { Text("Abrir Ajustes") }
             },
-            dismissButton = {
-                TextButton(onClick = { showPermissionDenied = false }) {
-                    Text("Entendido")
-                }
-            },
+            dismissButton = { TextButton(onClick = { showPermissionDenied = false }) { Text("Entendido") } },
         )
     }
 }
 
-// ── Demo banner ─────────────────────────────────────────────────────────────────
-
 @Composable
-private fun DemoBanner() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = DemoBannerBackground,
-        contentColor = DemoBannerText,
-    ) {
-        Text(
-            text = "⚠ Demostración: no se enviarán SMS ni se realizarán llamadas",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-    }
+private fun SectionHeading(title: String, description: String) {
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(6.dp))
+    Text(description, style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+    Spacer(Modifier.height(16.dp))
 }
 
-// ── Header ──────────────────────────────────────────────────────────────────────
-
 @Composable
-private fun EmergencyHeader() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(EmergencyRed, EmergencyRedDark)
-                )
-            )
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-    ) {
-        Column {
-            Text(
-                text = "🚨 Emergencia",
-                style = MaterialTheme.typography.headlineLarge,
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Pulsa el botón para alertar a tus contactos",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.9f),
-            )
+private fun OfficialCallRow(number: NumeroOficial, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = EmergencyWhite,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${number.nombre}: ${number.telefono}" }) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(number.telefono, style = MaterialTheme.typography.titleLarge, color = EmergencyTextPrimary,
+                modifier = Modifier.widthIn(min = 48.dp))
+            Text(number.nombre, style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f))
+            EmergencyIcon(EmergencySymbol.PHONE, tint = EmergencyTextSecondary)
         }
     }
 }
-
-// ── Panic button ────────────────────────────────────────────────────────────────
-
-@Composable
-private fun PanicButton(
-    isActivating: Boolean,
-    hasActiveAlert: Boolean,
-    onClick: () -> Unit,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "panic-pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = EaseInOutCubic),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "scale",
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val enabled = !isActivating && !hasActiveAlert
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier
-                .size((160 * if (enabled) pulseScale else 1f).dp)
-                .semantics { contentDescription = "Botón de pánico: enviar alerta de emergencia" },
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = EmergencyRed,
-                contentColor = Color.White,
-                disabledContainerColor = EmergencyRed.copy(alpha = 0.5f),
-                disabledContentColor = Color.White.copy(alpha = 0.7f),
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 8.dp,
-                pressedElevation = 2.dp,
-            ),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isActivating) "Enviando…" else if (hasActiveAlert) "Alerta activa" else "SOS",
-                    fontSize = if (hasActiveAlert) 22.sp else 36.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (!isActivating && !hasActiveAlert) {
-                    Text(
-                        text = "PULSAR",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ── Active alert card ───────────────────────────────────────────────────────────
 
 @Composable
 private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
-    val hasErrors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
-    val allDone = alert.destinatarios.none { it.estado == EstadoDestinatario.EN_PROCESO }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (hasErrors) Color(0xFFFFF3F3) else if (allDone) EmergencyGreenLight else Color(0xFFFFF8E1),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = if (alert.enProceso) "⏳ Alerta en proceso" else if (hasErrors) "⚠ Envíos con errores" else "✅ Alerta completada",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (hasErrors) EmergencyRed else if (allDone) EmergencyGreen else EmergencyAmber,
-            )
-            Spacer(Modifier.height(8.dp))
-
+    val errors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
+    val color = if (alert.enProceso) EmergencyAmber else if (errors) EmergencyRed else EmergencyGreen
+    Surface(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).fillMaxWidth(),
+        color = EmergencyWhite, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, EmergencyOutline)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (alert.enProceso) "Alerta en proceso" else if (errors) "Envíos con errores" else "SMS enviados",
+                style = MaterialTheme.typography.titleMedium, color = color,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             alert.destinatarios.forEach { dest ->
-                RecipientStatusRow(dest)
-            }
-
-            if (hasErrors && !alert.enProceso) {
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyAmber),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text("🔄 Reintentar envíos fallidos", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Column {
+                    Text(dest.nombre, style = MaterialTheme.typography.bodyLarge)
+                    Text(when (dest.estado) {
+                        EstadoDestinatario.EN_PROCESO -> "Enviando… (intento ${dest.intento})"
+                        EstadoDestinatario.ENVIADO -> "Enviado"
+                        EstadoDestinatario.ERROR -> dest.error ?: "Error de envío"
+                        EstadoDestinatario.ENTREGA_REPORTADA -> "Recepción informada por el operador"
+                    }, style = MaterialTheme.typography.bodyMedium,
+                        color = if (dest.estado == EstadoDestinatario.ERROR) EmergencyRed else EmergencyTextSecondary)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RecipientStatusRow(dest: ResultadoDestinatario) {
-    val (icon, color) = when (dest.estado) {
-        EstadoDestinatario.EN_PROCESO -> "⏳" to EmergencyAmber
-        EstadoDestinatario.ENVIADO -> "✅" to EmergencyGreen
-        EstadoDestinatario.ERROR -> "❌" to EmergencyRed
-        EstadoDestinatario.ENTREGA_REPORTADA -> "📬" to Color(0xFF1565C0)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = icon, fontSize = 20.sp)
-        Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = dest.nombre,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = when (dest.estado) {
-                    EstadoDestinatario.EN_PROCESO -> "Enviando… (intento ${dest.intento})"
-                    EstadoDestinatario.ENVIADO -> "Enviado"
-                    EstadoDestinatario.ERROR -> dest.error ?: "Error"
-                    EstadoDestinatario.ENTREGA_REPORTADA -> "Entrega reportada"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = color,
-            )
-        }
-    }
-}
-
-// ── Quick call section ──────────────────────────────────────────────────────────
-
-@Composable
-private fun QuickCallSection(
-    primaryContact: ContactoEmergencia?,
-    onDialPrimary: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = EmergencyWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = primaryContact != null, onClick = onDialPrimary)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(if (primaryContact != null) EmergencyGreen else EmergencyOutline),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("📞", fontSize = 22.sp)
+            Text("El envío no confirma lectura ni asistencia.", style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyTextSecondary)
+            if (errors && !alert.enProceso) {
+                OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EmergencyRed)) {
+                    Text("Reintentar envíos fallidos")
+                }
             }
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Llamar contacto principal",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = primaryContact?.let { "${it.nombre} — ${it.telefono}" } ?: "Sin contacto configurado",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EmergencyTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-// ── Navigation cards ────────────────────────────────────────────────────────────
-
-@Composable
-private fun NavigationCards(
-    contactCount: Int,
-    hasConfig: Boolean,
-    historyCount: Int,
-    onNavigate: (EmergencySection) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = "Configuración",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
-
-        NavCard(
-            icon = "👥",
-            title = "Contactos de emergencia",
-            subtitle = if (contactCount > 0) "$contactCount contacto(s)" else "Sin contactos",
-            showWarning = contactCount == 0,
-            onClick = { onNavigate(EmergencySection.CONTACTS) },
-        )
-
-        NavCard(
-            icon = "⚙",
-            title = "Mensaje y domicilio",
-            subtitle = if (hasConfig) "Configurado" else "Sin configurar",
-            showWarning = !hasConfig,
-            onClick = { onNavigate(EmergencySection.CONFIG) },
-        )
-
-        NavCard(
-            icon = "📋",
-            title = "Historial de alertas",
-            subtitle = if (historyCount > 0) "$historyCount alerta(s)" else "Sin alertas previas",
-            showWarning = false,
-            onClick = { onNavigate(EmergencySection.HISTORY) },
-        )
-    }
-}
-
-@Composable
-private fun NavCard(
-    icon: String,
-    title: String,
-    subtitle: String,
-    showWarning: Boolean,
-    onClick: () -> Unit,
-) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (showWarning) EmergencyAmberLight else EmergencyWhite,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = icon, fontSize = 28.sp)
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
-            }
-            if (showWarning) {
-                Text("⚠", fontSize = 22.sp)
-            }
-            Text("›", fontSize = 24.sp, color = EmergencyTextSecondary)
-        }
-    }
-}
-
-// ── Configuration summary ───────────────────────────────────────────────────────
-
-@Composable
-private fun ConfigSummaryCard(config: ConfiguracionAlerta) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = EmergencyWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Mensaje configurado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "\"${config.mensaje}\"",
-                style = MaterialTheme.typography.bodyLarge,
-                color = EmergencyTextPrimary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "📍 ${config.referenciaDomicilio}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = EmergencyTextSecondary,
-            )
         }
     }
 }

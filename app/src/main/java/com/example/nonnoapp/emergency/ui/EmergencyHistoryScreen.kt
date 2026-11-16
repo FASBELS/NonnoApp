@@ -30,24 +30,7 @@ internal fun EmergencyHistoryScreen(
 ) {
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
         // ── Top bar ─────────────────────────────────────────────────────────
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = EmergencyRed,
-            contentColor = Color.White,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                    Text("← Volver", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.weight(1f))
-                Text("Historial", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(72.dp))
-            }
-        }
+        EmergencyTopBar("Historial de alertas", onBack)
 
         // ── Content ─────────────────────────────────────────────────────────
         if (history.isEmpty()) {
@@ -56,19 +39,8 @@ internal fun EmergencyHistoryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("📋", fontSize = 56.sp)
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Sin alertas previas",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Las alertas enviadas aparecerán aquí",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = EmergencyTextSecondary,
-                )
+                EmergencyEmptyState(EmergencySymbol.HISTORY, "Sin alertas previas",
+                    "Aquí podrás revisar cuándo avisaste a tus contactos y el resultado de cada SMS.")
             }
         } else {
             LazyColumn(
@@ -87,7 +59,6 @@ internal fun EmergencyHistoryScreen(
 @Composable
 private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
     val hasErrors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
-    val allDone = alert.destinatarios.none { it.estado == EstadoDestinatario.EN_PROCESO }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
 
     Card(
@@ -96,28 +67,26 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = EmergencyWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, EmergencyOutline),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Header row
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (statusIcon, statusColor) = when {
-                        alert.enProceso -> "⏳" to EmergencyAmber
-                        hasErrors -> "⚠" to EmergencyRed
-                        else -> "✅" to EmergencyGreen
+                    val statusColor = when {
+                        alert.enProceso -> EmergencyAmber
+                        hasErrors -> EmergencyRed
+                        else -> EmergencyGreen
                     }
-                    Text(statusIcon, fontSize = 22.sp)
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = when {
                             alert.enProceso -> "En proceso"
                             hasErrors -> "Con errores"
-                            else -> "Completada"
+                            else -> "SMS enviados"
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
@@ -135,9 +104,9 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
 
             // Origin badge
             val originLabel = when (alert.origen) {
-                OrigenAlerta.PANTALLA -> "📱 Pantalla"
-                OrigenAlerta.WIDGET -> "📌 Widget"
-                OrigenAlerta.PRUEBA -> "🧪 Prueba"
+                OrigenAlerta.PANTALLA -> "Desde la app"
+                OrigenAlerta.WIDGET -> "Desde el widget"
+                OrigenAlerta.PRUEBA -> "Prueba"
             }
             Surface(
                 shape = RoundedCornerShape(8.dp),
@@ -160,7 +129,7 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                 color = EmergencyTextPrimary,
             )
             Text(
-                text = "📍 ${alert.referenciaDomicilio}",
+                text = alert.referenciaDomicilio,
                 style = MaterialTheme.typography.bodyMedium,
                 color = EmergencyTextSecondary,
             )
@@ -181,6 +150,8 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                 HistoryRecipientRow(dest)
             }
 
+            Text("El envío no confirma lectura ni asistencia.", style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyTextSecondary)
             // Retry button
             if (hasErrors && !alert.enProceso) {
                 Spacer(Modifier.height(10.dp))
@@ -190,7 +161,7 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = EmergencyAmber),
                 ) {
-                    Text("🔄 Reintentar envíos fallidos", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Reintentar envíos fallidos", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 }
             }
         }
@@ -199,26 +170,23 @@ private fun HistoryAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
 
 @Composable
 private fun HistoryRecipientRow(dest: ResultadoDestinatario) {
-    val (icon, label, color) = when (dest.estado) {
-        EstadoDestinatario.EN_PROCESO -> Triple("⏳", "Enviando… (intento ${dest.intento})", EmergencyAmber)
-        EstadoDestinatario.ENVIADO -> Triple("✅", "Enviado", EmergencyGreen)
-        EstadoDestinatario.ERROR -> Triple("❌", dest.error ?: "Error", EmergencyRed)
-        EstadoDestinatario.ENTREGA_REPORTADA -> Triple("📬", "Entrega reportada", Color(0xFF1565C0))
+    val (label, color) = when (dest.estado) {
+        EstadoDestinatario.EN_PROCESO -> "Enviando… (intento ${dest.intento})" to EmergencyAmber
+        EstadoDestinatario.ENVIADO -> "Enviado" to EmergencyGreen
+        EstadoDestinatario.ERROR -> (dest.error ?: "Error") to EmergencyRed
+        EstadoDestinatario.ENTREGA_REPORTADA -> "Recepción informada por el operador" to EmergencyGreen
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(icon, fontSize = 16.sp)
-        Spacer(Modifier.width(8.dp))
         Text(
             text = dest.nombre,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
         )
         Text(
             text = label,

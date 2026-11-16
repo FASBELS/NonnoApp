@@ -3,6 +3,8 @@ package com.example.nonnoapp.emergency.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -45,12 +49,45 @@ internal fun EmergencyContactsScreen(
     onDeleteGroup: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    guided: Boolean = false,
+    contactSaveState: EmergencyEditState = EmergencyEditState.Idle,
+    groupSaveState: EmergencyEditState = EmergencyEditState.Idle,
+    onResetContactSave: () -> Unit = {},
+    onResetGroupSave: () -> Unit = {},
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     var selectedTab by rememberSaveable { mutableStateOf(0) } // 0 = Contactos, 1 = Grupos
     var showAddContactDialog by rememberSaveable { mutableStateOf(false) }
-    var editingContact by remember { mutableStateOf<ContactoEmergencia?>(null) }
+    var editingContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingContact = contacts.find { it.id == editingContactId }
     var showAddGroupDialog by rememberSaveable { mutableStateOf(false) }
-    var editingGroup by remember { mutableStateOf<GrupoContacto?>(null) }
+    var editingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingGroup = groups.find { it.id == editingGroupId }
+    var pendingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var suggestedMemberId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(contactSaveState, contacts) {
+        if (contactSaveState == EmergencyEditState.Saved && (showAddContactDialog || editingContactId != null)) {
+            val pending = pendingPersonId
+            if (pending != null && contacts.none { it.id == pending }) return@LaunchedEffect
+            keyboard?.hide(); focus.clearFocus()
+            showAddContactDialog = false; editingContactId = null; onResetContactSave()
+            if (guided && pending != null) {
+                editingGroupId = groups.firstOrNull { it.seleccionado }?.id
+                suggestedMemberId = pending
+                selectedTab = 1
+                onResetGroupSave()
+                showAddGroupDialog = true
+            }
+            pendingPersonId = null
+        }
+    }
+    LaunchedEffect(groupSaveState) {
+        if (groupSaveState == EmergencyEditState.Saved && (showAddGroupDialog || editingGroupId != null)) {
+            keyboard?.hide(); focus.clearFocus()
+            showAddGroupDialog = false; editingGroupId = null; suggestedMemberId = null; onResetGroupSave()
+        }
+    }
 
     val totalUniqueRecipients = remember(contacts, groups) {
         selectedEmergencyRecipients(contacts, groups).size
@@ -58,72 +95,26 @@ internal fun EmergencyContactsScreen(
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
         // ── Top bar ─────────────────────────────────────────────────────────
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = EmergencyRed,
-            contentColor = Color.White,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                    Text("← Volver", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "Destinatarios",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(72.dp))
-            }
-        }
+        EmergencyTopBar(if (guided) "¿A quién avisamos?" else "Contactos de emergencia", onBack)
 
         // ── Summary banner: unique recipients ───────────────────────────────
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = if (totalUniqueRecipients > 0) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
-            border = BorderStroke(1.dp, if (totalUniqueRecipients > 0) EmergencyGreen else EmergencyRed),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(if (totalUniqueRecipients > 0) "📨" else "⚠️", fontSize = 28.sp)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = if (totalUniqueRecipients > 0)
-                            "Destinatarios únicos: $totalUniqueRecipients ${if (totalUniqueRecipients == 1) "persona" else "personas"}"
-                        else
-                            "Sin destinatarios seleccionados",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = if (totalUniqueRecipients > 0) EmergencyGreen else EmergencyRed,
-                    )
-                    Text("Solo contactos habilitados dentro de grupos seleccionados.", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        text = if (totalUniqueRecipients > 0)
-                            "Recibirán el mensaje SMS de auxilio al activar la alerta"
-                        else
-                            "Activa al menos un contacto o grupo para poder enviar alertas",
-                        fontSize = 14.sp,
-                        color = EmergencyTextSecondary,
-                    )
-                }
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+            Text(if (totalUniqueRecipients > 0) "${if (totalUniqueRecipients == 1) "Recibirá" else "Recibirán"} tu mensaje: ${selectedEmergencyRecipients(contacts, groups).joinToString { it.nombre }}"
+                else "Primero añade a una persona de confianza.", style = MaterialTheme.typography.bodyLarge)
+            if (contacts.isNotEmpty() && totalUniqueRecipients == 0 && selectedTab == 0) {
+                OutlinedButton(onClick = { selectedTab = 1; suggestedMemberId = contacts.firstOrNull { it.seleccionado }?.id; onResetGroupSave(); showAddGroupDialog = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Elegir quién recibirá el aviso") }
             }
+            if (!guided) Text("Marca los grupos que recibirán tu mensaje. El contacto principal es la persona a quien puedes llamar.",
+                style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+
         }
 
         // ── Tabs: Contactos vs Grupos ───────────────────────────────────────
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = Color.White,
-            contentColor = EmergencyRed,
+            contentColor = EmergencyGreen,
         ) {
             Tab(
                 selected = selectedTab == 0,
@@ -166,7 +157,7 @@ internal fun EmergencyContactsScreen(
                     ContactCard(
                         contact = contact,
                         isPrimary = primaryContact?.id == contact.id,
-                        onEdit = { editingContact = contact },
+                        onEdit = { onResetContactSave(); editingContactId = contact.id },
                         onDelete = { onDeleteContact(contact.id) },
                         onToggleSelect = {
                             onSaveContact(contact.nombre, contact.telefono, !contact.seleccionado, contact.id)
@@ -179,16 +170,16 @@ internal fun EmergencyContactsScreen(
             }
 
             Button(
-                onClick = { showAddContactDialog = true },
+                onClick = { pendingPersonId = null; onResetContactSave(); showAddContactDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
                     .semantics { contentDescription = "Agregar nuevo contacto de emergencia" },
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
+                colors = ButtonDefaults.buttonColors(containerColor = EmergencyGreen),
             ) {
                 Text(
-                    "＋ Agregar contacto",
+                    "Agregar contacto",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -213,23 +204,23 @@ internal fun EmergencyContactsScreen(
                         onToggleSelect = {
                             onSaveGroup(group.nombre, group.contactoIds, !group.seleccionado, group.id)
                         },
-                        onEdit = { editingGroup = group },
+                        onEdit = { suggestedMemberId = null; onResetGroupSave(); editingGroupId = group.id },
                         onDelete = { onDeleteGroup(group.id) },
                     )
                 }
             }
 
             Button(
-                onClick = { showAddGroupDialog = true },
+                onClick = { suggestedMemberId = null; onResetGroupSave(); showAddGroupDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
                     .semantics { contentDescription = "Crear nuevo grupo de emergencia" },
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
+                colors = ButtonDefaults.buttonColors(containerColor = EmergencyGreen),
             ) {
                 Text(
-                    "＋ Crear grupo",
+                    "Crear grupo",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -242,11 +233,13 @@ internal fun EmergencyContactsScreen(
     if (showAddContactDialog || editingContact != null) {
         ContactFormDialog(
             existing = editingContact,
-            onDismiss = { showAddContactDialog = false; editingContact = null },
+            onDismiss = { showAddContactDialog = false; editingContactId = null; onResetContactSave() },
+            saveState = contactSaveState,
             onSave = { nombre, telefono, seleccionado, id ->
-                onSaveContact(nombre, telefono, seleccionado, id)
-                showAddContactDialog = false
-                editingContact = null
+                val contactId = id ?: java.util.UUID.randomUUID().toString()
+                if (id == null && seleccionado) pendingPersonId = contactId
+                onSaveContact(nombre, telefono, seleccionado, contactId)
+
             },
         )
     }
@@ -255,11 +248,12 @@ internal fun EmergencyContactsScreen(
         GroupFormDialog(
             existing = editingGroup,
             contacts = contacts,
-            onDismiss = { showAddGroupDialog = false; editingGroup = null },
+            suggestedMemberId = suggestedMemberId,
+            onDismiss = { showAddGroupDialog = false; editingGroupId = null; suggestedMemberId = null; onResetGroupSave() },
+            saveState = groupSaveState,
             onSave = { nombre, memberIds, seleccionado, id ->
                 onSaveGroup(nombre, memberIds, seleccionado, id)
-                showAddGroupDialog = false
-                editingGroup = null
+
             },
         )
     }
@@ -284,11 +278,10 @@ private fun ContactCard(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isPrimary) Color(0xFFE3F2FD)
-            else if (contact.seleccionado) EmergencyGreenLight
-            else EmergencyWhite,
+            containerColor = EmergencyWhite,
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, EmergencyOutline),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,12 +289,12 @@ private fun ContactCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (isPrimary) Color(0xFF1565C0) else if (contact.seleccionado) EmergencyGreen else EmergencyOutline),
+                        .background(EmergencyBackground),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = contact.nombre.firstOrNull()?.uppercase() ?: "?",
-                        color = Color.White,
+                        color = EmergencyTextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
                     )
@@ -311,14 +304,15 @@ private fun ContactCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = contact.nombre,
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (isPrimary) {
                             Spacer(Modifier.width(8.dp))
-                            Text("⭐ Principal", fontSize = 13.sp, color = Color(0xFF1565C0), fontWeight = FontWeight.Bold)
+                            Text("Para llamadas", fontSize = 13.sp, color = EmergencyGreen, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
@@ -344,8 +338,8 @@ private fun ContactCard(
                     ),
                 ) {
                     Text(
-                        text = if (contact.seleccionado) "✓ SMS activo" else "Activar SMS",
-                        fontSize = 14.sp,
+                        text = if (contact.seleccionado) "SMS activo" else "Activar SMS",
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -354,12 +348,12 @@ private fun ContactCard(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isPrimary) Color(0xFF1565C0) else EmergencyTextSecondary,
+                        contentColor = if (isPrimary) EmergencyGreen else EmergencyTextSecondary,
                     ),
                 ) {
                     Text(
-                        text = if (isPrimary) "⭐ Principal" else "☆ Hacer principal",
-                        fontSize = 14.sp,
+                        text = if (isPrimary) "Elegido para llamadas" else "Elegir para llamadas",
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -370,10 +364,10 @@ private fun ContactCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
-                    Text("✏ Editar", fontSize = 14.sp, color = EmergencyTextSecondary)
+                    Text("Editar", fontSize = 16.sp, color = EmergencyTextSecondary)
                 }
                 TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f)) {
-                    Text("🗑 Eliminar", fontSize = 14.sp, color = EmergencyRed)
+                    Text("Eliminar", fontSize = 16.sp, color = EmergencyRed)
                 }
             }
         }
@@ -418,9 +412,10 @@ private fun GroupCard(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (group.seleccionado) EmergencyGreenLight else EmergencyWhite,
+            containerColor = EmergencyWhite,
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, EmergencyOutline),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,10 +423,10 @@ private fun GroupCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (group.seleccionado) EmergencyGreen else Color(0xFF6A1B9A)),
+                        .background(if (group.seleccionado) EmergencyGreen else EmergencyTextSecondary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("👥", fontSize = 22.sp)
+                    EmergencyIcon(EmergencySymbol.PEOPLE, tint = Color.White)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -464,8 +459,8 @@ private fun GroupCard(
                 ),
             ) {
                 Text(
-                    text = if (group.seleccionado) "✓ Alerta activa para este grupo" else "Activar alerta para este grupo",
-                    fontSize = 14.sp,
+                    text = if (group.seleccionado) "Grupo seleccionado" else "Seleccionar grupo",
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -475,10 +470,10 @@ private fun GroupCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
-                    Text("✏ Editar grupo", fontSize = 14.sp, color = EmergencyTextSecondary)
+                    Text("Editar grupo", fontSize = 16.sp, color = EmergencyTextSecondary)
                 }
                 TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f)) {
-                    Text("🗑 Eliminar grupo", fontSize = 14.sp, color = EmergencyRed)
+                    Text("Eliminar grupo", fontSize = 16.sp, color = EmergencyRed)
                 }
             }
         }
@@ -506,176 +501,123 @@ private fun GroupCard(
 
 @Composable
 private fun ContactFormDialog(
-    existing: ContactoEmergencia?,
-    onDismiss: () -> Unit,
-    onSave: (nombre: String, telefono: String, seleccionado: Boolean, existingId: String?) -> Unit,
+    existing: ContactoEmergencia?, onDismiss: () -> Unit,
+    onSave: (String, String, Boolean, String?) -> Unit,
+    saveState: EmergencyEditState,
 ) {
-    var nombre by rememberSaveable { mutableStateOf(existing?.nombre ?: "") }
-    var telefono by rememberSaveable { mutableStateOf(existing?.telefono ?: "") }
-    var seleccionado by rememberSaveable { mutableStateOf(existing?.seleccionado ?: true) }
-
+    val originalName = rememberSaveable(existing?.id) { existing?.nombre ?: "" }
+    val originalPhone = rememberSaveable(existing?.id) { existing?.telefono ?: "" }
+    val originalSelected = rememberSaveable(existing?.id) { existing?.seleccionado ?: true }
+    var nombre by rememberSaveable(existing?.id) { mutableStateOf(originalName) }
+    var telefono by rememberSaveable(existing?.id) { mutableStateOf(originalPhone) }
+    var seleccionado by rememberSaveable(existing?.id) { mutableStateOf(originalSelected) }
+    var attempted by rememberSaveable { mutableStateOf(false) }
+    val saving = saveState == EmergencyEditState.Saving
+    val dirty = nombre != originalName || telefono != originalPhone || seleccionado != originalSelected
+    val phoneError = contactPhoneError(telefono)
+    val save: () -> Unit = {
+        attempted = true
+        if (!saving && nombre.isNotBlank() && phoneError == null) onSave(nombre, telefono, seleccionado, existing?.id)
+    }
+    val exit = rememberEmergencyExit(dirty, saving, onDismiss, save)
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (existing != null) "Editar contacto" else "Nuevo contacto",
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-            )
-        },
+        onDismissRequest = exit,
+        title = { Text(if (existing == null) "Nuevo contacto" else "Editar contacto") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = nombre,
-                    onValueChange = { nombre = it },
-                    label = { Text("Nombre completo") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                )
-                OutlinedTextField(
-                    value = telefono,
-                    onValueChange = { telefono = it },
-                    label = { Text("Teléfono") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, enabled = !saving,
+                    label = { Text("Nombre completo") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    isError = attempted && nombre.isBlank(),
+                    supportingText = { if (attempted && nombre.isBlank()) Text("Escribe el nombre del contacto.") },
+                    textStyle = MaterialTheme.typography.bodyLarge)
+                OutlinedTextField(value = telefono, onValueChange = { telefono = it }, enabled = !saving,
+                    label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = seleccionado,
-                        onCheckedChange = { seleccionado = it },
-                        colors = CheckboxDefaults.colors(checkedColor = EmergencyGreen),
-                    )
-                    Text(
-                        text = "Incluir en alertas SMS",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.clickable { seleccionado = !seleccionado },
-                    )
+                    isError = attempted && phoneError != null,
+                    supportingText = { Text(if (attempted && phoneError != null) phoneError else "Ejemplo: 987654321 o +51987654321") },
+                    textStyle = MaterialTheme.typography.bodyLarge)
+                if (existing != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = seleccionado, onCheckedChange = { seleccionado = it }, enabled = !saving)
+                        Text("Puede recibir mis mensajes", modifier = Modifier.weight(1f).clickable(enabled = !saving) { seleccionado = !seleccionado })
+                    }
                 }
+                Text("Al guardar, elige quién recibirá tu aviso.",
+                    style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+                if (saveState is EmergencyEditState.Error) EmergencyFormError(saveState.message)
             }
         },
-        confirmButton = {
-            Button(
-                onClick = { onSave(nombre, telefono, seleccionado, existing?.id) },
-                enabled = nombre.isNotBlank() && telefono.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
-            ) { Text("Guardar", fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        },
+        confirmButton = { Button(onClick = save, enabled = !saving) { Text(if (saving) "Guardando…" else if (saveState is EmergencyEditState.Error) "Reintentar guardado" else "Guardar") } },
+        dismissButton = { TextButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
     )
 }
 
-// ── Group Form Dialog (Task U-11) ───────────────────────────────────────────
-
 @Composable
 private fun GroupFormDialog(
-    existing: GrupoContacto?,
-    contacts: List<ContactoEmergencia>,
-    onDismiss: () -> Unit,
-    onSave: (nombre: String, contactIds: Set<String>, seleccionado: Boolean, existingId: String?) -> Unit,
+    existing: GrupoContacto?, contacts: List<ContactoEmergencia>, onDismiss: () -> Unit,
+    onSave: (String, Set<String>, Boolean, String?) -> Unit,
+    saveState: EmergencyEditState,
+    suggestedMemberId: String? = null,
 ) {
-    var nombre by rememberSaveable { mutableStateOf(existing?.nombre ?: "") }
-    var seleccionado by rememberSaveable { mutableStateOf(existing?.seleccionado ?: true) }
-    var selectedContactIds by remember { mutableStateOf(existing?.contactoIds ?: emptySet()) }
-
+    val originalName = rememberSaveable(existing?.id) { existing?.nombre ?: if (suggestedMemberId != null) "Personas de confianza" else "" }
+    val originalSelected = rememberSaveable(existing?.id) { existing?.seleccionado ?: true }
+    val originalIds = rememberSaveable(existing?.id) { (existing?.contactoIds.orEmpty() + listOfNotNull(suggestedMemberId)).toList() }
+    var nombre by rememberSaveable(existing?.id) { mutableStateOf(originalName) }
+    var seleccionado by rememberSaveable(existing?.id) { mutableStateOf(originalSelected) }
+    var selectedIds by rememberSaveable(existing?.id) { mutableStateOf(originalIds) }
+    var attempted by rememberSaveable { mutableStateOf(false) }
+    val saving = saveState == EmergencyEditState.Saving
+    val eligible = contacts.any { it.id in selectedIds && it.seleccionado }
+    val dirty = nombre != originalName || seleccionado != originalSelected || selectedIds.toSet() != originalIds.toSet()
+    val save: () -> Unit = {
+        attempted = true
+        if (!saving && nombre.isNotBlank() && (!seleccionado || eligible))
+            onSave(nombre, selectedIds.toSet(), seleccionado, existing?.id)
+    }
+    val exit = rememberEmergencyExit(dirty, saving, onDismiss, save)
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (existing != null) "Editar grupo" else "Nuevo grupo",
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-            )
-        },
+        onDismissRequest = exit,
+        title = { Text(if (suggestedMemberId != null) "Confirma quién recibirá tu aviso" else if (existing == null) "Nuevo grupo" else "Editar grupo") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = nombre,
-                    onValueChange = { nombre = it },
-                    label = { Text("Nombre del grupo (ej. Familia, Vecinos)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                )
-
-                Text(
-                    text = "Seleccionar miembros:",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-
-                if (contacts.isEmpty()) {
-                    Text(
-                        text = "No tienes contactos registrados para agregar al grupo.",
-                        color = EmergencyTextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
-                        items(contacts, key = { it.id }) { c ->
-                            val isChecked = c.id in selectedContactIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedContactIds = if (isChecked) {
-                                            selectedContactIds - c.id
-                                        } else {
-                                            selectedContactIds + c.id
-                                        }
-                                    }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = { checked ->
-                                        selectedContactIds = if (checked) {
-                                            selectedContactIds + c.id
-                                        } else {
-                                            selectedContactIds - c.id
-                                        }
-                                    },
-                                    colors = CheckboxDefaults.colors(checkedColor = EmergencyGreen),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column {
-                                    Text(c.nombre, fontWeight = FontWeight.SemiBold)
-                                    Text(c.telefono, fontSize = 12.sp, color = EmergencyTextSecondary)
-                                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (suggestedMemberId == null) {
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, enabled = !saving,
+                    label = { Text("Nombre del grupo") }, supportingText = {
+                        Text(if (attempted && nombre.isBlank()) "Escribe el nombre del grupo." else "Por ejemplo: Familia o Vecinos")
+                    }, isError = attempted && nombre.isBlank(), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
+                Text(if (suggestedMemberId != null) "Confirma las personas marcadas para recibir tu mensaje de ayuda." else "Seleccionar contactos",
+                    style = MaterialTheme.typography.bodyLarge)
+                if (contacts.isEmpty()) Text("Primero añade un contacto desde la pestaña Contactos.")
+                else LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    items(contacts, key = { it.id }) { c ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = c.id in selectedIds, enabled = !saving,
+                                modifier = Modifier.semantics { contentDescription = "Incluir a ${c.nombre} en el grupo" }, onCheckedChange = { checked ->
+                                selectedIds = if (checked) (selectedIds + c.id).distinct() else selectedIds - c.id
+                            })
+                            Column(Modifier.weight(1f)) {
+                                Text(c.nombre)
+                                Text(if (c.seleccionado) c.telefono else "SMS deshabilitado para este contacto",
+                                    style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
                             }
                         }
                     }
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = seleccionado,
-                        onCheckedChange = { seleccionado = it },
-                        colors = CheckboxDefaults.colors(checkedColor = EmergencyGreen),
-                    )
-                    Text(
-                        text = "Incluir grupo en alertas SMS",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.clickable { seleccionado = !seleccionado },
-                    )
+                if (suggestedMemberId == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = seleccionado, onCheckedChange = { seleccionado = it }, enabled = !saving)
+                        Text("Enviar mi aviso a estas personas", modifier = Modifier.weight(1f))
+                    }
                 }
+                if (attempted && seleccionado && !eligible) {
+                    EmergencyFormError("Selecciona al menos un contacto con SMS habilitado, o guarda el grupo sin seleccionarlo para SMS.")
+                }
+                if (saveState is EmergencyEditState.Error) EmergencyFormError(saveState.message)
             }
         },
-        confirmButton = {
-            Button(
-                onClick = { onSave(nombre, selectedContactIds, seleccionado, existing?.id) },
-                enabled = nombre.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
-            ) { Text("Guardar", fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        },
+        confirmButton = { Button(onClick = save, enabled = !saving) { Text(if (saving) "Guardando…" else if (saveState is EmergencyEditState.Error) "Reintentar guardado" else if (suggestedMemberId != null) "Confirmar personas" else "Guardar") } },
+        dismissButton = { TextButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
     )
 }
 
@@ -683,50 +625,12 @@ private fun GroupFormDialog(
 
 @Composable
 private fun EmptyContactsMessage() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("👥", fontSize = 56.sp)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Sin contactos de emergencia",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = EmergencyTextPrimary,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Agrega familiares o amigos que recibirán tu alerta SMS",
-            style = MaterialTheme.typography.bodyLarge,
-            color = EmergencyTextSecondary,
-        )
-    }
+    EmergencyEmptyState(EmergencySymbol.PEOPLE, "Sin contactos de emergencia",
+        "Añade a alguien de confianza. Después podrás incluirlo en un grupo para enviarle tu aviso.")
 }
 
 @Composable
 private fun EmptyGroupsMessage() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("🏷️", fontSize = 56.sp)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Sin grupos creados",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = EmergencyTextPrimary,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Crea grupos como 'Hijos' o 'Vecinos' para organizar a tus contactos y alertarlos juntos.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = EmergencyTextSecondary,
-        )
-    }
+    EmergencyEmptyState(EmergencySymbol.PEOPLE, "Sin grupos creados",
+        "Reúne a tus contactos en grupos como Familia o Vecinos y elige a quiénes avisar.")
 }

@@ -17,24 +17,25 @@ import org.junit.runner.RunWith
 class EmergencyNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun welcomeAndDemoMenuOpenRealEmergencyAndReturnWithoutLogin() {
+    @Test fun welcomeOpensRealEmergencyAndReturnsWithoutLoginOrDuplicateBackButtons() {
         val activity = compose.activity
         val emergency = activity.getString(R.string.emergency_core_open)
         val login = activity.getString(R.string.login_action)
-        val demo = activity.getString(R.string.volunteer_demo_action)
 
         compose.onNodeWithText(emergency).performScrollTo().performClick()
         awaitEmergency()
         assertFalse(EmergencyContainer.from(activity).demonstration)
+        compose.onNodeWithText("Volver").assertExists()
+        compose.onNodeWithText("Preparar mi ayuda").performScrollTo().performClick()
+        compose.onNodeWithText("Elegir personas").performScrollTo().performClick()
+        compose.onNodeWithText("¿A quién avisamos?").assertExists()
+        compose.onNodeWithText("Volver").assertExists()
         pressBack()
-        compose.onNodeWithText(login).assertExists()
-
-        compose.onNodeWithText(demo).performScrollTo().performClick()
-        compose.onNodeWithText("🚨 Emergencia").performClick()
+        compose.onNodeWithText("Preparar mi ayuda").assertExists()
+        pressBack()
         awaitEmergency()
-        pressBack()
-        compose.onNodeWithText("Probar módulo del voluntario").assertExists()
-        pressBack()
+        compose.onNodeWithText("Volver").performScrollTo().performClick()
+        compose.onNodeWithText(login).assertExists()
 
         compose.onNodeWithText(login).performScrollTo().performClick()
         compose.onNodeWithText(activity.getString(R.string.login_description)).assertExists()
@@ -45,7 +46,7 @@ class EmergencyNavigationTest {
 
     private fun awaitEmergency() {
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithContentDescription("Botón de pánico: enviar alerta de emergencia").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Pedir ayuda por mensaje SMS, SOS").fetchSemanticsNodes().isNotEmpty()
         }
     }
 }
