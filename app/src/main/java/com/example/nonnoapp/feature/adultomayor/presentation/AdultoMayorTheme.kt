@@ -61,11 +61,11 @@ fun AdultoMayorTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp)), typography = Typography(
         headlineLarge = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
         headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
-        titleLarge = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-        titleMedium = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = TextStyle(fontSize = 19.sp, lineHeight = 28.sp),
-        bodyMedium = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
-        labelLarge = TextStyle(fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+        titleLarge = TextStyle(fontSize = 26.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+        titleMedium = TextStyle(fontSize = 24.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold),
+        bodyLarge = TextStyle(fontSize = 22.sp, lineHeight = 30.sp),
+        bodyMedium = TextStyle(fontSize = 20.sp, lineHeight = 28.sp),
+        labelLarge = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
     ), content = content)
 }
 

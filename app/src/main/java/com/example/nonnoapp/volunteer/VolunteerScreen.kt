@@ -1,6 +1,9 @@
 package com.example.nonnoapp.volunteer
 
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -11,7 +14,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerRepository? = null,
     placeSearchRepository: PlaceSearchRepository? = null,
-    changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow()) {
+    changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
+    onProfile: () -> Unit = {}) {
     val source = repository ?: remember { DemoVolunteerRepository() }
     val context = LocalContext.current
     val places = placeSearchRepository ?: remember(source) {
@@ -57,6 +61,6 @@ fun VolunteerScreen(modifier: Modifier = Modifier, repository: VolunteerReposito
             onChooseZone = { pickerOpen = true }, onFilters = { filtersOpen = true },
             onLocation = { myLocation = it; chooseArea(it) }, onOpen = model::open,
             onAccept = model::accept, onDismiss = model::dismiss, onBack = model::back,
-            onRefresh = { model.refresh() }, onExplore = { explore() }, onTasks = model::showAssigned)
+            onRefresh = { model.refresh() }, onExplore = { explore() }, onTasks = model::showAssigned, onProfile = onProfile)
     }
 }

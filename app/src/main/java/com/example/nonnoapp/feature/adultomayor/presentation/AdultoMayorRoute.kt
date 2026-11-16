@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -110,23 +111,21 @@ fun AdultoMayorRoute(
     LaunchedEffect(ui.mensaje, mensaje) { mensaje?.let { texto -> viewModel.mensajeMostrado(); snackbar.showSnackbar(texto, duration = SnackbarDuration.Long) } }
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
     AdultoMayorTheme {
-        Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
-            if (ui.pantalla != Pantalla.INICIO) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
-                Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Saludo(nombre, Modifier.weight(1f), false)
-                        if (ui.pantalla == Pantalla.FORMULARIO || ui.pantalla == Pantalla.REVISION) {
-                            AgendaButton(viewModel::agendaDesdeSolicitud, !ui.guardando && !ui.grabando)
-                        } else TextButton(onClick = { volver() }, enabled = !ui.guardando && !ui.recordatorioGuardando, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp).semantics { contentDescription = "Cerrar esta pantalla" }) { Text("✕", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleLarge) }
-                    }
-                    HorizontalDivider()
-                }
-            }
-        }) { padding ->
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.White) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 AdultoMayorBackdrop(Modifier.matchParentSize())
+                Column(Modifier.fillMaxSize()) {
+                if (ui.pantalla != Pantalla.INICIO) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Saludo(nombre, Modifier.weight(1f).clickable { integraciones.onPerfil?.invoke() }, false)
+                        if (ui.pantalla == Pantalla.FORMULARIO || ui.pantalla == Pantalla.REVISION) {
+                            AgendaButton(viewModel::agendaDesdeSolicitud, !ui.guardando && !ui.grabando)
+                        } else TextButton(onClick = { volver() }, enabled = !ui.guardando && !ui.recordatorioGuardando, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp).semantics { contentDescription = "Cerrar esta pantalla" }) { Text("✕", color = ApoyoColors.Principal, style = MaterialTheme.typography.titleLarge) }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 when (ui.pantalla) {
-                    Pantalla.INICIO -> InicioAdultoMayorScreen(nombre, viewModel::nueva, viewModel::agenda, false) {
+                    Pantalla.INICIO -> InicioAdultoMayorScreen(nombre, viewModel::nueva, viewModel::agenda, false, perfil = { integraciones.onPerfil?.invoke() }) {
                         integraciones.onEmergencia?.let { action -> TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.adulto_emergencia)) } }
                     }
                     Pantalla.FORMULARIO, Pantalla.REVISION -> SolicitudFormScreen(ui, viewModel::descripcion, viewModel::guardar,
@@ -150,6 +149,8 @@ fun AdultoMayorRoute(
                 }
             }
         }
+        }
+        }
         if (salirEditor) AlertDialog(onDismissRequest = { salirEditor = false }, title = { Text("¿Salir sin guardar?") }, text = { Text("Los cambios de este recordatorio no se guardarán.") },
             confirmButton = { TextButton(onClick = { salirEditor = false; viewModel.volver() }, colors = ButtonDefaults.textButtonColors(contentColor = ApoyoColors.Destructivo), modifier = Modifier.heightIn(min = 56.dp)) { Text("Salir sin guardar") } },
             dismissButton = { TextButton(onClick = { salirEditor = false }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Seguir editando") } })
@@ -169,6 +170,7 @@ internal fun InicioAdultoMayorScreen(
     elegir: (CategoriaAyuda) -> Unit,
     agenda: () -> Unit,
     esDemo: Boolean,
+    perfil: () -> Unit = {},
     opciones: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
@@ -177,10 +179,10 @@ internal fun InicioAdultoMayorScreen(
         LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
                 if (unaColumna) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Saludo(nombre, esDemo = esDemo)
+                    Saludo(nombre, Modifier.clickable(onClick = perfil), esDemo = esDemo)
                     AgendaButton(agenda)
                 } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Saludo(nombre, Modifier.weight(1f), esDemo)
+                    Saludo(nombre, Modifier.weight(1f).clickable(onClick = perfil), esDemo)
                     Spacer(Modifier.width(8.dp))
                     AgendaButton(agenda)
                 }
@@ -227,7 +229,7 @@ internal fun InicioAdultoMayorScreen(
 
 @Composable private fun Saludo(nombre: String, modifier: Modifier = Modifier, esDemo: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = CircleShape, color = Color(0xFFD4E7FA), border = BorderStroke(1.dp, Color(0xFF9EBFE0)), modifier = Modifier.size(48.dp)) {
+        Surface(shape = CircleShape, color = Color(0xFFD4E7FA), modifier = Modifier.size(48.dp)) {
             Box(contentAlignment = Alignment.Center) { Text(nombre.take(1), color = Color(0xFF102E5A), style = MaterialTheme.typography.titleLarge) }
         }
         Column {
@@ -238,7 +240,7 @@ internal fun InicioAdultoMayorScreen(
 }
 
 @Composable private fun AgendaButton(agenda: () -> Unit, enabled: Boolean = true) {
-    FilledTonalButton(onClick = agenda, enabled = enabled, modifier = Modifier.heightIn(min = 60.dp).testTag("abrir_agenda"), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp),
+    FilledTonalButton(onClick = agenda, enabled = enabled, modifier = Modifier.heightIn(min = 60.dp).testTag("abrir_agenda"), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Icon(painterResource(R.drawable.adulto_agenda), null, Modifier.size(26.dp))
         Spacer(Modifier.width(8.dp))
@@ -272,12 +274,14 @@ internal fun InicioAdultoMayorScreen(
     LazyColumn(Modifier.widthIn(max = 600.dp).fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("Solicitudes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }); Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.adulto_agenda_ayuda)) }
         item {
-            val chips: @Composable () -> Unit = {
-                FilterChip(selected = !historial, onClick = { historial = false }, label = { Text(stringResource(R.string.adulto_activas)) }, modifier = Modifier.heightIn(min = 56.dp))
-                FilterChip(selected = historial, onClick = { historial = true }, label = { Text(stringResource(R.string.adulto_historial)) }, modifier = Modifier.heightIn(min = 56.dp))
+            Surface(color = Color(0xFFEAF3FC), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(false to R.string.adulto_activas, true to R.string.adulto_historial).forEach { (tab, label) ->
+                        TextButton(onClick = { historial = tab }, modifier = Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.textButtonColors(containerColor = if (historial == tab) ApoyoColors.Principal else Color.Transparent, contentColor = if (historial == tab) Color.White else ApoyoColors.Principal)) { Text(stringResource(label)) }
+                    }
+                }
             }
-            if (LocalDensity.current.fontScale > 1.3f) Column { chips() }
-            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { chips() }
         }
         when {
             ui.cargando -> item { CircularProgressIndicator(); Text(stringResource(R.string.adulto_cargando)) }
@@ -305,8 +309,8 @@ internal fun InicioAdultoMayorScreen(
 }
 
 @Composable private fun EstadoSolicitudLabel(solicitud: Solicitud) {
-    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Text(stringResource(solicitud.estadoLabel()), Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Text(stringResource(solicitud.estadoLabel()), Modifier.padding(horizontal = 12.dp, vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
     }
 }
 

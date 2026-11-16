@@ -1,5 +1,6 @@
 package com.example.nonnoapp.volunteer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -45,7 +46,8 @@ internal fun VolunteerHomeContent(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onExplore: () -> Unit,
-    onTasks: () -> Unit
+    onTasks: () -> Unit,
+    onProfile: () -> Unit = {}
 ) {
     var listOpen by rememberSaveable { mutableStateOf(false) }
     if (listOpen) {
@@ -77,7 +79,7 @@ internal fun VolunteerHomeContent(
     Column(modifier.fillMaxSize().background(colors.background)) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val density = LocalDensity.current
-            val peekHeight = minOf(144.dp, maxHeight * 0.45f)
+            val peekHeight = minOf(184.dp, maxHeight * 0.30f)
             val bodyHeight = maxHeight
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
@@ -141,9 +143,9 @@ internal fun VolunteerHomeContent(
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }
                         .then(if (sheetState.currentValue == SheetValue.Expanded) Modifier.clearAndSetSemantics {} else Modifier)) {
-                        VolunteerCanvaHeader(demonstration)
+                        Box(Modifier.clickable(onClickLabel = "Mi perfil", onClick = onProfile)) { VolunteerCanvaHeader(demonstration) }
                         if (selected == null) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Voluntariado", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+                            Text("Voluntariado", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp), color = colors.onSurface)
                             Text("Tu tiempo puede cambiar el día de alguien", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (selected == null) {
