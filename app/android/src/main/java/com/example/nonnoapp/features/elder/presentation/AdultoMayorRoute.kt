@@ -1,0 +1,834 @@
+package com.example.nonnoapp.features.elder.presentation
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.nonnoapp.R
+import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
+import com.example.nonnoapp.features.elder.domain.EstadoSincronizacion
+import com.example.nonnoapp.features.elder.domain.EstadoSolicitud
+import com.example.nonnoapp.features.elder.domain.NotaVoz
+import com.example.nonnoapp.features.elder.domain.Solicitud
+import com.example.nonnoapp.features.elder.integration.IntegracionesAdulto
+import com.example.nonnoapp.features.elder.integration.UbicacionApoyo
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+@Composable
+fun AdultoMayorRoute(
+    viewModel: AdultoMayorViewModel,
+    nombre: String,
+    integraciones: IntegracionesAdulto = IntegracionesAdulto(),
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val solicitudes by viewModel.solicitudes.collectAsStateWithLifecycle()
+    val recordatorios by viewModel.recordatorios.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var localizando by remember { mutableStateOf(false) }
+    var ubicacionJob by remember { mutableStateOf<Job?>(null) }
+    fun obtenerUbicacion() {
+        if (!viewModel.ui.value.formulario.consentimiento || localizando) return
+        val borrador = viewModel.borradorId
+        localizando = true
+        ubicacionJob = scope.launch {
+            try {
+                val lugar = UbicacionApoyo(context).obtener()
+                if (
+                    viewModel.borradorId == borrador && viewModel.ui.value.formulario.consentimiento
+                ) {
+                    if (lugar == null) viewModel.mensaje(R.string.adulto_ubicacion_error)
+                    else viewModel.ubicacion(lugar.first, lugar.second)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                viewModel.mensaje(R.string.adulto_ubicacion_error)
+            } finally {
+                localizando = false
+            }
+        }
+    }
+    var salirEditor by remember { mutableStateOf(false) }
+    fun volver() {
+        if (ui.pantalla == Pantalla.EDITAR_RECORDATORIO) {
+            if (!ui.recordatorioGuardando) salirEditor = true
+        } else viewModel.volver()
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val microfono =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitido
+            ->
+            if (permitido && viewModel.ui.value.pantalla == Pantalla.FORMULARIO)
+                viewModel.comenzarGrabacion()
+            else if (!permitido) viewModel.mensaje(R.string.adulto_permiso_microfono)
+        }
+    val ubicacion =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            permisos ->
+            if (permisos.values.any { it }) obtenerUbicacion()
+            else viewModel.mensaje(R.string.adulto_ubicacion_error)
+        }
+    fun solicitarUbicacion() {
+        if (
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+            obtenerUbicacion()
+        else
+            ubicacion.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                ),
+            )
+    }
+    LaunchedEffect(ui.pantalla, ui.formulario.consentimiento) {
+        if (
+            !ui.formulario.consentimiento ||
+                ui.pantalla !in setOf(Pantalla.FORMULARIO, Pantalla.REVISION)
+        ) {
+            ubicacionJob?.cancel()
+            localizando = false
+        }
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_STOP) viewModel.alIrAlFondo()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        if (integraciones.onSincronizar != null) {
+            integraciones.onSincronizar.invoke()
+            viewModel.refrescar()
+        }
+    }
+    LaunchedEffect(integraciones.cambiosSolicitud) {
+        integraciones.cambiosSolicitud.collect { viewModel.cambioRemoto(it) }
+    }
+    val mensaje = ui.mensaje?.let { stringResource(it) }
+    LaunchedEffect(ui.mensaje, mensaje) {
+        mensaje?.let { texto ->
+            viewModel.mensajeMostrado()
+            snackbar.showSnackbar(texto, duration = SnackbarDuration.Long)
+        }
+    }
+    BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
+    AdultoMayorTheme {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.White) { padding
+            ->
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                AdultoMayorBackdrop(Modifier.matchParentSize())
+                Column(Modifier.fillMaxSize()) {
+                    if (ui.pantalla != Pantalla.INICIO) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 96.dp)
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Saludo(
+                                nombre,
+                                Modifier.weight(1f).clickable { integraciones.onPerfil?.invoke() },
+                            )
+                            if (
+                                ui.pantalla == Pantalla.FORMULARIO ||
+                                    ui.pantalla == Pantalla.REVISION
+                            ) {
+                                AgendaButton(
+                                    viewModel::agendaDesdeSolicitud,
+                                    !ui.guardando && !ui.grabando,
+                                )
+                            } else
+                                TextButton(
+                                    onClick = { volver() },
+                                    enabled = !ui.guardando && !ui.recordatorioGuardando,
+                                    modifier =
+                                        Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
+                                            .semantics {
+                                                contentDescription = "Cerrar esta pantalla"
+                                            },
+                                ) {
+                                    Text(
+                                        "✕",
+                                        color = ApoyoColors.Principal,
+                                        style = MaterialTheme.typography.titleLarge,
+                                    )
+                                }
+                        }
+                    }
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        when (ui.pantalla) {
+                            Pantalla.INICIO ->
+                                InicioAdultoMayorScreen(
+                                    nombre,
+                                    viewModel::nueva,
+                                    viewModel::agenda,
+                                    perfil = { integraciones.onPerfil?.invoke() },
+                                ) {
+                                    integraciones.onEmergencia?.let { action ->
+                                        TextButton(
+                                            onClick = action,
+                                            modifier =
+                                                Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                        ) {
+                                            Text(stringResource(R.string.adulto_emergencia))
+                                        }
+                                    }
+                                }
+                            Pantalla.FORMULARIO,
+                            Pantalla.REVISION ->
+                                SolicitudFormScreen(
+                                    ui,
+                                    viewModel::descripcion,
+                                    viewModel::guardar,
+                                    onGrabar = {
+                                        if (
+                                            ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.RECORD_AUDIO,
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                        )
+                                            viewModel.comenzarGrabacion()
+                                        else microfono.launch(Manifest.permission.RECORD_AUDIO)
+                                    },
+                                    onDetener = viewModel::terminarGrabacion,
+                                    onEscuchar = {
+                                        ui.formulario.notaVoz?.let(viewModel::reproducir)
+                                    },
+                                    consentimiento = { permitido ->
+                                        viewModel.consentimiento(permitido)
+                                        if (permitido) solicitarUbicacion()
+                                    },
+                                    onUbicacion = ::solicitarUbicacion,
+                                    localizando = localizando,
+                                    onCancelar = viewModel::cancelarGrabacion,
+                                    volver = ::volver,
+                                )
+                            Pantalla.AGENDA ->
+                                AgendaMenuScreen(
+                                    viewModel::recordatorios,
+                                    viewModel::solicitudesGuardadas,
+                                )
+                            Pantalla.RECORDATORIOS ->
+                                RecordatoriosScreen(
+                                    recordatorios,
+                                    viewModel.recordatoriosDisponibles,
+                                    ui.errorRecordatorio,
+                                    { viewModel.editarRecordatorio(null) },
+                                    viewModel::editarRecordatorio,
+                                    viewModel::eliminarRecordatorio,
+                                    viewModel::recordatorios,
+                                )
+                            Pantalla.EDITAR_RECORDATORIO ->
+                                RecordatorioEditorScreen(
+                                    recordatorios.find { it.id == ui.recordatorioId },
+                                    ui.recordatorioId != null,
+                                    ui,
+                                    viewModel::guardarRecordatorio,
+                                    ::volver,
+                                )
+                            Pantalla.SOLICITUDES ->
+                                AgendaScreen(
+                                    ui,
+                                    solicitudes,
+                                    viewModel::detalle,
+                                    { viewModel.inicio() },
+                                    viewModel::cargar,
+                                )
+                            Pantalla.GUARDADA ->
+                                SolicitudGuardadaScreen(
+                                    solicitudes.find { it.id == ui.seleccionId },
+                                    viewModel::inicio,
+                                    { ui.seleccionId?.let(viewModel::detalle) },
+                                )
+                            Pantalla.DETALLE ->
+                                DetalleScreen(
+                                    solicitudes.find { it.id == ui.seleccionId },
+                                    ui,
+                                    viewModel::solicitudesGuardadas,
+                                    { viewModel.pedirConfirmacion(Confirmacion.CANCELAR) },
+                                    { viewModel.pedirConfirmacion(Confirmacion.FINALIZAR) },
+                                    viewModel::reproducir,
+                                    integraciones.onCalificar,
+                                    viewModel::escucharRemoto,
+                                )
+                        }
+                    }
+                }
+            }
+        }
+        if (salirEditor)
+            AlertDialog(
+                onDismissRequest = { salirEditor = false },
+                title = { Text("¿Salir sin guardar?") },
+                text = { Text("Los cambios de este recordatorio no se guardarán.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            salirEditor = false
+                            viewModel.volver()
+                        },
+                        colors =
+                            ButtonDefaults.textButtonColors(contentColor = ApoyoColors.Destructivo),
+                        modifier = Modifier.heightIn(min = 56.dp),
+                    ) {
+                        Text("Salir sin guardar")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { salirEditor = false },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                    ) {
+                        Text("Seguir editando")
+                    }
+                },
+            )
+        ui.confirmacion?.let { accion ->
+            val titulo =
+                when (accion) {
+                    Confirmacion.SALIR -> R.string.adulto_confirmar_salir
+                    Confirmacion.CANCELAR -> R.string.adulto_confirmar_cancelar
+                    Confirmacion.FINALIZAR -> R.string.adulto_confirmar_finalizar
+                }
+            val texto =
+                when (accion) {
+                    Confirmacion.SALIR -> R.string.adulto_confirmar_salir_texto
+                    Confirmacion.CANCELAR -> R.string.adulto_confirmar_cancelar_texto
+                    Confirmacion.FINALIZAR -> R.string.adulto_confirmar_finalizar_texto
+                }
+            val confirmar =
+                when (accion) {
+                    Confirmacion.SALIR -> R.string.adulto_si_salir
+                    Confirmacion.CANCELAR -> R.string.adulto_si_cancelar
+                    Confirmacion.FINALIZAR -> R.string.adulto_si_finalizar
+                }
+            AlertDialog(
+                onDismissRequest = viewModel::cerrarConfirmacion,
+                title = { Text(stringResource(titulo)) },
+                text = { Text(stringResource(texto)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = viewModel::confirmar,
+                        colors =
+                            ButtonDefaults.textButtonColors(
+                                contentColor =
+                                    if (accion == Confirmacion.FINALIZAR) ApoyoColors.Confirmar
+                                    else ApoyoColors.Destructivo,
+                            ),
+                        modifier = Modifier.heightIn(min = 56.dp),
+                    ) {
+                        Text(stringResource(confirmar))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = viewModel::cerrarConfirmacion,
+                        modifier = Modifier.heightIn(min = 56.dp),
+                    ) {
+                        Text(stringResource(R.string.adulto_seguir_editando))
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun InicioAdultoMayorScreen(
+    nombre: String,
+    elegir: (CategoriaAyuda) -> Unit,
+    agenda: () -> Unit,
+    perfil: () -> Unit = {},
+    opciones: (@Composable () -> Unit)? = null,
+) {
+    BoxWithConstraints(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        val unaColumna = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f
+        val alturaTarjeta = ((maxHeight - 388.dp) / 2).coerceIn(148.dp, 240.dp)
+        LazyColumn(
+            contentPadding = PaddingValues(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item {
+                if (unaColumna)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Saludo(nombre, Modifier.clickable(onClick = perfil))
+                        AgendaButton(agenda)
+                    }
+                else
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Saludo(nombre, Modifier.weight(1f).clickable(onClick = perfil))
+                        Spacer(Modifier.width(8.dp))
+                        AgendaButton(agenda)
+                    }
+            }
+            item {
+                Column(
+                    Modifier.padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.adulto_que_necesitas),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    Text(
+                        stringResource(R.string.adulto_elige_apoyo),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(CategoriaAyuda.entries.take(4).chunked(if (unaColumna) 1 else 2)) { fila ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    fila.forEach { categoria ->
+                        Card(
+                            onClick = { elegir(categoria) },
+                            modifier =
+                                Modifier.weight(1f)
+                                    .fillMaxHeight()
+                                    .heightIn(min = if (unaColumna) 112.dp else alturaTarjeta),
+                            colors =
+                                CardDefaults.cardColors(
+                                    containerColor = categoria.color(),
+                                    contentColor = Color.White,
+                                ),
+                            shape = RoundedCornerShape(20.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        ) {
+                            if (unaColumna)
+                                Row(
+                                    Modifier.fillMaxSize().padding(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                ) {
+                                    Icon(
+                                        painterResource(categoria.icon()),
+                                        null,
+                                        Modifier.size(52.dp),
+                                        tint = Color.Unspecified,
+                                    )
+                                    Text(
+                                        stringResource(categoria.label()),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                            else
+                                Column(
+                                    Modifier.fillMaxSize().padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        painterResource(categoria.icon()),
+                                        null,
+                                        Modifier.size(64.dp),
+                                        tint = Color.Unspecified,
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        stringResource(categoria.label()),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                        }
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = { elegir(CategoriaAyuda.OTRO) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = ApoyoColors.Otro,
+                            contentColor = Color.White,
+                        ),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.adulto_otro),
+                        null,
+                        Modifier.size(32.dp),
+                        tint = Color.White,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
+                }
+            }
+
+            if (opciones != null) item { opciones() }
+        }
+    }
+}
+
+@Composable
+private fun Saludo(nombre: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(shape = CircleShape, color = Color(0xFFD4E7FA), modifier = Modifier.size(48.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    nombre.take(1),
+                    color = Color(0xFF102E5A),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+        }
+        Column {
+            Text(nombre, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun AgendaButton(agenda: () -> Unit, enabled: Boolean = true) {
+    FilledTonalButton(
+        onClick = agenda,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 60.dp),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        colors =
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+    ) {
+        Icon(painterResource(R.drawable.adulto_agenda), null, Modifier.size(26.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.adulto_agenda))
+    }
+}
+
+@Composable
+internal fun ContenidoDatos(form: Formulario, reproduciendo: Boolean, escuchar: () -> Unit) {
+    Text(
+        stringResource(form.categoria?.label() ?: R.string.adulto_categoria),
+        style = MaterialTheme.typography.titleLarge,
+    )
+    if (form.descripcion.isNotBlank()) Dato(R.string.adulto_descripcion, form.descripcion.trim())
+    form.notaVoz?.let { nota ->
+        Text(stringResource(R.string.adulto_audio_duracion, (nota.duracionMs / 1000).toInt()))
+        OutlinedButton(onClick = escuchar, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text(
+                stringResource(
+                    if (reproduciendo) R.string.adulto_parar_audio else R.string.adulto_escuchar,
+                ),
+            )
+        }
+    }
+    if (form.referencia.isNotBlank()) Dato(R.string.adulto_referencia, form.referencia.trim())
+    if (form.latitud != null && form.longitud != null)
+        Text(stringResource(R.string.adulto_ubicacion_lista))
+}
+
+@Composable
+private fun Dato(label: Int, valor: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+        Text(valor)
+    }
+}
+
+@Composable
+private fun AgendaScreen(
+    ui: EstadoUi,
+    solicitudes: List<Solicitud>,
+    detalle: (String) -> Unit,
+    crear: () -> Unit,
+    reintentar: () -> Unit,
+) {
+    var historial by rememberSaveable { mutableStateOf(false) }
+    val visibles = solicitudes.filter { it.esHistorial == historial }
+    LazyColumn(
+        Modifier.widthIn(max = 600.dp).fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Text(
+                "Solicitudes",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.adulto_agenda_ayuda))
+        }
+        item {
+            Surface(color = Color(0xFFEAF3FC), shape = RoundedCornerShape(18.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(false to R.string.adulto_activas, true to R.string.adulto_historial)
+                        .forEach { (tab, label) ->
+                            TextButton(
+                                onClick = { historial = tab },
+                                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors =
+                                    ButtonDefaults.textButtonColors(
+                                        containerColor =
+                                            if (historial == tab) ApoyoColors.Principal
+                                            else Color.Transparent,
+                                        contentColor =
+                                            if (historial == tab) Color.White
+                                            else ApoyoColors.Principal,
+                                    ),
+                            ) {
+                                Text(stringResource(label))
+                            }
+                        }
+                }
+            }
+        }
+        when {
+            ui.cargando ->
+                item {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.adulto_cargando))
+                }
+            ui.errorLectura ->
+                item {
+                    Text(stringResource(R.string.adulto_error_carga))
+                    Button(onClick = reintentar, modifier = Modifier.heightIn(min = 56.dp)) {
+                        Text(stringResource(R.string.adulto_reintentar))
+                    }
+                }
+            visibles.isEmpty() ->
+                item {
+                    Text(
+                        stringResource(
+                            if (historial) R.string.adulto_historial_vacio
+                            else R.string.adulto_sin_solicitudes,
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        stringResource(R.string.adulto_sin_solicitudes_ayuda),
+                        Modifier.padding(vertical = 12.dp),
+                    )
+                    Button(
+                        onClick = crear,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    ) {
+                        Text(stringResource(R.string.adulto_crear_primera))
+                    }
+                }
+            else ->
+                items(visibles, key = { it.id }) { solicitud ->
+                    OutlinedCard(
+                        onClick = { detalle(solicitud.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                    ) {
+                        Column(
+                            Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                stringResource(solicitud.categoria.label()),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                solicitud.descripcion.ifBlank {
+                                    stringResource(R.string.adulto_solo_audio)
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            EstadoSolicitudLabel(solicitud)
+                            Text(
+                                DateFormat.getDateTimeInstance(
+                                        DateFormat.MEDIUM,
+                                        DateFormat.SHORT,
+                                        Locale.forLanguageTag("es-PE"),
+                                    )
+                                    .format(Date(solicitud.creadaEn)),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun EstadoSolicitudLabel(solicitud: Solicitud) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Text(
+            stringResource(solicitud.estadoLabel()),
+            Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+private fun DetalleScreen(
+    solicitud: Solicitud?,
+    ui: EstadoUi,
+    agenda: () -> Unit,
+    cancelar: () -> Unit,
+    finalizar: () -> Unit,
+    escuchar: (NotaVoz) -> Unit,
+    calificar: ((String) -> Unit)?,
+    descargarAudio: (String) -> Unit,
+) {
+    LazyColumn(
+        Modifier.widthIn(max = 600.dp).fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        if (solicitud == null)
+            item {
+                Text(
+                    stringResource(
+                        if (ui.cargando) R.string.adulto_cargando
+                        else R.string.adulto_no_encontrada,
+                    ),
+                )
+                TextButton(onClick = agenda, modifier = Modifier.heightIn(min = 56.dp)) {
+                    Text(stringResource(R.string.adulto_ver_agenda))
+                }
+            }
+        else {
+            item { EstadoSolicitudLabel(solicitud) }
+            item {
+                Text(
+                    stringResource(
+                        if (solicitud.sincronizacion == EstadoSincronizacion.CONFIRMADA)
+                            R.string.adulto_confirmada
+                        else R.string.adulto_detalle_local,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                ContenidoDatos(
+                    Formulario(
+                        solicitud.categoria,
+                        solicitud.descripcion,
+                        solicitud.referencia,
+                        solicitud.consentimiento,
+                        solicitud.notaVoz,
+                        solicitud.latitud,
+                        solicitud.longitud,
+                    ),
+                    ui.reproduciendo,
+                ) {
+                    solicitud.notaVoz?.let(escuchar)
+                }
+            }
+            if (solicitud.notaVoz == null && solicitud.audioRemotoId != null)
+                item {
+                    OutlinedButton(
+                        onClick = { descargarAudio(solicitud.id) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    ) {
+                        Text(stringResource(R.string.adulto_escuchar))
+                    }
+                }
+            if (solicitud.puedeFinalizar)
+                item {
+                    Button(
+                        onClick = finalizar,
+                        colors = coloresConfirmar(),
+                        enabled = !ui.guardando,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    ) {
+                        Text(stringResource(R.string.adulto_finalizar_solicitud))
+                    }
+                }
+            if (solicitud.puedeCancelar)
+                item {
+                    OutlinedButton(
+                        onClick = cancelar,
+                        colors = coloresCancelar(),
+                        border = BorderStroke(1.dp, ApoyoColors.Destructivo),
+                        enabled = !ui.guardando,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    ) {
+                        Text(stringResource(R.string.adulto_cancelar_solicitud))
+                    }
+                }
+            if (solicitud.estadoServidor == EstadoSolicitud.FINALIZADA)
+                item {
+                    if (calificar != null && solicitud.serverId != null)
+                        Button(
+                            onClick = { calificar(solicitud.serverId) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) {
+                            Text(stringResource(R.string.adulto_calificar))
+                        }
+                    else
+                        Text(
+                            stringResource(R.string.adulto_calificacion_pendiente),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                }
+        }
+    }
+}

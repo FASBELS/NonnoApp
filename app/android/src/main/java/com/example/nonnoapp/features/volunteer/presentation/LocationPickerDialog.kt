@@ -1,0 +1,288 @@
+package com.example.nonnoapp.features.volunteer.presentation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.nonnoapp.core.maps.MapCamera
+import com.example.nonnoapp.core.maps.MapContent
+import com.example.nonnoapp.core.maps.MapEvents
+import com.example.nonnoapp.core.maps.MapMarker
+import com.example.nonnoapp.core.maps.MapMode
+import com.example.nonnoapp.core.maps.MapSurface
+import com.example.nonnoapp.core.maps.reverseAddress
+import com.example.nonnoapp.features.volunteer.domain.AddressResult
+import com.example.nonnoapp.features.volunteer.domain.PlaceSearchRepository
+import com.example.nonnoapp.features.volunteer.domain.SearchArea
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun LocationPickerDialog(
+    initialPoint: SearchArea,
+    onDismiss: () -> Unit,
+    onConfirm: (SearchArea) -> Unit,
+    placeSearchRepository: PlaceSearchRepository,
+    markers: List<MapMarker> = emptyList(),
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<AddressResult>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var searchMessage by remember { mutableStateOf<String?>(null) }
+    var cameraCenter by remember { mutableStateOf(initialPoint) }
+    var draftPoint by remember { mutableStateOf(initialPoint) }
+    var myLocation by remember { mutableStateOf<SearchArea?>(null) }
+    var ready by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var recenterKey by remember { mutableStateOf(0) }
+    var selectionRevision by remember { mutableStateOf(0) }
+    var gpsRequestRevision by remember { mutableStateOf<Int?>(null) }
+    fun centerOn(point: SearchArea) {
+        selectionRevision++
+        cameraCenter = point
+        draftPoint = point
+        ready = false
+        recenterKey++
+    }
+    val settledPoint = if (ready && !moving) draftPoint.toMapPoint() else null
+    var pinnedAddress by remember(settledPoint) { mutableStateOf<String?>(null) }
+    var addressChecked by remember(settledPoint) { mutableStateOf(false) }
+    LaunchedEffect(context, settledPoint) {
+        if (settledPoint != null) {
+            delay(450)
+            pinnedAddress = reverseAddress(context, settledPoint)
+            addressChecked = true
+        }
+    }
+    fun search() {
+        if (searching) return
+        keyboard?.hide()
+        if (query.trim().length !in 3..200) {
+            searchMessage = "Escribe una calle, dirección o lugar de al menos tres caracteres."
+            return
+        }
+        val submitted = query
+        searching = true
+        results = emptyList()
+        searchMessage = "Buscando lugares…"
+        scope.launch {
+            try {
+                results = placeSearchRepository.search(submitted)
+                searchMessage =
+                    if (results.isEmpty())
+                        "No encontramos ese lugar. Añade el distrito o la ciudad, o ajusta el pin manualmente."
+                    else "Elige un resultado para ubicarlo en el mapa."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                searchMessage = "No se pudo buscar. Revisa tu conexión o elige el punto con el pin."
+            } finally {
+                searching = false
+            }
+        }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties =
+            DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Elige la ubicación",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = {
+                            query = it
+                            results = emptyList()
+                            searchMessage = null
+                        },
+                        enabled = !searching,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Dirección o lugar en Perú") },
+                        placeholder = { Text("Ej.: Plaza de Armas, Arequipa") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { search() }),
+                    )
+                    Button(
+                        onClick = ::search,
+                        enabled = !searching,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = VolunteerControlShape,
+                    ) {
+                        Text(if (searching) "Buscando…" else "Buscar")
+                    }
+                    searchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+                if (results.isNotEmpty())
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp),
+                    ) {
+                        items(results) { result ->
+                            TextButton(
+                                onClick = {
+                                    centerOn(result.point)
+                                    results = emptyList()
+                                    searchMessage =
+                                        "Lugar ubicado. Ajusta el pin antes de confirmar."
+                                    keyboard?.hide()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(result.name)
+                            }
+                        }
+                    }
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    MapSurface(
+                        content =
+                            MapContent(
+                                camera =
+                                    MapCamera(
+                                        cameraCenter.toMapPoint(),
+                                        zoom = 17.0,
+                                        recenterKey = recenterKey,
+                                    ),
+                                markers = markers,
+                                currentLocation = myLocation?.toMapPoint(),
+                                mode = MapMode.SELECT_LOCATION,
+                            ),
+                        events =
+                            MapEvents(
+                                onPointChanged = {
+                                    draftPoint = it.toSearchArea()
+                                    ready = true
+                                },
+                                onMovingChanged = {
+                                    if (it && !moving) selectionRevision++
+                                    moving = it
+                                },
+                                onMapClick = { centerOn(it.toSearchArea()) },
+                                onMarkerClick = { id ->
+                                    markers
+                                        .firstOrNull { it.id == id }
+                                        ?.let { centerOn(it.point.toSearchArea()) }
+                                },
+                            ),
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    val addressText =
+                        when {
+                            moving -> "Ajustando el punto…"
+                            !ready -> "Cargando ubicación…"
+                            !addressChecked -> "Buscando dirección…"
+                            else -> pinnedAddress ?: "Dirección no disponible"
+                        }
+                    if (maxHeight >= 150.dp) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height((maxHeight / 2 - 48.dp).coerceAtLeast(52.dp)),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Surface(
+                                modifier =
+                                    Modifier.padding(horizontal = 16.dp).widthIn(max = 306.dp),
+                                shape = VolunteerControlShape,
+                                color = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                shadowElevation = 4.dp,
+                            ) {
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                    Text(
+                                        "Ubicación elegida",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Text(
+                                        addressText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LocationSearchButton(
+                        enabled = true,
+                        onRequest = { gpsRequestRevision = selectionRevision },
+                        onLocation = {
+                            myLocation = it
+                            if (gpsRequestRevision == selectionRevision) {
+                                centerOn(it)
+                                results = emptyList()
+                                searchMessage = null
+                            }
+                        },
+                    )
+                    Button(
+                        onClick = { onConfirm(draftPoint) },
+                        enabled = ready && !moving,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = VolunteerControlShape,
+                    ) {
+                        Text("Usar este punto")
+                    }
+                }
+            }
+        }
+    }
+}

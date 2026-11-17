@@ -1,0 +1,341 @@
+package pe.nonno.backend.identity
+
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.call
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.principal
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.*
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.sql.Connection
+import java.sql.SQLException
+import java.time.Instant
+import java.util.Base64
+import java.util.Date
+import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import pe.nonno.backend.config.JwtSettings
+import pe.nonno.backend.requests.Role
+
+class AuthProblem(val status: Int, val code: String) : RuntimeException(code)
+
+data class Registration(
+    val role: String,
+    val fullName: String,
+    val email: String,
+    val phone: String = "",
+    val password: String,
+    val dataConsentAccepted: Boolean,
+)
+
+data class Credentials(val email: String, val password: String)
+
+data class UserProfile(
+    val id: UUID,
+    val role: String,
+    val fullName: String,
+    val email: String?,
+    val phone: String?,
+)
+
+data class SessionBody(val token: String, val expiresAt: Long, val user: UserProfile)
+
+data class ProfileUpdate(val fullName: String)
+
+data class ConsentBody(val accepted: Boolean)
+
+object Passwords {
+    private const val ITERATIONS = 600_000
+
+    private fun derive(password: String, salt: ByteArray, rounds: Int): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, rounds, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    fun hash(password: String): String {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val enc = Base64.getEncoder()
+        return listOf(
+                "pbkdf2-sha256",
+                ITERATIONS.toString(),
+                enc.encodeToString(salt),
+                enc.encodeToString(derive(password, salt, ITERATIONS)),
+            )
+            .joinToString(":")
+    }
+
+    fun verify(password: String, encoded: String): Boolean = runCatching {
+        val parts = encoded.split(':')
+        if (
+            parts.size != 4 ||
+                parts[0] != "pbkdf2-sha256" ||
+                parts[1].toInt() !in ITERATIONS..2_000_000
+        )
+            return false
+        val decoder = Base64.getDecoder()
+        MessageDigest.isEqual(
+            decoder.decode(parts[3]),
+            derive(password, decoder.decode(parts[2]), parts[1].toInt()),
+        )
+    }
+        .getOrDefault(false)
+}
+
+class IdentityService(private val connect: () -> Connection, private val jwt: JwtSettings) {
+    private val dummyHash by lazy { Passwords.hash(UUID.randomUUID().toString()) }
+
+    private fun <T> transaction(block: (Connection) -> T): T =
+        connect().use { db ->
+            db.autoCommit = false
+            try {
+                block(db).also { db.commit() }
+            } catch (e: Exception) {
+                db.rollback()
+                throw e
+            }
+        }
+
+    fun register(input: Registration): SessionBody {
+        val role =
+            runCatching { Role.valueOf(input.role) }.getOrNull()
+                ?: throw AuthProblem(400, "INVALID_ROLE")
+        val name = input.fullName.trim()
+        val email = input.email.trim().lowercase(java.util.Locale.ROOT)
+        val phone = input.phone.trim().let { if (it.matches(Regex("9[0-9]{8}"))) "+51$it" else it }
+        if (
+            name.length !in 1..120 ||
+                email.length > 254 ||
+                !email.matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) ||
+                input.password.length !in 8..128 ||
+                !input.dataConsentAccepted ||
+                (phone.isNotEmpty() && !phone.matches(Regex("\\+[1-9][0-9]{7,14}")))
+        )
+            throw AuthProblem(400, "INVALID_REGISTRATION")
+        val hash = Passwords.hash(input.password)
+        return try {
+            transaction { db ->
+                val id = UUID.randomUUID()
+                db.prepareStatement(
+                        "INSERT INTO users(id,role,status,display_name,email,phone_e164,password_hash) VALUES (?,?,'ACTIVE',?,?,?,?)",
+                    )
+                    .use {
+                        it.setObject(1, id)
+                        it.setString(2, role.name)
+                        it.setString(3, name)
+                        it.setString(4, email)
+                        it.setString(5, phone.ifEmpty { null })
+                        it.setString(6, hash)
+                        it.executeUpdate()
+                    }
+                val table = if (role == Role.ELDER) "elder_profiles" else "volunteer_profiles"
+                db.prepareStatement("INSERT INTO $table(user_id) VALUES (?)").use {
+                    it.setObject(1, id)
+                    it.executeUpdate()
+                }
+                consent(db, id, "DATA_PROCESSING", true)
+                issue(db, UserProfile(id, role.name, name, email, phone.ifEmpty { null }))
+            }
+        } catch (e: SQLException) {
+            if (e.sqlState == "23505") throw AuthProblem(409, "ACCOUNT_EXISTS") else throw e
+        }
+    }
+
+    fun login(input: Credentials): SessionBody {
+        if (input.email.length > 254 || input.password.length !in 1..128)
+            throw AuthProblem(401, "INVALID_CREDENTIALS")
+        return transaction { db ->
+            val found =
+                db.prepareStatement("SELECT * FROM users WHERE lower(email)=? AND status='ACTIVE'")
+                    .use {
+                        it.setString(1, input.email.trim().lowercase(java.util.Locale.ROOT))
+                        it.executeQuery().use { r ->
+                            if (r.next()) profile(r) to r.getString("password_hash") else null
+                        }
+                    }
+            val valid = Passwords.verify(input.password, found?.second ?: dummyHash)
+            if (!valid || found == null) throw AuthProblem(401, "INVALID_CREDENTIALS")
+            issue(db, found.first)
+        }
+    }
+
+    private fun issue(db: Connection, user: UserProfile): SessionBody {
+        val sessionId = UUID.randomUUID()
+        val now = Instant.now()
+        val expires = now.plusSeconds(3600)
+        val token =
+            JWT.create()
+                .withIssuer(jwt.issuer)
+                .withAudience(jwt.audience)
+                .withSubject(user.id.toString())
+                .withJWTId(sessionId.toString())
+                .withClaim("role", user.role)
+                .withIssuedAt(Date.from(now))
+                .withExpiresAt(Date.from(expires))
+                .sign(Algorithm.HMAC256(jwt.secret))
+        val hash =
+            MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") {
+                "%02x".format(it)
+            }
+        db.prepareStatement(
+                "INSERT INTO auth_sessions(id,user_id,refresh_token_hash,expires_at) VALUES (?,?,?,?)",
+            )
+            .use {
+                it.setObject(1, sessionId)
+                it.setObject(2, user.id)
+                it.setString(3, hash)
+                it.setTimestamp(4, java.sql.Timestamp.from(expires))
+                it.executeUpdate()
+            }
+        return SessionBody(token, expires.toEpochMilli(), user)
+    }
+
+    fun validSession(id: UUID, role: String, session: String?): Boolean {
+        val sid = runCatching { UUID.fromString(session) }.getOrNull() ?: return false
+        return connect().use { db ->
+            db.prepareStatement(
+                    """SELECT 1 FROM auth_sessions s JOIN users u ON u.id=s.user_id
+            WHERE s.id=? AND s.user_id=? AND u.role=? AND u.status='ACTIVE' AND s.revoked_at IS NULL AND s.expires_at>now()""",
+                )
+                .use {
+                    it.setObject(1, sid)
+                    it.setObject(2, id)
+                    it.setString(3, role)
+                    it.executeQuery().use { r -> r.next() }
+                }
+        }
+    }
+
+    fun me(id: UUID): UserProfile =
+        connect().use { db ->
+            db.prepareStatement("SELECT * FROM users WHERE id=? AND status='ACTIVE'").use {
+                it.setObject(1, id)
+                it.executeQuery().use { r ->
+                    if (r.next()) profile(r) else throw AuthProblem(401, "INVALID_SESSION")
+                }
+            }
+        }
+
+    fun update(id: UUID, input: ProfileUpdate): UserProfile {
+        val name = input.fullName.trim()
+        if (name.length !in 1..120) throw AuthProblem(400, "INVALID_NAME")
+        connect().use { db ->
+            db.prepareStatement("UPDATE users SET display_name=?,updated_at=now() WHERE id=?").use {
+                it.setString(1, name)
+                it.setObject(2, id)
+                it.executeUpdate()
+            }
+        }
+        return me(id)
+    }
+
+    fun logout(session: String) {
+        connect().use { db ->
+            db.prepareStatement(
+                    "UPDATE auth_sessions SET revoked_at=now() WHERE id=? AND revoked_at IS NULL",
+                )
+                .use {
+                    it.setObject(1, UUID.fromString(session))
+                    it.executeUpdate()
+                }
+        }
+    }
+
+    fun hasLocationConsent(id: UUID): Boolean =
+        connect().use { db ->
+            db.prepareStatement(
+                    """SELECT EXISTS (SELECT 1 FROM user_consents WHERE user_id = ? AND purpose = 'LOCATION_SHARING'
+           AND revoked_at IS NULL AND accepted_at <= now())""",
+                )
+                .use {
+                    it.setObject(1, id)
+                    it.executeQuery().use { result ->
+                        result.next()
+                        result.getBoolean(1)
+                    }
+                }
+        }
+
+    fun locationConsent(id: UUID, accepted: Boolean) = transaction { db ->
+        consent(db, id, "LOCATION_SHARING", accepted)
+        if (!accepted)
+            db.prepareStatement("DELETE FROM volunteer_locations WHERE volunteer_id=?").use {
+                it.setObject(1, id)
+                it.executeUpdate()
+            }
+    }
+
+    private fun consent(db: Connection, id: UUID, purpose: String, accepted: Boolean) {
+        db.prepareStatement(
+                "UPDATE user_consents SET revoked_at=now() WHERE user_id=? AND purpose=? AND revoked_at IS NULL",
+            )
+            .use {
+                it.setObject(1, id)
+                it.setString(2, purpose)
+                it.executeUpdate()
+            }
+        if (accepted)
+            db.prepareStatement(
+                    "INSERT INTO user_consents(user_id,purpose,document_version) VALUES (?,?,'1')",
+                )
+                .use {
+                    it.setObject(1, id)
+                    it.setString(2, purpose)
+                    it.executeUpdate()
+                }
+    }
+
+    private fun profile(r: java.sql.ResultSet) =
+        UserProfile(
+            r.getObject("id", UUID::class.java),
+            r.getString("role"),
+            r.getString("display_name"),
+            r.getString("email"),
+            r.getString("phone_e164"),
+        )
+}
+
+fun Route.identityRoutes(service: IdentityService) {
+    post("/v1/auth/register") {
+        val body = call.receive<Registration>()
+        call.respond(HttpStatusCode.Created, withContext(Dispatchers.IO) { service.register(body) })
+    }
+    post("/v1/auth/login") {
+        val body = call.receive<Credentials>()
+        call.respond(withContext(Dispatchers.IO) { service.login(body) })
+    }
+    authenticate("nonno-jwt") {
+        get("/v1/me") { call.respond(withContext(Dispatchers.IO) { service.me(call.actor().id) }) }
+        patch("/v1/me") {
+            val body = call.receive<ProfileUpdate>()
+            call.respond(withContext(Dispatchers.IO) { service.update(call.actor().id, body) })
+        }
+        get("/v1/me/location-consent") {
+            val id = call.actor().id
+            call.respond(
+                ConsentBody(withContext(Dispatchers.IO) { service.hasLocationConsent(id) }),
+            )
+        }
+        put("/v1/me/location-consent") {
+            val body = call.receive<ConsentBody>()
+            withContext(Dispatchers.IO) { service.locationConsent(call.actor().id, body.accepted) }
+            call.respond(HttpStatusCode.NoContent)
+        }
+        post("/v1/auth/logout") {
+            val id = requireNotNull(call.principal<JWTPrincipal>()).payload.id
+            withContext(Dispatchers.IO) { service.logout(id) }
+            call.respond(HttpStatusCode.NoContent)
+        }
+    }
+}

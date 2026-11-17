@@ -1,0 +1,153 @@
+package com.example.nonnoapp.features.volunteer.presentation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.nonnoapp.features.volunteer.domain.VolunteerRequest
+import java.io.File
+
+@Composable
+internal fun VolunteerListScreen(
+    state: VolunteerState,
+    radius: String,
+    category: String,
+    modifier: Modifier,
+    downloadAudio: (suspend (String, File) -> Unit)?,
+    onReturnMap: () -> Unit,
+    onShowRequestMap: () -> Unit,
+    onChooseZone: () -> Unit,
+    onFilters: () -> Unit,
+    onOpen: (VolunteerRequest) -> Unit,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onExplore: () -> Unit,
+    onTasks: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val selected = state.selected
+    val goBack = if (selected != null) onBack else onReturnMap
+    BackHandler { if (!state.busy) goBack() }
+    LaunchedEffect(selected?.id, state.assigned) { listState.scrollToItem(0) }
+    Surface(modifier.fillMaxSize(), color = colors.surface) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = goBack, enabled = !state.busy) { Text("← Volver") }
+                Spacer(Modifier.weight(1f))
+                if (selected == null && !state.assigned) {
+                    TextButton(onClick = onFilters, enabled = !state.busy) { Text("Filtros") }
+                }
+            }
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Text(
+                        if (selected != null) "Detalle de la solicitud"
+                        else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (selected == null) {
+                        Text(
+                            if (state.assigned) "Las solicitudes que aceptaste"
+                            else
+                                "Hasta $radius km · " +
+                                    category
+                                        .replaceFirstChar { it.uppercase() }
+                                        .ifBlank { "Todas las categorías" },
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (state.busy)
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                }
+                if (selected != null) {
+                    state.error?.let { error -> item { Text(error, color = colors.error) } }
+                    item {
+                        RequestDetails(
+                            selected,
+                            state.assigned,
+                            state.busy,
+                            onAccept,
+                            onDismiss,
+                            downloadAudio,
+                        )
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = onShowRequestMap,
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = VolunteerControlShape,
+                        ) {
+                            Text("Ver ubicación en el mapa")
+                        }
+                    }
+                } else {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = onChooseZone, enabled = !state.busy) {
+                                Text("Cambiar zona")
+                            }
+                            TextButton(onClick = onRefresh, enabled = !state.busy) {
+                                Text("Actualizar")
+                            }
+                        }
+                    }
+                    val error = state.error
+                    if (error != null)
+                        item {
+                            Text(error, color = colors.error)
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                enabled = !state.busy,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = VolunteerControlShape,
+                            ) {
+                                Text("Actualizar")
+                            }
+                        }
+                    if (state.items.isEmpty() && !state.busy && error == null)
+                        item {
+                            Text(
+                                when {
+                                    state.assigned -> "Todavía no tienes tareas asignadas."
+                                    state.area == null ->
+                                        "Elige una zona para ver las solicitudes cercanas."
+                                    else ->
+                                        "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros."
+                                },
+                            )
+                        }
+                    items(state.items, key = { it.id }) { request ->
+                        RequestCard(request, !state.busy, state.assigned) { onOpen(request) }
+                    }
+                }
+            }
+            VolunteerBottomNavigation(state.assigned, state.busy, onExplore, onTasks)
+        }
+    }
+}

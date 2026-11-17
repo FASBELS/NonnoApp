@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="nonno_session.xml" />
+    <exclude domain="database" path="nonno_requests.db" />
+    <exclude domain="file" path="community/" />
+    <exclude domain="database" path="nonno_agenda.db" />
+    <exclude domain="sharedpref" path="nonno_agenda_session.xml" />
+
+</full-backup-content>

@@ -1,0 +1,78 @@
+package com.example.nonnoapp.features.volunteer.presentation
+
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import com.example.nonnoapp.features.volunteer.domain.PlaceSearchRepository
+import com.example.nonnoapp.features.volunteer.domain.SearchArea
+import com.example.nonnoapp.features.volunteer.domain.VolunteerRequest
+import java.io.File
+
+@Composable
+internal fun VolunteerScreen(
+    state: VolunteerState,
+    radius: String,
+    category: String,
+    myLocation: SearchArea?,
+    locationStatus: String?,
+    placeSearchRepository: PlaceSearchRepository,
+    downloadAudio: suspend (String, File) -> Unit,
+    onChooseArea: (SearchArea) -> Unit,
+    onApplyFilters: (String, String) -> Unit,
+    onLocation: (SearchArea) -> Unit,
+    onOpen: (VolunteerRequest) -> Unit,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onExplore: () -> Unit,
+    onTasks: () -> Unit,
+    onProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    VolunteerAppearance {
+        if (pickerOpen)
+            LocationPickerDialog(
+                initialPoint = state.area ?: myLocation ?: SearchArea(-12.0464, -77.0428),
+                onDismiss = { pickerOpen = false },
+                onConfirm = {
+                    pickerOpen = false
+                    onChooseArea(it)
+                },
+                placeSearchRepository = placeSearchRepository,
+                markers = if (state.assigned) emptyList() else state.items.map { it.toMapMarker() },
+            )
+        if (filtersOpen)
+            VolunteerFilters(
+                radius,
+                category,
+                onDismiss = { filtersOpen = false },
+                onApply = { km, filter ->
+                    filtersOpen = false
+                    onApplyFilters(km, filter.trim())
+                },
+            )
+        VolunteerHomeContent(
+            state,
+            radius,
+            category,
+            myLocation,
+            modifier,
+            downloadAudio = downloadAudio,
+            locationStatus = locationStatus,
+            onChooseZone = { pickerOpen = true },
+            onFilters = { filtersOpen = true },
+            onLocation = onLocation,
+            onOpen = onOpen,
+            onAccept = onAccept,
+            onDismiss = onDismiss,
+            onBack = onBack,
+            onRefresh = onRefresh,
+            onExplore = onExplore,
+            onTasks = onTasks,
+            onProfile = onProfile,
+        )
+    }
+}
