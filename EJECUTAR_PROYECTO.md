@@ -8,12 +8,12 @@ Si ya tienes el repositorio, pasa al punto 2. En PowerShell:
 
 ```powershell
 git clone -b dev-andre https://github.com/FASBELS/NonnoApp.git
-cd NonnoApp/app
+cd NonnoApp
 ```
 
 ## 2. Preparar y arrancar Docker
 
-Ejecuta desde `NonnoApp/app`. Esto genera las claves locales solo si todavía no existe `.env`:
+Ejecuta desde `NonnoApp`. Esto genera las claves locales solo si todavía no existe `.env`:
 
 ```powershell
 if (!(Test-Path .env)) {
@@ -29,7 +29,7 @@ Comprueba `http://127.0.0.1:8088/health/ready`: debe mostrar **ready**. Docker i
 
 ## 3. Ejecutar en Android Studio
 
-1. Abre la carpeta **NonnoApp/app** y pulsa **Sync Now** si aparece el aviso de Gradle. Espera a que termine.
+1. Abre la carpeta **NonnoApp** y pulsa **Sync Now** si aparece el aviso de Gradle. Espera a que termine.
    Para ver todas las carpetas dentro de esa raíz, selecciona **Project** en el desplegable del panel izquierdo. La vista **Android** agrupa los módulos y no refleja la jerarquía del disco.
 2. Enciende un emulador en **Device Manager** o conecta un celular con depuración USB.
 3. En la terminal del proyecto ejecuta:

@@ -58,7 +58,7 @@ La creación requiere `operationId` UUID, `category` (1–40 caracteres), `descr
 
 ## Migraciones
 
-Cada cambio de esquema requiere un nuevo `V...__...sql`; no edites versiones aplicadas. Ejecuta los comandos desde `NonnoApp/app`.
+Cada cambio de esquema requiere un nuevo `V...__...sql`; no edites versiones aplicadas. Ejecuta los comandos desde `NonnoApp`.
 
 Las ocho migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Identidad, archivos, búsqueda, descartes y calificaciones tienen rutas montadas. FCM es opcional y requiere configuración externa; reportes de incidentes conserva únicamente su esquema.
 

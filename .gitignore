@@ -16,19 +16,19 @@ secrets.properties
 local.properties
 .env
 .env.*
-!/app/.env.example
+!/.env.example
 **/.kotlin/
 **/tmp/
 *.jks
 *.keystore
 keystore.properties
 AGENTS.md
-/app/.secrets/
-/app/backend/private-files/
+/.secrets/
+/backend/private-files/
 __pycache__/
 *.pyc
 
 **/build/
 **/bin/
-/app/tests/local/
-/app/local/
+/tests/local/
+/local/

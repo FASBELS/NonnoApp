@@ -1,6 +1,6 @@
 # Integración local — integrante 5 (iT0XHL)
 
-Registro histórico. La raíz actual es `NonnoApp/app`; las suites y scripts de pruebas citados aquí se retiraron después de la validación del 16/11/2026. Usa [la guía actual de ejecución](../EJECUTAR_PROYECTO.md).
+Registro histórico. La raíz actual es `NonnoApp`; las suites y scripts de pruebas citados aquí se retiraron después de la validación del 16/11/2026. Usa [la guía actual de ejecución](../EJECUTAR_PROYECTO.md).
 
 Autor: **iT0XHL**. Fecha: **2026-10-30**. Rama de trabajo: **dev-andre**. Arranque rápido desde cero: [EJECUTAR_PROYECTO.md](../EJECUTAR_PROYECTO.md).
 

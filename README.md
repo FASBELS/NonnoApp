@@ -10,7 +10,7 @@ Aplicación de ayuda comunitaria para adultos mayores y voluntarios. Android uti
 
 | Carpeta | Responsabilidad |
 |---|---|
-| `android/` | Aplicación Android, pantallas Compose y almacenamiento local. |
+| `app/` | Aplicación Android, pantallas Compose y almacenamiento local. |
 | `backend/` | Autenticación, solicitudes, voluntariado, eventos y notificaciones. |
 | `files-service/` | Validación, almacenamiento y acceso a archivos privados. |
 | `sql/` | Copia de las migraciones que utiliza Docker. |
@@ -19,7 +19,7 @@ Aplicación de ayuda comunitaria para adultos mayores y voluntarios. Android uti
 
 ## Ejecutar
 
-Abre `NonnoApp/app` en Android Studio y ejecuta los comandos desde esa carpeta. El módulo Gradle Android conserva el nombre `:app`; sus archivos están en `android/`.
+Abre `NonnoApp` en Android Studio y ejecuta los comandos desde esa carpeta. El módulo Android `:app` está en `app/`; el backend y el servicio de archivos están en sus carpetas de la raíz.
 
 Requiere JDK 21, Android SDK 37 y Docker Desktop. Conserva las claves locales en `.env`, que está excluido de Git.
 
@@ -44,7 +44,7 @@ FCM requiere configuración externa. El entorno de desarrollo funciona con Docke
 
 ## Preparar el VPS
 
-Desde `NonnoApp/app`, genera el paquete del servidor:
+Desde `NonnoApp`, genera el paquete del servidor:
 
 ```powershell
 .\scripts\package-vps.ps1

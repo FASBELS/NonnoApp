@@ -1,3 +1,9 @@
+## 2026-11-17 — Restauración de la estructura raíz
+
+- Devueltos Gradle, backend, servicio de archivos, SQL, scripts y documentación a la raíz de `NonnoApp`. `app` vuelve a contener únicamente el módulo Android.
+- Conservada la reorganización interna por funcionalidades y capas, el transporte REST compartido y la limpieza del código.
+- Actualizadas las rutas del IDE, las guías y el paquete VPS. Las migraciones, los recursos, la configuración local y el código funcional se conservan sin cambios.
+
 ## 2026-11-16 — Organización completa dentro de app
 
 - Concentrados Android, backend, archivos, SQL, configuración, scripts y documentación en `app`. Android está en `android` y conserva el nombre Gradle `:app`.
@@ -69,7 +75,7 @@
 ### Integración local
 
 - Se combinó `origin/main` con `ramaAn` en el commit `0298db4`. Se incorporó el módulo de emergencia de Adrian: persistencia Room local, contactos/configuración, motor de SMS, estados por destinatario, permisos, actividad, widget, documentación y pruebas.
-- Se resolvieron conflictos en `app/build.gradle.kts`, `android/src/main/AndroidManifest.xml`, `MainMenuPlaceholder.kt`, `AppNavigation.kt` y `gradle/libs.versions.toml`. Se conservaron las entradas debug del adulto mayor y emergencia, sus permisos/servicios/receivers y dependencias de ambos módulos.
+- Se resolvieron conflictos en `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `MainMenuPlaceholder.kt`, `AppNavigation.kt` y `gradle/libs.versions.toml`. Se conservaron las entradas debug del adulto mayor y emergencia, sus permisos/servicios/receivers y dependencias de ambos módulos.
 - Después de resolver el merge, `:app:assembleDebug` y `:app:testDebugUnitTest` finalizaron con `BUILD SUCCESSFUL`.
 
 ### Incidencia SMS y solución

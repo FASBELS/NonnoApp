@@ -59,7 +59,7 @@ gradlew.bat :app:assembleDebug
 | **U-01 Entorno** | ✅ Completo | SDK y JDK 21 configurados y funcionando. |
 | **U-02 Contrato** | ✅ Completo | Implementado sobre `CONTRATO_INTERNO.md`. |
 | **U-03 Componentes accesibles** | ✅ Completo | Contraste AA, tamaños >48 dp, TalkBack. |
-| **U-04 Pantalla SOS** | ✅ Completo | [EmergencyHomeScreen.kt](file:///d:/PROYECTO-%20MOBILES/NonnoApp/android/src/main/java/com/example/nonnoapp/emergency/ui/EmergencyHomeScreen.kt) conectada a la lógica persistente. |
+| **U-04 Pantalla SOS** | ✅ Completo | [EmergencyHomeScreen.kt](file:///d:/PROYECTO-%20MOBILES/NonnoApp/app/src/main/java/com/example/nonnoapp/emergency/ui/EmergencyHomeScreen.kt) conectada a la lógica persistente. |
 | **U-10 Contactos** | ✅ Completo | CRUD completo, validación, principal, toggle SMS. |
 | **U-11 Grupos** | ✅ Completo | UI de creación/edición de grupos y contador de destinatarios únicos. |
 | **U-12 Configuración de alerta** | ✅ Completo | Mensaje, domicilio y SIM con validaciones. |

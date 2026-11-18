@@ -20,7 +20,7 @@ Si una imagen representa varias pantallas, colócala una vez e indica en las not
 - Acompañar la imagen con un `.md` del mismo nombre, por ejemplo `nueva-solicitud-v01.md`.
 - Incluir origen de la referencia, qué se debe respetar, cambios solicitados, navegación y qué ocurre al tocar cada acción.
 - Usar datos ficticios. No colocar tokens, direcciones, teléfonos personales ni capturas con información privada.
-- Las referencias guían el diseño; no se añaden como imágenes de fondo en `android/src/main/res` para simular una pantalla funcional.
+- Las referencias guían el diseño; no se añaden como imágenes de fondo en `app/src/main/res` para simular una pantalla funcional.
 - No colocar estas referencias dentro de `tmp/`, que está pensado para archivos temporales ignorados por Git.
 
 ## Plantilla de notas por referencia

@@ -13,7 +13,7 @@ Con una clave configurada, NONNO dibuja el mapa con Google Maps SDK for Android.
 | `features/volunteer/presentation/MapPresentation.kt` | Convierte solicitudes y áreas de búsqueda a puntos, marcadores y cámara neutrales. No redondea ni añade datos privados. |
 | `MainActivity.kt` | Selecciona el motor activo para toda la composición, incluidos los diálogos. |
 
-Las rutas de la tabla son relativas a `android/src/main/java/com/example/nonnoapp/`.
+Las rutas de la tabla son relativas a `app/src/main/java/com/example/nonnoapp/`.
 
 ## Contrato
 

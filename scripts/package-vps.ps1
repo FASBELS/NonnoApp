@@ -31,7 +31,7 @@ try {
     try {
         foreach ($file in $files) {
             $relative = $file.FullName.Substring($projectRoot.TrimEnd('\').Length + 1).Replace('\', '/')
-            $entry = $archive.CreateEntry("app/$relative", [IO.Compression.CompressionLevel]::Optimal)
+            $entry = $archive.CreateEntry("NonnoApp/$relative", [IO.Compression.CompressionLevel]::Optimal)
             $inputStream = $file.OpenRead()
             $outputStream = $entry.Open()
             try {

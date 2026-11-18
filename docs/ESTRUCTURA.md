@@ -2,11 +2,11 @@
 
 ## Raíz del proyecto
 
-Abre `NonnoApp/app` en Android Studio y ejecuta Gradle, Docker y los scripts desde esa carpeta. La raíz del repositorio conserva únicamente `app`, `.git` y `.gitignore`.
+Abre `NonnoApp` en Android Studio y ejecuta Gradle, Docker y los scripts desde la raíz del repositorio.
 
 ```text
-app/
-  android/                      Módulo Android :app
+NonnoApp/
+  app/                          Aplicación Android :app
   backend/                      API REST Ktor
   files-service/                Servicio compartido de archivos
   sql/                          Migraciones utilizadas por Docker
@@ -15,15 +15,15 @@ app/
   gradle/                       Wrapper y catálogo de dependencias
   local/                        Datos y respaldos locales excluidos de Git
   .env                          Configuración local excluida de Git
-  settings.gradle.kts           Módulos y ubicación física de Android
+  settings.gradle.kts           Configuración de los tres módulos
   compose.yaml                  Arranque de los servicios locales
 ```
 
-La carpeta física de Android es `android`; el nombre Gradle continúa siendo `:app`. Los comandos `:app:assembleDebug` y `:backend:installDist` se mantienen.
+La estructura externa conserva las carpetas originales del repositorio. La reorganización interna por funcionalidades y capas se mantiene en los tres módulos.
 
 ## Android
 
-El código principal está en `android/src/main/java/com/example/nonnoapp/`.
+El código principal está en `app/src/main/java/com/example/nonnoapp/`.
 
 ```text
 MainActivity.kt                  Entrada de la aplicación Compose

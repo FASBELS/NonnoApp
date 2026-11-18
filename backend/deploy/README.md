@@ -1,29 +1,29 @@
 # Desplegar NONNO en un VPS
 
-El proyecto completo está en `NonnoApp/app`. En el VPS se ejecutan la API Ktor, su servicio integrado de archivos, PostgreSQL y Nginx. La aplicación Compose se instala en Android y se conecta a la API mediante HTTPS.
+El proyecto completo está en `NonnoApp`. En el VPS se ejecutan la API Ktor, su servicio integrado de archivos, PostgreSQL y Nginx. La aplicación Compose se instala en Android y se conecta a la API mediante HTTPS.
 
 ## Generar el paquete
 
-Desde PowerShell, dentro de `NonnoApp/app`:
+Desde PowerShell, dentro de `NonnoApp`:
 
 ```powershell
 .\scripts\package-vps.ps1
 ```
 
-El script compila `:backend:installDist` y genera `local/releases/nonno-vps-<fecha>-<identificador>.zip`. Incluye una carpeta `app` con la distribución del servidor, las ocho migraciones y los archivos de despliegue. No incluye credenciales, certificados, respaldos, datos locales, pruebas ni archivos de Android.
+El script compila `:backend:installDist` y genera `local/releases/nonno-vps-<fecha>-<identificador>.zip`. Incluye una carpeta `NonnoApp` con la distribución del servidor, las ocho migraciones y los archivos de despliegue. No incluye credenciales, certificados, respaldos, datos locales, pruebas ni archivos de Android.
 
 El paquete contiene el código ejecutable del backend y la biblioteca de archivos. El VPS necesita Docker Engine y Compose; Android Studio, el SDK de Android y Gradle se utilizan únicamente en el equipo de desarrollo.
 
 ## Preparar el VPS
 
-1. Transfiere el ZIP a un VPS Linux y extráelo en un directorio propio, por ejemplo `/opt/nonno`. Conserva la estructura `app/backend/build/install/backend`, `app/backend/deploy` y `app/sql`.
+1. Transfiere el ZIP a un VPS Linux y extráelo en un directorio propio, por ejemplo `/opt/nonno`. Conserva la estructura `NonnoApp/backend/build/install/backend`, `NonnoApp/backend/deploy` y `NonnoApp/sql`.
 2. Apunta el dominio de la API al VPS. Los puertos públicos utilizados por esta configuración son 80 y 443.
 3. Coloca un certificado válido para el dominio en `/opt/nonno/certs`, con archivos reales `fullchain.pem` y `privkey.pem`. Incluye los destinos de los enlaces simbólicos si el certificado fue emitido con Let's Encrypt.
-4. Dentro de `app/backend/deploy`, copia `env.example` a `.env`. Configura `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET` con valores propios del VPS y ajusta `NONNO_CERT_DIR` al directorio del certificado. Conserva estos valores al actualizar un servidor con datos existentes.
+4. Dentro de `NonnoApp/backend/deploy`, copia `env.example` a `.env`. Configura `NONNO_DB_PASSWORD` y `NONNO_JWT_SECRET` con valores propios del VPS y ajusta `NONNO_CERT_DIR` al directorio del certificado. Conserva estos valores al actualizar un servidor con datos existentes.
 
 ## Arrancar
 
-Desde `app/backend/deploy` en el VPS:
+Desde `NonnoApp/backend/deploy` en el VPS:
 
 ```bash
 cp env.example .env
@@ -39,7 +39,7 @@ Compose inicia PostgreSQL, aplica las migraciones pendientes y espera a que Ktor
 
 ## Conectar Android
 
-En el equipo de desarrollo, desde `NonnoApp/app`, compila con la dirección definitiva de la API:
+En el equipo de desarrollo, desde `NonnoApp`, compila con la dirección definitiva de la API:
 
 ```powershell
 .\gradlew.bat :app:assembleRelease "-Pnonno.apiUrl=https://api.tu-dominio.com/"

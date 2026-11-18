@@ -28,8 +28,6 @@ rootProject.name = "NonnoApp"
 
 include(":app")
 
-project(":app").projectDir = file("android")
-
 include(":files-service")
 
 include(":backend")

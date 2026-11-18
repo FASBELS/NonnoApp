@@ -58,7 +58,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 .\gradlew.bat :app:installDebug
 ```
 
-APK generado: `android/build/outputs/apk/debug/app-debug.apk`. Requiere Android API 24 o posterior. Para la prueba física, conectar/autorizar el teléfono e instalar esa APK; la instalación puede requerir conceder el permiso SMS según el instalador y Android.
+APK generado: `app/build/outputs/apk/debug/app-debug.apk`. Requiere Android API 24 o posterior. Para la prueba física, conectar/autorizar el teléfono e instalar esa APK; la instalación puede requerir conceder el permiso SMS según el instalador y Android.
 
 ## Verificar sin enviar SMS reales
 

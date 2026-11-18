@@ -3,7 +3,7 @@
 .idea
 .secrets
 **/__pycache__
-android
+app
 docs
 sql
 tmp

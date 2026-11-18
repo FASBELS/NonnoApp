@@ -63,7 +63,7 @@ Errores compartidos: `400 INVALID_REQUEST`, `401 UNAUTHORIZED`, `403 FORBIDDEN`,
 
 ## Android
 
-Código en `android/src/main/java/com/example/nonnoapp/volunteer/`:
+Código en `app/src/main/java/com/example/nonnoapp/volunteer/`:
 
 - `VolunteerRepository`: contrato y modelos Android independientes del backend.
 - `HttpVolunteerRepository`: REST HTTPS, JWT recibido desde la sesión, paginación, tiempos máximos y mensajes por error. Usa `HttpURLConnection` hasta que el integrante 1 consolide Retrofit; no incluye credenciales persistidas ni renovación.
