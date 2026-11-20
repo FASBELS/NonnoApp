@@ -1,6 +1,5 @@
 package com.example.nonnoapp.features.elder.presentation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -170,18 +169,7 @@ internal fun SolicitudFormScreen(
                     }
                 }
             }
-            if (ui.grabando)
-                item {
-                    OutlinedButton(
-                        onClick = onCancelar,
-                        colors = coloresCancelar(),
-                        border = BorderStroke(1.dp, ApoyoColors.Destructivo),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                    ) {
-                        Text("Cancelar grabación")
-                    }
-                }
-            else {
+            if (!ui.grabando) {
                 if (form.notaVoz != null)
                     item {
                         OutlinedButton(
@@ -289,7 +277,16 @@ internal fun SolicitudFormScreen(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                if (!ui.grabando)
+                if (ui.grabando) {
+                    Button(
+                        onClick = onCancelar,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = coloresCancelar(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    ) {
+                        Text("Cancelar grabación")
+                    }
+                } else {
                     Button(
                         onClick = enviar,
                         enabled = !ui.guardando && !localizando,
@@ -299,6 +296,7 @@ internal fun SolicitudFormScreen(
                     ) {
                         Text(if (ui.guardando) "Guardando…" else "Enviar solicitud")
                     }
+                }
                 TextButton(
                     onClick = volver,
                     enabled = !ui.guardando,

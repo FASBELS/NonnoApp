@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -213,7 +213,7 @@ fun AdultoMayorRoute(
                                         TextButton(
                                             onClick = action,
                                             modifier =
-                                                Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                                Modifier.fillMaxWidth().heightIn(min = 64.dp),
                                         ) {
                                             Text(stringResource(R.string.adulto_emergencia))
                                         }
@@ -302,30 +302,15 @@ fun AdultoMayorRoute(
             }
         }
         if (salirEditor)
-            AlertDialog(
-                onDismissRequest = { salirEditor = false },
-                title = { Text("¿Salir sin guardar?") },
-                text = { Text("Los cambios de este recordatorio no se guardarán.") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            salirEditor = false
-                            viewModel.volver()
-                        },
-                        colors =
-                            ButtonDefaults.textButtonColors(contentColor = ApoyoColors.Destructivo),
-                        modifier = Modifier.heightIn(min = 56.dp),
-                    ) {
-                        Text("Salir sin guardar")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { salirEditor = false },
-                        modifier = Modifier.heightIn(min = 56.dp),
-                    ) {
-                        Text("Seguir editando")
-                    }
+            DialogoDestructivo(
+                titulo = "¿Salir sin guardar?",
+                mensaje = "Los cambios de este recordatorio no se guardarán.",
+                conservar = "Seguir editando",
+                confirmar = "Salir sin guardar",
+                onDismiss = { salirEditor = false },
+                onConfirm = {
+                    salirEditor = false
+                    viewModel.volver()
                 },
             )
         ui.confirmacion?.let { accion ->
@@ -347,19 +332,23 @@ fun AdultoMayorRoute(
                     Confirmacion.CANCELAR -> R.string.adulto_si_cancelar
                     Confirmacion.FINALIZAR -> R.string.adulto_si_finalizar
                 }
-            AlertDialog(
+            if (accion != Confirmacion.FINALIZAR) {
+                DialogoDestructivo(
+                    titulo = stringResource(titulo),
+                    mensaje = stringResource(texto),
+                    conservar = stringResource(R.string.adulto_seguir_editando),
+                    confirmar = stringResource(confirmar),
+                    onDismiss = viewModel::cerrarConfirmacion,
+                    onConfirm = viewModel::confirmar,
+                )
+            } else AlertDialog(
                 onDismissRequest = viewModel::cerrarConfirmacion,
                 title = { Text(stringResource(titulo)) },
                 text = { Text(stringResource(texto)) },
                 confirmButton = {
                     TextButton(
                         onClick = viewModel::confirmar,
-                        colors =
-                            ButtonDefaults.textButtonColors(
-                                contentColor =
-                                    if (accion == Confirmacion.FINALIZAR) ApoyoColors.Confirmar
-                                    else ApoyoColors.Destructivo,
-                            ),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ApoyoColors.Confirmar),
                         modifier = Modifier.heightIn(min = 56.dp),
                     ) {
                         Text(stringResource(confirmar))
@@ -388,10 +377,28 @@ internal fun InicioAdultoMayorScreen(
 ) {
     BoxWithConstraints(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
         val unaColumna = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f
-        val alturaTarjeta = ((maxHeight - 388.dp) / 2).coerceIn(148.dp, 240.dp)
+        val separacion = 20.dp
+        val margen = 24.dp
+        val separacionCabecera = 32.dp
+        val alturaAgenda = 54.dp
+        val alturaTitulo = 47.dp
+        val alturaSubtitulo = 25.dp
+        val alturaOtraAyuda = 72.dp
+        val alturaOpciones = 64.dp
+        val espacioFijo =
+            margen + alturaAgenda + separacionCabecera + alturaTitulo + alturaSubtitulo +
+                alturaOtraAyuda + separacion * (if (opciones == null) 5 else 6) +
+                (if (opciones == null) margen else alturaOpciones)
+        val alturaTarjeta = ((maxHeight - espacioFijo) / 2).coerceIn(148.dp, 240.dp)
         LazyColumn(
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = margen,
+                top = margen,
+                end = margen,
+                bottom = if (opciones == null || unaColumna) margen else 0.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(separacion),
         ) {
             item {
                 if (unaColumna)
@@ -412,17 +419,18 @@ internal fun InicioAdultoMayorScreen(
             }
             item {
                 Column(
-                    Modifier.padding(top = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.padding(top = separacionCabecera),
+                    verticalArrangement = Arrangement.spacedBy(separacion),
                 ) {
                     Text(
                         stringResource(R.string.adulto_que_necesitas),
-                        Modifier.semantics { heading() },
+                        Modifier.heightIn(min = alturaTitulo).semantics { heading() },
                         style = MaterialTheme.typography.headlineLarge,
                     )
                     Text(
                         stringResource(R.string.adulto_elige_apoyo),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
                     )
                 }
             }
@@ -489,7 +497,7 @@ internal fun InicioAdultoMayorScreen(
             item {
                 Button(
                     onClick = { elegir(CategoriaAyuda.OTRO) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = alturaOtraAyuda),
                     shape = RoundedCornerShape(18.dp),
                     colors =
                         ButtonDefaults.buttonColors(
@@ -498,13 +506,6 @@ internal fun InicioAdultoMayorScreen(
                         ),
                     contentPadding = PaddingValues(16.dp),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.adulto_otro),
-                        null,
-                        Modifier.size(32.dp),
-                        tint = Color.White,
-                    )
-                    Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
                 }
             }
@@ -541,7 +542,7 @@ private fun AgendaButton(agenda: () -> Unit, enabled: Boolean = true) {
     FilledTonalButton(
         onClick = agenda,
         enabled = enabled,
-        modifier = Modifier.heightIn(min = 60.dp),
+        modifier = Modifier.heightIn(min = 54.dp),
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors =
@@ -804,10 +805,9 @@ private fun DetalleScreen(
                 }
             if (solicitud.puedeCancelar)
                 item {
-                    OutlinedButton(
+                    Button(
                         onClick = cancelar,
                         colors = coloresCancelar(),
-                        border = BorderStroke(1.dp, ApoyoColors.Destructivo),
                         enabled = !ui.guardando,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     ) {

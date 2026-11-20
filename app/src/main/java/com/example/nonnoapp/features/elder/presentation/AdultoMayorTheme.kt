@@ -39,7 +39,7 @@ internal fun coloresConfirmar() =
 
 @Composable
 internal fun coloresCancelar() =
-    ButtonDefaults.outlinedButtonColors(contentColor = ApoyoColors.Destructivo)
+    ButtonDefaults.buttonColors(containerColor = ApoyoColors.Destructivo, contentColor = Color.White)
 
 @Composable
 fun AdultoMayorTheme(content: @Composable () -> Unit) {

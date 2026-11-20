@@ -5,8 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,10 +36,13 @@ class EmergencyActivity : ComponentActivity() {
         val container = EmergencyContainer.from(this)
         setContent {
             NonnoAppTheme {
-                Scaffold(Modifier.fillMaxSize()) { padding ->
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+                ) { padding ->
                     EmergencyScreen(
                         container,
-                        Modifier.padding(padding),
+                        Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
                         activationRequest,
                         onExit = { finish() },
                     )

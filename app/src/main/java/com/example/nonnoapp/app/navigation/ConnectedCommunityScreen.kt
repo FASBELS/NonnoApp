@@ -3,11 +3,17 @@ package com.example.nonnoapp.app.navigation
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -25,6 +31,7 @@ import com.example.nonnoapp.features.elder.integration.IntegracionesAdulto
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorRoute
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorTheme
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorViewModel
+import com.example.nonnoapp.features.elder.presentation.coloresCancelar
 import com.example.nonnoapp.features.volunteer.data.GatewayPlaceSearchRepository
 import com.example.nonnoapp.features.volunteer.data.HttpVolunteerRepository
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerAppearance
@@ -236,35 +243,94 @@ fun ConnectedCommunityScreen(
                     Text("Cerrar sesión")
                 }
             }
-            AlertDialog(
-                onDismissRequest = { profile = false },
-                title = { Text("Mi perfil") },
-                containerColor =
-                    if (isVolunteer) MaterialTheme.colorScheme.surfaceVariant
-                    else AlertDialogDefaults.containerColor,
-                text = {
-                    val scroll =
-                        if (isVolunteer) Modifier.verticalScroll(rememberScrollState())
-                        else Modifier
-                    Column(
-                        Modifier.fillMaxWidth().then(scroll),
-                        verticalArrangement =
-                            Arrangement.spacedBy(if (isVolunteer) 8.dp else 20.dp),
+            if (!isVolunteer) {
+                Dialog(
+                    onDismissRequest = { profile = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        color = Color(0xFFF0F4F8),
                     ) {
-                        OutlinedTextField(
-                            name,
-                            { name = it },
-                            label = { Text("Nombre") },
-                            singleLine = true,
-                            modifier = if (isVolunteer) Modifier.fillMaxWidth() else Modifier,
-                        )
-                        Text(session.user.email.orEmpty())
-                        if (!isVolunteer) logoutButton()
-                        Text(
-                            if (isVolunteer) "Voluntario: verificación declarativa"
-                            else "Adulto mayor",
-                        )
-                        if (isVolunteer) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            Text(
+                                "Mi perfil",
+                                fontSize = 28.sp,
+                                lineHeight = 39.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF102E5A),
+                            )
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                label = { Text("Nombre") },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            )
+                            Text(
+                                session.user.email.orEmpty(),
+                                fontSize = 20.sp,
+                                lineHeight = 28.sp,
+                                color = Color(0xFF102E5A),
+                            )
+                            Text(
+                                "Adulto mayor",
+                                fontSize = 20.sp,
+                                lineHeight = 28.sp,
+                                color = Color(0xFF102E5A),
+                            )
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            ) {
+                                TextButton(
+                                    onClick = { profile = false },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                ) { Text("Cerrar", fontSize = 22.sp) }
+                                Button(
+                                    enabled = !busy,
+                                    onClick = {
+                                        action {
+                                            app.api.request("PATCH", "/v1/me", mapOf("fullName" to name))
+                                            app.sessions.save(
+                                                session.copy(user = session.user.copy(fullName = name.trim())),
+                                            )
+                                            profile = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                ) { Text("Guardar", fontSize = 22.sp) }
+                            }
+                        }
+                    }
+                }
+            } else {
+                AlertDialog(
+                    onDismissRequest = { profile = false },
+                    title = { Text("Mi perfil") },
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    text = {
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                name,
+                                { name = it },
+                                label = { Text("Nombre") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(session.user.email.orEmpty())
+                            Text("Voluntario: verificación declarativa")
                             TextButton(
                                 onClick = {
                                     profile = false
@@ -292,26 +358,24 @@ fun ConnectedCommunityScreen(
                             }
                             logoutButton()
                         }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = {
-                            action {
-                                app.api.request("PATCH", "/v1/me", mapOf("fullName" to name))
-                                app.sessions.save(
-                                    session.copy(user = session.user.copy(fullName = name.trim())),
-                                )
-                                profile = false
-                            }
-                        },
-                    ) {
-                        Text("Guardar")
-                    }
-                },
-                dismissButton = { TextButton(onClick = { profile = false }) { Text("Cerrar") } },
-            )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                action {
+                                    app.api.request("PATCH", "/v1/me", mapOf("fullName" to name))
+                                    app.sessions.save(
+                                        session.copy(user = session.user.copy(fullName = name.trim())),
+                                    )
+                                    profile = false
+                                }
+                            },
+                        ) { Text("Guardar") }
+                    },
+                    dismissButton = { TextButton(onClick = { profile = false }) { Text("Cerrar") } },
+                )
+            }
         }
         rating?.let { id ->
             AlertDialog(
@@ -349,7 +413,11 @@ fun ConnectedCommunityScreen(
                         Text("Enviar")
                     }
                 },
-                dismissButton = { TextButton(onClick = { rating = null }) { Text("Cancelar") } },
+                dismissButton = {
+                    Button(onClick = { rating = null }, colors = coloresCancelar()) {
+                        Text("Cancelar")
+                    }
+                },
             )
         }
     }
