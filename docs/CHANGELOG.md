@@ -1,3 +1,10 @@
+## 2026-11-20 — Correcciones de inicio de sesión y permiso de ubicación
+
+- El botón de ingreso muestra «Iniciando sesión…» y bloquea envíos duplicados mientras espera. Al recibir una respuesta válida, la app guarda la sesión y abre el inicio del rol en el mismo intento.
+- El acceso tiene un límite de ocho segundos y muestra un aviso de conexión que permite reintentar. La petición de inicio de sesión se cancela si la pantalla se cierra o la app pasa a segundo plano mientras espera.
+- En el formulario del adulto mayor, una denegación de ubicación muestra una explicación y permite volver a solicitar el permiso. Si Android deja de mostrar su diálogo, el formulario ofrece abrir los permisos de NONNO en Ajustes. Al volver con el permiso concedido, se intenta obtener la ubicación.
+- Verificación: `:app:assembleDebug` completó correctamente. La APK se actualizó por ADB en un Redmi 13 conservando los datos y se comprobó el arranque con el enlace al backend local. La prueba automatizada de reconexión y denegación se interrumpió por un bloqueo de System UI en el emulador.
+
 ## 2026-11-17 — Restauración de la estructura raíz
 
 - Devueltos Gradle, backend, servicio de archivos, SQL, scripts y documentación a la raíz de `NonnoApp`. `app` vuelve a contener únicamente el módulo Android.

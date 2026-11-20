@@ -39,6 +39,8 @@ internal fun SolicitudFormScreen(
     onEscuchar: () -> Unit,
     consentimiento: (Boolean) -> Unit,
     onUbicacion: () -> Unit,
+    permisoUbicacionDenegado: Boolean,
+    permisoUbicacionEnAjustes: Boolean,
     localizando: Boolean,
     onCancelar: () -> Unit,
     volver: () -> Unit,
@@ -253,14 +255,27 @@ internal fun SolicitudFormScreen(
                         )
                     else if (form.latitud != null && form.longitud != null)
                         Text(stringResource(R.string.adulto_ubicacion_lista))
-                    else if (form.consentimiento)
+                    else if (form.consentimiento) {
+                        if (permisoUbicacionDenegado) {
+                            Text(
+                                stringResource(R.string.adulto_permiso_ubicacion_denegado),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                         TextButton(
                             onClick = onUbicacion,
                             enabled = !ui.guardando,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                         ) {
-                            Text("Volver a obtener ubicación")
+                            val accion =
+                                when {
+                                    permisoUbicacionEnAjustes -> R.string.adulto_ajustes_permiso_ubicacion
+                                    permisoUbicacionDenegado -> R.string.adulto_conceder_permiso_ubicacion
+                                    else -> R.string.adulto_reintentar_ubicacion
+                                }
+                            Text(stringResource(accion))
                         }
+                    }
                 }
             }
         }

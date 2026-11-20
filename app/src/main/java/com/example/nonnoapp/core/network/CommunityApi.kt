@@ -5,6 +5,7 @@ import com.example.nonnoapp.core.session.AccountSession
 import com.example.nonnoapp.core.session.SessionStore
 import com.google.gson.Gson
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
 class CommunityApiException(val status: Int) :
@@ -24,6 +25,14 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
     private val transport by lazy {
         RestClient(ApiEnvironment.baseUrl, client) { sessions.current()?.token }
     }
+    private val authTransport by lazy {
+        val authClient =
+            client.newBuilder()
+                .callTimeout(8, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .build()
+        RestClient(ApiEnvironment.baseUrl, authClient) { null }
+    }
 
     suspend fun request(
         method: String,
@@ -32,7 +41,8 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
         authenticated: Boolean = true,
     ): String =
         try {
-            transport.request(method, path, body?.let(gson::toJson), authenticated)
+            val requester = if (authenticated) transport else authTransport
+            requester.request(method, path, body?.let(gson::toJson), authenticated)
         } catch (error: HttpStatusException) {
             throw CommunityApiException(error.status)
         }

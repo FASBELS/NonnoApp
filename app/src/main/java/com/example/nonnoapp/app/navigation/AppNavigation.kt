@@ -3,21 +3,26 @@ package com.example.nonnoapp.app.navigation
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.core.network.CommunityApiException
 import com.example.nonnoapp.core.session.AccountSession
 import com.example.nonnoapp.features.auth.presentation.LoginScreen
 import com.example.nonnoapp.features.auth.presentation.RegisterScreen
 import com.example.nonnoapp.features.auth.presentation.WelcomeScreen
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.presentation.EmergencyScreen
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -28,16 +33,30 @@ fun AppNavigation(
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val app = context.applicationContext as com.example.nonnoapp.NonnoApplication
-    val session by app.sessions.session.collectAsState()
-    var authenticating by remember { mutableStateOf(false) }
+    val app = context.applicationContext as NonnoApplication
+    var authenticatingEntry by remember { mutableStateOf<NavBackStackEntry?>(null) }
+    var authentication by remember { mutableStateOf<Job?>(null) }
+    val backStackEntry by navController.currentBackStackEntryAsState()
 
-    LaunchedEffect(session?.user?.id) {
-        if (app.sessions.current() != null)
-            navController.navigate("community") {
-                popUpTo(AppDestinations.WELCOME)
-                launchSingleTop = true
-            }
+    fun enterCommunity() {
+        navController.navigate("community") {
+            popUpTo(AppDestinations.WELCOME)
+            launchSingleTop = true
+        }
+    }
+    LaunchedEffect(backStackEntry) {
+        if (
+            backStackEntry?.destination?.route in
+                setOf(AppDestinations.WELCOME, AppDestinations.LOGIN, AppDestinations.REGISTER) &&
+                app.sessions.current() != null
+        ) {
+            enterCommunity()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (navController.currentDestination?.route == AppDestinations.LOGIN) {
+            authentication?.cancel()
+        }
     }
     fun logout() {
         app.closeLocalSession()
@@ -46,18 +65,34 @@ fun AppNavigation(
             launchSingleTop = true
         }
     }
-    fun authenticate(block: suspend () -> com.example.nonnoapp.core.session.AccountSession) {
-        if (authenticating) return
-        authenticating = true
-        scope.launch {
+    fun authenticate(entry: NavBackStackEntry, block: suspend () -> AccountSession) {
+        if (authenticatingEntry != null) return
+        authenticatingEntry = entry
+        snackbarHostState.currentSnackbarData?.dismiss()
+        authentication = scope.launch {
             try {
-                app.sessions.save(block())
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                val session = block()
+                if (navController.currentBackStackEntry != entry) return@launch
+                app.sessions.save(session)
+                enterCommunity()
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                snackbarHostState.showSnackbar(e.message ?: "No se pudo conectar con el servidor")
+                if (navController.currentBackStackEntry == entry) {
+                    val message =
+                        when (e) {
+                            is CommunityApiException -> e.message.orEmpty()
+                            is IOException ->
+                                "No pudimos conectar con NONNO. Revisa tu conexión y vuelve a intentarlo."
+                            else -> "No se pudo completar el acceso. Inténtalo nuevamente."
+                        }
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(message)
+                    }
+                }
             } finally {
-                authenticating = false
+                authenticatingEntry = null
             }
         }
     }
@@ -68,6 +103,7 @@ fun AppNavigation(
         modifier = modifier,
     ) {
         composable("community") {
+            val session by app.sessions.session.collectAsState()
             val active = session?.takeIf { it.expiresAt > System.currentTimeMillis() }
             if (active != null)
                 ConnectedCommunityScreen(
@@ -108,10 +144,15 @@ fun AppNavigation(
             )
         }
 
-        composable(AppDestinations.LOGIN) {
+        composable(AppDestinations.LOGIN) { entry ->
+            DisposableEffect(entry) {
+                onDispose {
+                    if (authenticatingEntry == entry) authentication?.cancel()
+                }
+            }
             LoginScreen(
                 onLoginClick = { email, password ->
-                    authenticate { app.api.login(email, password) }
+                    authenticate(entry) { app.api.login(email, password) }
                 },
                 onRegisterClick = {
                     navController.navigate(AppDestinations.REGISTER) {
@@ -122,12 +163,13 @@ fun AppNavigation(
                 onBackClick = {
                     navController.popBackStack()
                 },
+                authenticating = authenticatingEntry == entry,
             )
         }
 
-        composable(AppDestinations.REGISTER) {
+        composable(AppDestinations.REGISTER) { entry ->
             RegisterScreen(
-                onRegisterClick = { form -> authenticate { app.api.register(form) } },
+                onRegisterClick = { form -> authenticate(entry) { app.api.register(form) } },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {
                         popUpTo(AppDestinations.WELCOME)
