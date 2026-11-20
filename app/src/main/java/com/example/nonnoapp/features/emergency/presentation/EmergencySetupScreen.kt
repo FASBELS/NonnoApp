@@ -50,6 +50,7 @@ internal fun EmergencySetupScreen(
                 color = EmergencyTextSecondary,
             )
             SetupStep(
+                EmergencySymbol.CONTACT,
                 "1. ¿A quién avisamos?",
                 peopleReady,
                 if (peopleReady) "Recibirán tu mensaje: ${recipients.joinToString { it.nombre }}."
@@ -61,6 +62,7 @@ internal fun EmergencySetupScreen(
             }
             HorizontalDivider(color = EmergencyOutline)
             SetupStep(
+                EmergencySymbol.MESSAGE,
                 "2. ¿Qué mensaje enviamos?",
                 messageReady,
                 if (messageReady) "Mensaje y domicilio guardados."
@@ -72,6 +74,7 @@ internal fun EmergencySetupScreen(
             }
             HorizontalDivider(color = EmergencyOutline)
             SetupStep(
+                EmergencySymbol.DEVICE,
                 "3. Permite enviar mensajes",
                 phoneReady,
                 when {
@@ -115,6 +118,7 @@ internal fun EmergencySetupScreen(
 
 @Composable
 private fun SetupStep(
+    symbol: EmergencySymbol,
     title: String,
     complete: Boolean,
     description: String,
@@ -122,6 +126,7 @@ private fun SetupStep(
     onClick: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        EmergencyIcon(symbol, Modifier.size(32.dp), tint = EmergencyBlue)
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (complete)
             Text("Completado", color = EmergencyGreen, style = MaterialTheme.typography.bodyMedium)

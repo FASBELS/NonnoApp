@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
 import com.example.nonnoapp.features.emergency.domain.EstadoLineas
 
+internal enum class EmergencyConfigPart { ALL, MESSAGE, ADDRESS, PHONE }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EmergencyConfigScreen(
@@ -27,6 +29,7 @@ internal fun EmergencyConfigScreen(
     modifier: Modifier = Modifier,
     saveState: EmergencyEditState = EmergencyEditState.Idle,
     onRequestSmsPermission: () -> Unit = {},
+    part: EmergencyConfigPart = EmergencyConfigPart.ALL,
 ) {
     var mensaje by rememberSaveable { mutableStateOf(currentConfig?.mensaje ?: "") }
     var domicilio by rememberSaveable { mutableStateOf(currentConfig?.referenciaDomicilio ?: "") }
@@ -37,7 +40,7 @@ internal fun EmergencyConfigScreen(
     }
     var baselineSub by rememberSaveable { mutableStateOf(currentConfig?.subscriptionId) }
     var leaveAfterSave by rememberSaveable { mutableStateOf(false) }
-    var showPhoneOptions by rememberSaveable { mutableStateOf(false) }
+    var showPhoneOptions by rememberSaveable { mutableStateOf(part == EmergencyConfigPart.PHONE) }
     val saving = saveState == EmergencyEditState.Saving
     val dirty =
         mensaje != baselineMessage || domicilio != baselineAddress || selectedSubId != baselineSub
@@ -61,93 +64,105 @@ internal fun EmergencyConfigScreen(
         }
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
-        EmergencyTopBar("Mensaje y domicilio", exit)
+        EmergencyTopBar(when (part) {
+            EmergencyConfigPart.MESSAGE -> "Mi mensaje de ayuda"
+            EmergencyConfigPart.ADDRESS -> "Mi domicilio"
+            EmergencyConfigPart.PHONE -> "Permiso y línea de mensajes"
+            EmergencyConfigPart.ALL -> "Mensaje y domicilio"
+        }, exit)
 
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = "Mensaje de emergencia",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "Este mensaje se enviará por SMS a tus contactos.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = EmergencyTextSecondary,
-            )
-            OutlinedTextField(
-                value = mensaje,
-                enabled = !saving,
-                onValueChange = { mensaje = it },
-                label = { Text("Escribe tu mensaje de ayuda") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 5,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmergencyGreen,
-                        focusedLabelColor = EmergencyGreen,
-                        cursorColor = EmergencyGreen,
-                    ),
-            )
-
-            if (mensaje.isBlank()) {
-                OutlinedButton(
-                    onClick = {
-                        mensaje = "Necesito ayuda. Por favor, llámame o ven a mi domicilio."
-                    },
+            if (part == EmergencyConfigPart.ALL || part == EmergencyConfigPart.MESSAGE) {
+                EmergencyIcon(EmergencySymbol.MESSAGE, Modifier.size(32.dp), tint = EmergencyBlue)
+                Text(
+                    text = "Mensaje de emergencia",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Este mensaje se enviará por SMS a tus contactos.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = EmergencyTextSecondary,
+                )
+                OutlinedTextField(
+                    value = mensaje,
                     enabled = !saving,
+                    onValueChange = { mensaje = it },
+                    label = { Text("Escribe tu mensaje de ayuda") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 5,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmergencyBlue,
+                            focusedLabelColor = EmergencyBlue,
+                            cursorColor = EmergencyBlue,
+                        ),
+                )
+
+                if (mensaje.isBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            mensaje = "Necesito ayuda. Por favor, llámame o ven a mi domicilio."
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    ) {
+                        Text("Usar mensaje de ejemplo")
+                    }
+                }
+
+            }
+
+            if (part == EmergencyConfigPart.ALL || part == EmergencyConfigPart.ADDRESS) {
+                EmergencyIcon(EmergencySymbol.HOME, Modifier.size(32.dp), tint = EmergencyBlue)
+                Text(
+                    text = "¿Dónde vives?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text =
+                        "Escribe tu dirección y una referencia fácil de reconocer. Se incluirán en tu mensaje.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = EmergencyTextSecondary,
+                )
+                OutlinedTextField(
+                    value = domicilio,
+                    enabled = !saving,
+                    onValueChange = { domicilio = it },
+                    label = { Text("Dirección o referencia") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmergencyBlue,
+                            focusedLabelColor = EmergencyBlue,
+                            cursorColor = EmergencyBlue,
+                        ),
+                )
+                Text("Se enviará el domicilio guardado; no se obtiene tu ubicación GPS.", style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+            }
+
+            if (part == EmergencyConfigPart.ALL) {
+                TextButton(
+                    onClick = { showPhoneOptions = !showPhoneOptions },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
-                    Text("Usar mensaje de ejemplo")
+                    Text(
+                        if (showPhoneOptions) "Ocultar opciones del teléfono"
+                        else "Opciones del teléfono y SIM",
+                    )
                 }
             }
-
-            HorizontalDivider(color = EmergencyOutline)
-
-            Text(
-                text = "¿Dónde vives?",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text =
-                    "Escribe tu dirección y una referencia fácil de reconocer. Se incluirán en tu mensaje.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = EmergencyTextSecondary,
-            )
-            OutlinedTextField(
-                value = domicilio,
-                enabled = !saving,
-                onValueChange = { domicilio = it },
-                label = { Text("Dirección o referencia") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 4,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmergencyGreen,
-                        focusedLabelColor = EmergencyGreen,
-                        cursorColor = EmergencyGreen,
-                    ),
-            )
-
-            HorizontalDivider(color = EmergencyOutline)
-
-            TextButton(
-                onClick = { showPhoneOptions = !showPhoneOptions },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) {
-                Text(
-                    if (showPhoneOptions) "Ocultar opciones del teléfono"
-                    else "Opciones del teléfono y SIM",
-                )
-            }
             if (showPhoneOptions) {
+                EmergencyIcon(EmergencySymbol.DEVICE, Modifier.size(32.dp), tint = EmergencyBlue)
 
                 Text(
                     text = "Línea SMS",
@@ -187,7 +202,7 @@ internal fun EmergencyConfigScreen(
 
             if (saveState is EmergencyEditState.Error) EmergencyFormError(saveState.message)
 
-            if (mensaje.isBlank() || domicilio.isBlank()) {
+            if (part == EmergencyConfigPart.ALL && (mensaje.isBlank() || domicilio.isBlank())) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -228,7 +243,7 @@ internal fun EmergencyConfigScreen(
             shape = RoundedCornerShape(14.dp),
             colors =
                 ButtonDefaults.buttonColors(
-                    containerColor = EmergencyGreen,
+                    containerColor = EmergencyBlue,
                 ),
         ) {
             Text(
@@ -236,6 +251,9 @@ internal fun EmergencyConfigScreen(
                     when {
                         saving -> "Guardando…"
                         saveState is EmergencyEditState.Error -> "Reintentar guardado"
+                        part == EmergencyConfigPart.MESSAGE -> "Guardar mensaje"
+                        part == EmergencyConfigPart.ADDRESS -> "Guardar domicilio"
+                        part == EmergencyConfigPart.PHONE -> "Guardar línea"
                         !dirty &&
                             (saveState == EmergencyEditState.Saved || currentConfig != null) ->
                             if (mensaje.isBlank() || domicilio.isBlank()) "Borrador guardado"

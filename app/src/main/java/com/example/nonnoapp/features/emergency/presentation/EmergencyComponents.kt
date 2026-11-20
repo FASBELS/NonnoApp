@@ -1,6 +1,7 @@
 package com.example.nonnoapp.features.emergency.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,12 @@ internal enum class EmergencySymbol {
     MESSAGE,
     HISTORY,
     LOCATION,
+    CONTACT,
+    GROUP,
+    ADD_PERSON,
+    HOME,
+    DEVICE,
+    CHECK,
 }
 
 private val emergencySymbols =
@@ -125,6 +132,45 @@ private val emergencySymbols =
                             arcTo(3f, 3f, 0f, true, true, 15f, 9f)
                             close()
                         }
+                        EmergencySymbol.CONTACT, EmergencySymbol.ADD_PERSON -> {
+                            moveTo(14f, 7f)
+                            arcTo(4f, 4f, 0f, true, true, 6f, 7f)
+                            arcTo(4f, 4f, 0f, true, true, 14f, 7f)
+                            moveTo(2f, 21f)
+                            lineTo(2f, 19f)
+                            quadTo(2f, 14f, 10f, 14f)
+                            quadTo(18f, 14f, 18f, 19f)
+                            lineTo(18f, 21f)
+                            if (symbol == EmergencySymbol.ADD_PERSON) {
+                                moveTo(20f, 6f); lineTo(20f, 12f)
+                                moveTo(17f, 9f); lineTo(23f, 9f)
+                            }
+                        }
+                        EmergencySymbol.GROUP -> {
+                            moveTo(13f, 7f)
+                            arcTo(3.5f, 3.5f, 0f, true, true, 6f, 7f)
+                            arcTo(3.5f, 3.5f, 0f, true, true, 13f, 7f)
+                            moveTo(2f, 21f); lineTo(2f, 19f)
+                            quadTo(2f, 14f, 9.5f, 14f)
+                            quadTo(17f, 14f, 17f, 19f); lineTo(17f, 21f)
+                            moveTo(17f, 4f); quadTo(23f, 7f, 17f, 10f)
+                            moveTo(19f, 14f); quadTo(23f, 15f, 23f, 20f)
+                        }
+                        EmergencySymbol.HOME -> {
+                            moveTo(2f, 11f); lineTo(12f, 3f); lineTo(22f, 11f)
+                            moveTo(5f, 9f); lineTo(5f, 21f); lineTo(10f, 21f)
+                            lineTo(10f, 14f); lineTo(14f, 14f); lineTo(14f, 21f)
+                            lineTo(19f, 21f); lineTo(19f, 9f)
+                        }
+                        EmergencySymbol.DEVICE -> {
+                            moveTo(7f, 2f); lineTo(17f, 2f); lineTo(18f, 3f)
+                            lineTo(18f, 21f); lineTo(17f, 22f); lineTo(7f, 22f)
+                            lineTo(6f, 21f); lineTo(6f, 3f); close()
+                            moveTo(10f, 18f); lineTo(14f, 18f)
+                        }
+                        EmergencySymbol.CHECK -> {
+                            moveTo(5f, 12f); lineTo(10f, 17f); lineTo(20f, 6f)
+                        }
                     }
                 }
             }
@@ -178,7 +224,12 @@ internal fun EmergencyActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            EmergencyIcon(symbol)
+            Box(
+                Modifier.size(48.dp).background(EmergencyBlueLight, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmergencyIcon(symbol, Modifier.size(28.dp), tint = EmergencyBlue)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     title,

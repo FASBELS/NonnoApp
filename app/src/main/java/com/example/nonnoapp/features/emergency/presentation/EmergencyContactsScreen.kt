@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,10 +58,11 @@ internal fun EmergencyContactsScreen(
     groupSaveState: EmergencyEditState = EmergencyEditState.Idle,
     onResetContactSave: () -> Unit = {},
     onResetGroupSave: () -> Unit = {},
+    initialTab: Int = 0,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     var showAddContactDialog by rememberSaveable { mutableStateOf(false) }
     var editingContactId by rememberSaveable { mutableStateOf<String?>(null) }
     val editingContact = contacts.find { it.id == editingContactId }
@@ -110,7 +113,7 @@ internal fun EmergencyContactsScreen(
         }
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
-        EmergencyTopBar(if (guided) "¿A quién avisamos?" else "Contactos de emergencia", onBack)
+        EmergencyTopBar(if (selectedTab == 0) "Personas de confianza" else "Grupos de aviso", onBack)
 
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
             Text(
@@ -143,11 +146,12 @@ internal fun EmergencyContactsScreen(
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = Color.White,
-            contentColor = EmergencyGreen,
+            contentColor = EmergencyBlue,
         ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
+                icon = { EmergencyIcon(EmergencySymbol.CONTACT, tint = EmergencyBlue) },
                 text = {
                     Text(
                         text = "Contactos (${contacts.size})",
@@ -159,6 +163,7 @@ internal fun EmergencyContactsScreen(
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
+                icon = { EmergencyIcon(EmergencySymbol.GROUP, tint = EmergencyBlue) },
                 text = {
                     Text(
                         text = "Grupos (${groups.size})",
@@ -218,10 +223,12 @@ internal fun EmergencyContactsScreen(
                         contentDescription = "Agregar nuevo contacto de emergencia"
                     },
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
             ) {
+                EmergencyIcon(EmergencySymbol.ADD_PERSON, tint = Color.White)
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    "Agregar contacto",
+                    "Añadir persona",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -272,8 +279,10 @@ internal fun EmergencyContactsScreen(
                         contentDescription = "Crear nuevo grupo de emergencia"
                     },
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
             ) {
+                EmergencyIcon(EmergencySymbol.GROUP, tint = Color.White)
+                Spacer(Modifier.width(10.dp))
                 Text(
                     "Crear grupo",
                     fontSize = 18.sp,
@@ -502,7 +511,7 @@ private fun GroupCard(
                             ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmergencyIcon(EmergencySymbol.PEOPLE, tint = Color.White)
+                    EmergencyIcon(EmergencySymbol.GROUP, tint = Color.White)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -621,6 +630,7 @@ private fun ContactFormDialog(
                     onValueChange = { nombre = it },
                     enabled = !saving,
                     label = { Text("Nombre completo") },
+                    leadingIcon = { EmergencyIcon(EmergencySymbol.CONTACT, tint = EmergencyBlue) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     isError = attempted && nombre.isBlank(),
@@ -634,6 +644,7 @@ private fun ContactFormDialog(
                     onValueChange = { telefono = it },
                     enabled = !saving,
                     label = { Text("Teléfono") },
+                    leadingIcon = { EmergencyIcon(EmergencySymbol.PHONE, tint = EmergencyBlue) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -736,6 +747,7 @@ private fun GroupFormDialog(
                         onValueChange = { nombre = it },
                         enabled = !saving,
                         label = { Text("Nombre del grupo") },
+                        leadingIcon = { EmergencyIcon(EmergencySymbol.GROUP, tint = EmergencyBlue) },
                         supportingText = {
                             Text(
                                 if (attempted && nombre.isBlank()) "Escribe el nombre del grupo."
@@ -758,19 +770,22 @@ private fun GroupFormDialog(
                 else
                     LazyColumn(Modifier.heightIn(max = 220.dp)) {
                         items(contacts, key = { it.id }) { c ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
+                                    value = c.id in selectedIds,
+                                    enabled = !saving,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        selectedIds = if (checked) (selectedIds + c.id).distinct()
+                                            else selectedIds - c.id
+                                    },
+                                ).semantics { contentDescription = "Incluir a ${c.nombre} en el grupo" },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Checkbox(
                                     checked = c.id in selectedIds,
                                     enabled = !saving,
-                                    modifier =
-                                        Modifier.semantics {
-                                            contentDescription = "Incluir a ${c.nombre} en el grupo"
-                                        },
-                                    onCheckedChange = { checked ->
-                                        selectedIds =
-                                            if (checked) (selectedIds + c.id).distinct()
-                                            else selectedIds - c.id
-                                    },
+                                    onCheckedChange = null,
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(c.nombre)
@@ -785,10 +800,16 @@ private fun GroupFormDialog(
                         }
                     }
                 if (suggestedMemberId == null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
+                            value = seleccionado, enabled = !saving, role = Role.Checkbox,
+                            onValueChange = { seleccionado = it },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Checkbox(
                             checked = seleccionado,
-                            onCheckedChange = { seleccionado = it },
+                            onCheckedChange = null,
                             enabled = !saving,
                         )
                         Text("Enviar mi aviso a estas personas", modifier = Modifier.weight(1f))
@@ -818,7 +839,7 @@ private fun GroupFormDialog(
 @Composable
 private fun EmptyContactsMessage() {
     EmergencyEmptyState(
-        EmergencySymbol.PEOPLE,
+        EmergencySymbol.CONTACT,
         "Sin contactos de emergencia",
         "Añade a alguien de confianza. Después podrás incluirlo en un grupo para enviarle tu aviso.",
     )
@@ -827,7 +848,7 @@ private fun EmptyContactsMessage() {
 @Composable
 private fun EmptyGroupsMessage() {
     EmergencyEmptyState(
-        EmergencySymbol.PEOPLE,
+        EmergencySymbol.GROUP,
         "Sin grupos creados",
         "Reúne a tus contactos en grupos como Familia o Vecinos y elige a quiénes avisar.",
     )

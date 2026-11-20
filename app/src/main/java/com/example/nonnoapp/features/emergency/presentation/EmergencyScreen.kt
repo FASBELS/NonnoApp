@@ -55,13 +55,18 @@ fun EmergencyScreen(
     val checkMessage by viewModel.configurationCheck.collectAsState()
     val checking by viewModel.checking.collectAsState()
     var section by rememberSaveable { mutableStateOf(EmergencySection.HOME) }
-    var editorReturn by rememberSaveable { mutableStateOf(EmergencySection.HOME) }
+    var backStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     fun navigate(target: EmergencySection) {
-        editorReturn =
-            if (section == EmergencySection.PREPARATION || section == EmergencySection.HELP)
-                EmergencySection.PREPARATION
-            else EmergencySection.HOME
+        if (section == target) return
+        if (target in setOf(EmergencySection.CONFIG, EmergencySection.MESSAGE, EmergencySection.ADDRESS, EmergencySection.PHONE)) {
+            viewModel.resetConfigurationEdit()
+        }
+        backStack = backStack + section.name
         section = target
+    }
+    fun goBack() {
+        section = backStack.lastOrNull()?.let(EmergencySection::valueOf) ?: EmergencySection.HOME
+        backStack = backStack.dropLast(1)
     }
     val snackbarHostState = remember { SnackbarHostState() }
     var handledWidgetRequest by rememberSaveable { mutableStateOf<String?>(null) }
@@ -81,8 +86,7 @@ fun EmergencyScreen(
             setupPermissionDenied = !it
         }
     BackHandler(enabled = section != EmergencySection.HOME) {
-        section =
-            if (section == EmergencySection.PREPARATION) EmergencySection.HOME else editorReturn
+        goBack()
     }
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -93,13 +97,15 @@ fun EmergencyScreen(
     }
     LaunchedEffect(resolution) {
         resolution?.let {
-            section = it
+            navigate(it)
             viewModel.consumeResolution()
         }
     }
     LaunchedEffect(activationRequest) {
         if (activationRequest != null && handledWidgetRequest != activationRequest) {
             handledWidgetRequest = activationRequest
+            section = EmergencySection.HOME
+            backStack = emptyList()
             viewModel.activateAlert(OrigenAlerta.WIDGET)
         }
     }
@@ -186,7 +192,7 @@ fun EmergencyScreen(
                             EmergencySection.PREPARATION ->
                                 EmergencySetupScreen(
                                     state = state,
-                                    onBack = { section = EmergencySection.HOME },
+                                    onBack = ::goBack,
                                     onNavigate = ::navigate,
                                     onRequestSms = {
                                         setupSmsPermission.launch(Manifest.permission.SEND_SMS)
@@ -196,59 +202,77 @@ fun EmergencyScreen(
                                     checkMessage = checkMessage,
                                 )
 
-                            EmergencySection.CONTACTS,
-                            EmergencySection.ADD_CONTACT ->
-                                EmergencyContactsScreen(
-                                    guided = editorReturn == EmergencySection.PREPARATION,
-                                    contacts = state.contacts,
-                                    groups = state.groups,
-                                    primaryContact = state.primaryContact,
-                                    onSaveContact = { nombre, telefono, sel, id ->
-                                        viewModel.saveContact(nombre, telefono, sel, id)
-                                    },
-                                    contactSaveState = contactSaveState,
-                                    groupSaveState = groupSaveState,
-                                    onResetContactSave = viewModel::resetContactEdit,
-                                    onResetGroupSave = viewModel::resetGroupEdit,
-                                    onDeleteContact = { viewModel.deleteContact(it) },
-                                    onSetPrimaryContact = { viewModel.setPrimaryContact(it) },
-                                    onSaveGroup = { nombre, memberIds, sel, id ->
-                                        viewModel.saveGroup(nombre, memberIds, sel, id)
-                                    },
-                                    onDeleteGroup = { viewModel.deleteGroup(it) },
-                                    onBack = { section = editorReturn },
+                            EmergencySection.PEOPLE_MENU, EmergencySection.CONFIG_MENU ->
+                                EmergencyMenuScreen(
+                                    peopleMenu = section == EmergencySection.PEOPLE_MENU,
+                                    state = state, onBack = ::goBack, onNavigate = ::navigate,
                                 )
 
-                            EmergencySection.CONFIG ->
-                                EmergencyConfigScreen(
-                                    currentConfig = state.configuration,
-                                    lineState = state.lineState,
-                                    onSave = { msg, dom, sub ->
-                                        viewModel.saveConfiguration(msg, dom, sub)
-                                    },
-                                    onBack = { section = editorReturn },
-                                    saveState = configurationSaveState,
-                                    onRequestSmsPermission = {
-                                        setupSmsPermission.launch(Manifest.permission.SEND_SMS)
-                                    },
-                                    onRequestSimPermission = {
-                                        simPermission.launch(
-                                            android.Manifest.permission.READ_PHONE_STATE,
-                                        )
-                                    },
-                                )
+                            EmergencySection.CONTACTS, EmergencySection.GROUPS,
+                            EmergencySection.ADD_CONTACT ->
+                                key(section) {
+                                    EmergencyContactsScreen(
+                                        guided = true,
+                                        initialTab = if (section == EmergencySection.GROUPS) 1 else 0,
+                                        contacts = state.contacts,
+                                        groups = state.groups,
+                                        primaryContact = state.primaryContact,
+                                        onSaveContact = { nombre, telefono, sel, id ->
+                                            viewModel.saveContact(nombre, telefono, sel, id)
+                                        },
+                                        contactSaveState = contactSaveState,
+                                        groupSaveState = groupSaveState,
+                                        onResetContactSave = viewModel::resetContactEdit,
+                                        onResetGroupSave = viewModel::resetGroupEdit,
+                                        onDeleteContact = { viewModel.deleteContact(it) },
+                                        onSetPrimaryContact = { viewModel.setPrimaryContact(it) },
+                                        onSaveGroup = { nombre, memberIds, sel, id ->
+                                            viewModel.saveGroup(nombre, memberIds, sel, id)
+                                        },
+                                        onDeleteGroup = { viewModel.deleteGroup(it) },
+                                        onBack = ::goBack,
+                                    )
+                                }
+
+                            EmergencySection.CONFIG, EmergencySection.MESSAGE,
+                            EmergencySection.ADDRESS, EmergencySection.PHONE ->
+                                key(section) {
+                                    EmergencyConfigScreen(
+                                        part = when (section) {
+                                            EmergencySection.MESSAGE -> EmergencyConfigPart.MESSAGE
+                                            EmergencySection.ADDRESS -> EmergencyConfigPart.ADDRESS
+                                            EmergencySection.PHONE -> EmergencyConfigPart.PHONE
+                                            else -> EmergencyConfigPart.ALL
+                                        },
+                                        currentConfig = state.configuration,
+                                        lineState = state.lineState,
+                                        onSave = { msg, dom, sub ->
+                                            viewModel.saveConfiguration(msg, dom, sub)
+                                        },
+                                        onBack = ::goBack,
+                                        saveState = configurationSaveState,
+                                        onRequestSmsPermission = {
+                                            setupSmsPermission.launch(Manifest.permission.SEND_SMS)
+                                        },
+                                        onRequestSimPermission = {
+                                            simPermission.launch(
+                                                android.Manifest.permission.READ_PHONE_STATE,
+                                            )
+                                        },
+                                    )
+                                }
 
                             EmergencySection.HISTORY ->
                                 EmergencyHistoryScreen(
                                     history = state.history,
                                     onRetry = { viewModel.retryFailed(it) },
-                                    onBack = { section = editorReturn },
+                                    onBack = ::goBack,
                                 )
 
                             EmergencySection.HELP ->
                                 EmergencyHelpScreen(
                                     state = state,
-                                    onBack = { section = editorReturn },
+                                    onBack = ::goBack,
                                     onNavigate = ::navigate,
                                     onCheck = viewModel::checkConfiguration,
                                     checkMessage = checkMessage,

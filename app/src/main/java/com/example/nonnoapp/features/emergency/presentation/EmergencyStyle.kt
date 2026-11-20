@@ -29,15 +29,19 @@ internal val EmergencyGreen = Color(0xFF355F4C)
 
 internal val EmergencyGreenLight = Color(0xFFEDF2EC)
 
-internal val EmergencyTextPrimary = Color(0xFF292D2A)
+internal val EmergencyBlue = Color(0xFF196FC8)
 
-internal val EmergencyTextSecondary = Color(0xFF62675F)
+internal val EmergencyBlueLight = Color(0xFFE3EEFE)
+
+internal val EmergencyTextPrimary = Color(0xFF09265E)
+
+internal val EmergencyTextSecondary = Color(0xFF53617E)
 
 internal val EmergencyWhite = Color(0xFFFFFFFF)
 
-internal val EmergencyBackground = Color(0xFFF7F5F0)
+internal val EmergencyBackground = Color(0xFFF0F7FD)
 
-internal val EmergencyOutline = Color(0xFFDADDD4)
+internal val EmergencyOutline = Color(0xFFB9CDE5)
 
 @Composable
 internal fun EmergencyAppearance(content: @Composable () -> Unit) {
@@ -49,10 +53,10 @@ internal fun EmergencyAppearance(content: @Composable () -> Unit) {
     }
     val colors =
         lightColorScheme(
-            primary = EmergencyGreen,
+            primary = EmergencyBlue,
             onPrimary = Color.White,
-            primaryContainer = EmergencyGreenLight,
-            onPrimaryContainer = Color(0xFF203F30),
+            primaryContainer = EmergencyBlueLight,
+            onPrimaryContainer = Color(0xFF0A2C68),
             secondary = EmergencyAmber,
             secondaryContainer = EmergencyAmberLight,
             onSecondaryContainer = Color(0xFF5D3700),

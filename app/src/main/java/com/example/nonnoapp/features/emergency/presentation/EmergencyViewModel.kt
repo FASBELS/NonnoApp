@@ -36,6 +36,12 @@ data class EmergencyUiState(
 )
 
 enum class EmergencySection {
+    PEOPLE_MENU,
+    GROUPS,
+    CONFIG_MENU,
+    MESSAGE,
+    ADDRESS,
+    PHONE,
     HOME,
     PREPARATION,
     CONTACTS,

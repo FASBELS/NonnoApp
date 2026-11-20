@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -76,9 +77,9 @@ internal fun EmergencyHomeScreen(
             showPermissionRationale = true
         }
     }
-    val recipients = selectedEmergencyRecipients(state.contacts, state.groups).size
+    val recipients = selectedEmergencyRecipients(state.contacts, state.groups)
     var showOfficialCalls by rememberSaveable { mutableStateOf(false) }
-    val prepared = state.preparationSteps().all { it.complete }
+    val basicReady = state.preparationSteps().take(3).all { it.complete }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(EmergencyBackground),
@@ -95,18 +96,29 @@ internal fun EmergencyHomeScreen(
         }
         item("sos") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
+                if (recipients.isNotEmpty()) {
+                    Text("Avisarás a", style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+                    Text(
+                        recipients.take(2).joinToString { it.nombre } +
+                            if (recipients.size > 2) " y ${recipients.size - 2} personas más" else "",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
                 Button(
                     onClick = activate,
                     enabled = !state.isActivating && state.alertState.alerta?.enProceso != true,
                     modifier =
                         Modifier.fillMaxWidth().heightIn(min = 112.dp).semantics {
-                            contentDescription = "Pedir ayuda por mensaje SMS, SOS"
+                            contentDescription = if (basicReady) "Pedir ayuda por mensaje SMS, SOS" else "Preparar mi ayuda, sin enviar mensajes"
                         },
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(24.dp),
                     colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = EmergencyRed,
+                            containerColor = if (basicReady) EmergencyRed else EmergencyBlue,
                             disabledContainerColor = EmergencyOutline,
                             disabledContentColor = EmergencyTextSecondary,
                         ),
@@ -116,19 +128,21 @@ internal fun EmergencyHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        Text("SOS", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        EmergencyIcon(if (basicReady) EmergencySymbol.MESSAGE else EmergencySymbol.CONTACT,
+                            Modifier.size(32.dp), tint = androidx.compose.ui.graphics.Color.White)
                         Column(Modifier.weight(1f)) {
                             Text(
                                 when {
                                     state.isActivating -> "Enviando aviso…"
                                     state.alertState.alerta?.enProceso == true ->
                                         "Alerta en proceso"
+                                    !basicReady -> "Preparar mi ayuda"
                                     else -> "Pedir ayuda"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                "Enviar mensaje de ayuda",
+                                if (basicReady) "Enviar mensaje de ayuda" else "Elige personas y guarda tus datos",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -136,9 +150,8 @@ internal fun EmergencyHomeScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    if (recipients > 0)
-                        "Se avisará a $recipients ${if (recipients == 1) "contacto seleccionado" else "contactos seleccionados"}."
-                    else "Antes de usarlo, elige a quién avisar en Preparar mi ayuda.",
+                    if (basicReady) "Envía tu mensaje y domicilio por SMS."
+                    else "Preparar tus datos no envía mensajes.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = EmergencyTextSecondary,
                 )
@@ -164,10 +177,37 @@ internal fun EmergencyHomeScreen(
                         else onNavigate(EmergencySection.CONTACTS)
                     }
                 }
+            }
+        }
+        item("preparation") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+                Text("Preparar mi ayuda", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(12.dp))
+                Surface(color = EmergencyWhite, shape = RoundedCornerShape(16.dp)) {
+                    Column {
+                        EmergencyActionRow(EmergencySymbol.GROUP, "Personas y grupos",
+                            "Añadir contactos y elegir a quién avisar") { onNavigate(EmergencySection.PEOPLE_MENU) }
+                        HorizontalDivider(color = EmergencyOutline)
+                        EmergencyActionRow(EmergencySymbol.MESSAGE, "Mensaje y domicilio",
+                            "Qué enviar y dónde encontrarte") { onNavigate(EmergencySection.CONFIG_MENU) }
+                    }
+                }
+                TextButton(onClick = { onNavigate(EmergencySection.PREPARATION) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    EmergencyIcon(EmergencySymbol.CHECK, tint = EmergencyBlue)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Comprobar mi preparación")
+                }
+            }
+        }
+        item("official-toggle") {
+            Column(Modifier.padding(horizontal = 24.dp)) {
                 OutlinedButton(
                     onClick = { showOfficialCalls = !showOfficialCalls },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp),
                 ) {
+                    EmergencyIcon(EmergencySymbol.PHONE, tint = EmergencyBlue)
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         if (showOfficialCalls) "Ocultar números de emergencia"
                         else "Servicios de emergencia",
@@ -201,34 +241,15 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-        item("preparation") {
-            Column(
-                Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    if (prepared) "Tu ayuda está preparada" else "Prepara tu ayuda en 3 pasos",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    if (prepared)
-                        "Se avisará a: ${selectedEmergencyRecipients(state.contacts, state.groups).joinToString { it.nombre }}."
-                    else
-                        "Elige una persona y guarda el mensaje que recibirá cuando necesites ayuda.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EmergencyTextSecondary,
-                )
-                Button(
-                    onClick = { onNavigate(EmergencySection.PREPARATION) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) {
-                    Text(if (prepared) "Revisar mis datos" else "Preparar mi ayuda")
-                }
+        item("history") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
                 TextButton(
                     onClick = { onNavigate(EmergencySection.HISTORY) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
-                    Text("Ver mensajes enviados")
+                    EmergencyIcon(EmergencySymbol.HISTORY, tint = EmergencyBlue)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Avisos anteriores")
                 }
             }
         }
