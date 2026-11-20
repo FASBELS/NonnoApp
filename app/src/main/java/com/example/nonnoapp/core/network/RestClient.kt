@@ -1,12 +1,14 @@
 package com.example.nonnoapp.core.network
 
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 class HttpStatusException(val status: Int) : IOException("HTTP $status")
 
@@ -28,7 +30,7 @@ class RestClient(
         body: String? = null,
         authenticated: Boolean = true,
     ): String =
-        withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { continuation ->
             require(path.startsWith('/') && !path.startsWith("//"))
             val sessionToken =
                 if (authenticated) {
@@ -43,9 +45,24 @@ class RestClient(
                     .header("Accept", "application/json")
                     .method(method, data)
             sessionToken?.let { builder.header("Authorization", "Bearer $it") }
-            client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) throw HttpStatusException(response.code)
-                response.body?.string().orEmpty()
-            }
+            val call = client.newCall(builder.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWith(Result.failure(e))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val result = runCatching {
+                            response.use {
+                                if (!it.isSuccessful) throw HttpStatusException(it.code)
+                                it.body?.string().orEmpty()
+                            }
+                        }
+                        continuation.resumeWith(result)
+                    }
+                },
+            )
         }
 }

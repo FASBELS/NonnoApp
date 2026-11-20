@@ -77,6 +77,10 @@
     <string name="adulto_confirmada">Tu solicitud fue enviada correctamente.</string>
     <string name="adulto_ubicacion_lista">Ubicación del dispositivo añadida a la solicitud.</string>
     <string name="adulto_ubicacion_error">No pudimos obtener la ubicación. Activa la ubicación del dispositivo, revisa el permiso y vuelve a intentarlo.</string>
+    <string name="adulto_permiso_ubicacion_denegado">Ubicación sin permiso. Para enviar la solicitud, permite que NONNO obtenga tu ubicación.</string>
+    <string name="adulto_conceder_permiso_ubicacion">Conceder permiso de ubicación</string>
+    <string name="adulto_reintentar_ubicacion">Volver a obtener ubicación</string>
+    <string name="adulto_ajustes_permiso_ubicacion">Abrir permisos en Ajustes</string>
     <string name="adulto_emergencia">Mis contactos de emergencia</string>
     <string name="adulto_calificar">Calificar el apoyo recibido</string>
 <string name="adulto_recordatorio_guardado">Recordatorio guardado. Revisa los permisos de alarma de tu agenda.</string>

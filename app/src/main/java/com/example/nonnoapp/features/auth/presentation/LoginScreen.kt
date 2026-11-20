@@ -50,6 +50,7 @@ fun LoginScreen(
     onRegisterClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    authenticating: Boolean = false,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -157,6 +158,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
+                enabled = !authenticating,
                 onClick = {
                     submitted = true
 
@@ -175,7 +177,10 @@ fun LoginScreen(
                     ),
             ) {
                 Text(
-                    text = stringResource(R.string.sign_in_action),
+                    text =
+                        stringResource(
+                            if (authenticating) R.string.sign_in_progress else R.string.sign_in_action,
+                        ),
                     modifier = Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,

@@ -17,6 +17,7 @@
 
     <string name="login_description">Ingresa tus datos para continuar</string>
     <string name="sign_in_action">Ingresar</string>
+    <string name="sign_in_progress">Iniciando sesión…</string>
     <string name="go_to_register">¿No tienes una cuenta? Regístrate</string>
 
     <string name="register_description">Completa tus datos para comenzar</string>

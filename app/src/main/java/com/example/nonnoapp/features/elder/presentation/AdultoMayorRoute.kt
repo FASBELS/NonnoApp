@@ -1,7 +1,12 @@
 package com.example.nonnoapp.features.elder.presentation
 
 import android.Manifest
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -57,9 +63,22 @@ fun AdultoMayorRoute(
     val recordatorios by viewModel.recordatorios.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val activity = remember(context) {
+        generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+    }
     val scope = rememberCoroutineScope()
     var localizando by remember { mutableStateOf(false) }
     var ubicacionJob by remember { mutableStateOf<Job?>(null) }
+    var permisoDenegado by rememberSaveable { mutableStateOf(false) }
+    var ofrecerAjustes by rememberSaveable { mutableStateOf(false) }
+    fun tienePermisoUbicacion() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+
     fun obtenerUbicacion() {
         if (!viewModel.ui.value.formulario.consentimiento || localizando) return
         val borrador = viewModel.borradorId
@@ -97,26 +116,49 @@ fun AdultoMayorRoute(
             else if (!permitido) viewModel.mensaje(R.string.adulto_permiso_microfono)
         }
     val ubicacion =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            permisos ->
-            if (permisos.values.any { it }) obtenerUbicacion()
-            else viewModel.mensaje(R.string.adulto_ubicacion_error)
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permisos ->
+            permisoDenegado = !tienePermisoUbicacion()
+            ofrecerAjustes =
+                permisoDenegado && permisos.isNotEmpty() &&
+                    activity?.let {
+                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                            it,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ) && !ActivityCompat.shouldShowRequestPermissionRationale(
+                            it,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        )
+                    } == true
+            if (!permisoDenegado) obtenerUbicacion()
+        }
+    val ajustesUbicacion =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (tienePermisoUbicacion()) {
+                permisoDenegado = false
+                ofrecerAjustes = false
+                obtenerUbicacion()
+            }
         }
     fun solicitarUbicacion() {
-        if (
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-            ) == PackageManager.PERMISSION_GRANTED
-        )
+        if (tienePermisoUbicacion()) {
+            permisoDenegado = false
+            ofrecerAjustes = false
             obtenerUbicacion()
-        else
+        } else if (ofrecerAjustes) {
+            ajustesUbicacion.launch(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null),
+                ),
+            )
+        } else {
             ubicacion.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_COARSE_LOCATION,
                     Manifest.permission.ACCESS_FINE_LOCATION,
                 ),
             )
+        }
     }
     LaunchedEffect(ui.pantalla, ui.formulario.consentimiento) {
         if (
@@ -244,6 +286,8 @@ fun AdultoMayorRoute(
                                         if (permitido) solicitarUbicacion()
                                     },
                                     onUbicacion = ::solicitarUbicacion,
+                                    permisoUbicacionDenegado = permisoDenegado,
+                                    permisoUbicacionEnAjustes = ofrecerAjustes,
                                     localizando = localizando,
                                     onCancelar = viewModel::cancelarGrabacion,
                                     volver = ::volver,
