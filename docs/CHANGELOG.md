@@ -1,5 +1,10 @@
 ## 2026-11-20 — Correcciones de inicio de sesión y permiso de ubicación
 
+- En la solicitud del adulto mayor, si la ubicación actual no llega o falla, el formulario mantiene un aviso visible junto al botón para volver a intentarlo. El aviso explica que no se obtuvo la ubicación y, si existe, recuerda la alternativa de elegir Mi casa.
+- Ampliado de 10 a 20 segundos el tiempo máximo para obtener la ubicación actual. El resultado puede variar según la disponibilidad de señal y ubicación del dispositivo, especialmente al aire libre o dentro de edificios.
+- La confirmación de solicitud ya no muestra el aviso redundante de «Aún no fue enviada» inmediatamente después de guardar. Distingue entre solicitud pendiente, envío en curso, reintento/error y confirmación del servidor, evitando presentar como desconectado el tiempo breve previo a la sincronización.
+- Verificación: `:app:assembleDebug` compiló correctamente con la corrección de sincronización; APK instalada en el Redmi 13 por ADB conservando los datos existentes, y la actividad principal abrió correctamente.
+
 - El botón de ingreso muestra «Iniciando sesión…» y bloquea envíos duplicados mientras espera. Al recibir una respuesta válida, la app guarda la sesión y abre el inicio del rol en el mismo intento.
 - El acceso tiene un límite de ocho segundos y muestra un aviso de conexión que permite reintentar. La petición de inicio de sesión se cancela si la pantalla se cierra o la app pasa a segundo plano mientras espera.
 - En el formulario del adulto mayor, una denegación de ubicación muestra una explicación y permite volver a solicitar el permiso. Si Android deja de mostrar su diálogo, el formulario ofrece abrir los permisos de NONNO en Ajustes. Al volver con el permiso concedido, se intenta obtener la ubicación.

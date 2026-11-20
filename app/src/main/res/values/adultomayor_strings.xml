@@ -21,7 +21,6 @@
     <string name="adulto_audio_corto">No se pudo conservar la grabación. Habla durante al menos un segundo y vuelve a intentarlo.</string>
     <string name="adulto_audio_ausente">Esta nota de voz no está disponible. Vuelve a grabarla o escribe tu solicitud.</string>
     <string name="adulto_grabacion_interrumpida">Se detuvo la grabación al salir. La toma incompleta no se guardó.</string>
-    <string name="adulto_guardada_exito">Solicitud guardada en este teléfono. Aún no fue enviada.</string>
     <string name="adulto_error_guardar">No pudimos guardar. Tus datos siguen aquí; vuelve a intentarlo.</string>
     <string name="adulto_error_accion">No pudimos realizar el cambio. Revisa el estado e inténtalo otra vez.</string>
     <string name="adulto_cancelada_exito">La solicitud quedó cancelada.</string>
@@ -77,7 +76,30 @@
     <string name="adulto_confirmada">Tu solicitud fue enviada correctamente.</string>
     <string name="adulto_ubicacion_lista">Ubicación del dispositivo añadida a la solicitud.</string>
     <string name="adulto_ubicacion_error">No pudimos obtener la ubicación. Activa la ubicación del dispositivo, revisa el permiso y vuelve a intentarlo.</string>
+    <string name="adulto_ubicacion_error_con_casa">No pudimos obtener tu ubicación actual. Si estás en casa, puedes elegir Mi casa.</string>
+    <string name="adulto_ubicacion_no_obtenida">No pudimos obtener tu ubicación. Revisa que la ubicación del teléfono esté activada y vuelve a intentarlo.</string>
+    <string name="adulto_ubicacion_no_obtenida_con_casa">No pudimos obtener tu ubicación actual. Vuelve a intentarlo o elige Mi casa si estás allí.</string>
+    <string name="adulto_ubicacion_elegir">¿Dónde necesitas ayuda?</string>
+    <string name="adulto_ubicacion_actual">Mi ubicación actual</string>
+    <string name="adulto_mi_casa">Mi casa</string>
+    <string name="adulto_casa_configurar">Configurar mi casa</string>
+    <string name="adulto_casa_editar">Editar mi casa</string>
+    <string name="adulto_casa_ayuda">Guarda la ubicación de tu casa para usarla cuando pidas ayuda desde allí.</string>
+    <string name="adulto_casa_elegir_mapa">Elegir en el mapa</string>
+    <string name="adulto_casa_cambiar_punto">Cambiar punto en el mapa</string>
+    <string name="adulto_casa_punto_elegido">Ya elegiste un punto en el mapa.</string>
+    <string name="adulto_casa_elegir_ubicacion">Ubica tu casa</string>
+    <string name="adulto_casa_mapa_ayuda">Busca tu dirección o toca el mapa para indicar dónde está tu casa.</string>
+    <string name="adulto_casa_usar_punto">Confirmar este lugar</string>
+    <string name="adulto_casa_referencia">Referencia (opcional)</string>
+    <string name="adulto_casa_guardar">Guardar mi casa</string>
+    <string name="adulto_casa_cancelar">Cancelar</string>
+    <string name="adulto_casa_error">No pudimos guardar la ubicación. Vuelve a intentarlo.</string>
+    <string name="adulto_casa_error_carga">No pudimos leer la ubicación guardada de tu casa. Puedes volver a configurarla.</string>
+    <string name="adulto_casa_consentimiento">Autorizo compartir la ubicación de mi casa para esta solicitud.</string>
+    <string name="adulto_casa_ubicacion_lista">La ubicación de tu casa está lista para esta solicitud.</string>
     <string name="adulto_permiso_ubicacion_denegado">Ubicación sin permiso. Para enviar la solicitud, permite que NONNO obtenga tu ubicación.</string>
+    <string name="adulto_permiso_ubicacion_denegado_con_casa">Permite el acceso a tu ubicación actual o elige Mi casa si necesitas ayuda allí.</string>
     <string name="adulto_conceder_permiso_ubicacion">Conceder permiso de ubicación</string>
     <string name="adulto_reintentar_ubicacion">Volver a obtener ubicación</string>
     <string name="adulto_ajustes_permiso_ubicacion">Abrir permisos en Ajustes</string>
@@ -85,5 +107,5 @@
     <string name="adulto_calificar">Calificar el apoyo recibido</string>
 <string name="adulto_recordatorio_guardado">Recordatorio guardado. Revisa los permisos de alarma de tu agenda.</string>
 <string name="adulto_recordatorio_eliminado">Recordatorio eliminado y alarma cancelada.</string>
-<string name="adulto_ubicacion_requerida">Obtén la ubicación del dispositivo antes de enviar.</string>
+    <string name="adulto_ubicacion_requerida">Añade una ubicación antes de enviar.</string>
 </resources>

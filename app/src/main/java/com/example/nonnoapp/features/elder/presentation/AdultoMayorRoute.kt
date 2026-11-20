@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.nonnoapp.R
+import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
 import com.example.nonnoapp.features.elder.domain.EstadoSincronizacion
 import com.example.nonnoapp.features.elder.domain.EstadoSolicitud
@@ -57,6 +58,8 @@ fun AdultoMayorRoute(
     viewModel: AdultoMayorViewModel,
     nombre: String,
     integraciones: IntegracionesAdulto = IntegracionesAdulto(),
+    casa: CasaGuardada? = null,
+    onConfigurarCasa: (() -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val solicitudes by viewModel.solicitudes.collectAsStateWithLifecycle()
@@ -71,6 +74,7 @@ fun AdultoMayorRoute(
     val scope = rememberCoroutineScope()
     var localizando by remember { mutableStateOf(false) }
     var ubicacionJob by remember { mutableStateOf<Job?>(null) }
+    var falloUbicacionActual by rememberSaveable { mutableStateOf(false) }
     var permisoDenegado by rememberSaveable { mutableStateOf(false) }
     var ofrecerAjustes by rememberSaveable { mutableStateOf(false) }
     fun tienePermisoUbicacion() =
@@ -80,22 +84,38 @@ fun AdultoMayorRoute(
                 PackageManager.PERMISSION_GRANTED
 
     fun obtenerUbicacion() {
-        if (!viewModel.ui.value.formulario.consentimiento || localizando) return
+        val form = viewModel.ui.value.formulario
+        if (!form.consentimiento || form.enCasa || localizando) return
         val borrador = viewModel.borradorId
+        falloUbicacionActual = false
         localizando = true
         ubicacionJob = scope.launch {
             try {
                 val lugar = UbicacionApoyo(context).obtener()
-                if (
-                    viewModel.borradorId == borrador && viewModel.ui.value.formulario.consentimiento
-                ) {
-                    if (lugar == null) viewModel.mensaje(R.string.adulto_ubicacion_error)
-                    else viewModel.ubicacion(lugar.first, lugar.second)
+                val actual = viewModel.ui.value.formulario
+                if (viewModel.borradorId == borrador && actual.consentimiento && !actual.enCasa) {
+                    if (lugar == null) {
+                        falloUbicacionActual = true
+                        viewModel.mensaje(
+                            if (casa == null) R.string.adulto_ubicacion_error
+                            else R.string.adulto_ubicacion_error_con_casa,
+                        )
+                    } else {
+                        falloUbicacionActual = false
+                        viewModel.ubicacion(lugar.first, lugar.second)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                viewModel.mensaje(R.string.adulto_ubicacion_error)
+                val actual = viewModel.ui.value.formulario
+                if (viewModel.borradorId == borrador && actual.consentimiento && !actual.enCasa) {
+                    falloUbicacionActual = true
+                    viewModel.mensaje(
+                        if (casa == null) R.string.adulto_ubicacion_error
+                        else R.string.adulto_ubicacion_error_con_casa,
+                    )
+                }
             } finally {
                 localizando = false
             }
@@ -140,6 +160,8 @@ fun AdultoMayorRoute(
             }
         }
     fun solicitarUbicacion() {
+        if (viewModel.ui.value.formulario.enCasa) return
+        falloUbicacionActual = false
         if (tienePermisoUbicacion()) {
             permisoDenegado = false
             ofrecerAjustes = false
@@ -160,9 +182,10 @@ fun AdultoMayorRoute(
             )
         }
     }
-    LaunchedEffect(ui.pantalla, ui.formulario.consentimiento) {
+    LaunchedEffect(ui.pantalla, ui.formulario.consentimiento, ui.formulario.enCasa) {
         if (
             !ui.formulario.consentimiento ||
+                ui.formulario.enCasa ||
                 ui.pantalla !in setOf(Pantalla.FORMULARIO, Pantalla.REVISION)
         ) {
             ubicacionJob?.cancel()
@@ -283,12 +306,17 @@ fun AdultoMayorRoute(
                                     },
                                     consentimiento = { permitido ->
                                         viewModel.consentimiento(permitido)
-                                        if (permitido) solicitarUbicacion()
+                                        if (permitido && !ui.formulario.enCasa) solicitarUbicacion()
                                     },
                                     onUbicacion = ::solicitarUbicacion,
+                                    casa = casa,
+                                    onMiCasa = viewModel::usarMiCasa,
+                                    onUbicacionActual = viewModel::usarUbicacionActual,
+                                    falloUbicacionActual = falloUbicacionActual,
+                                    onConfigurarCasa = onConfigurarCasa,
                                     permisoUbicacionDenegado = permisoDenegado,
                                     permisoUbicacionEnAjustes = ofrecerAjustes,
-                                    localizando = localizando,
+                                    localizando = localizando && !ui.formulario.enCasa,
                                     onCancelar = viewModel::cancelarGrabacion,
                                     volver = ::volver,
                                 )
