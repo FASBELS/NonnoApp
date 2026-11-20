@@ -9,8 +9,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -140,6 +142,8 @@ internal fun VolunteerHomeContent(
     Column(modifier.fillMaxSize().background(colors.background)) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val peekHeight = minOf(184.dp, maxHeight * 0.30f)
+            val minMapHeight = minOf(160.dp, maxHeight * 0.25f)
+            val maxHeaderHeight = (maxHeight - peekHeight - minMapHeight).coerceAtLeast(0.dp)
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
                 modifier = Modifier.fillMaxSize(),
@@ -240,6 +244,8 @@ internal fun VolunteerHomeContent(
                 Column(Modifier.fillMaxSize().padding(bottom = peekHeight)) {
                     Column(
                         Modifier.fillMaxWidth()
+                            .heightIn(max = maxHeaderHeight)
+                            .verticalScroll(rememberScrollState())
                             .then(
                                 if (sheetState.currentValue == SheetValue.Expanded)
                                     Modifier.clearAndSetSemantics {}

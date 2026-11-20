@@ -54,8 +54,10 @@ class RecordatoriosRepository(context: Context, val owner: String) {
                 RecordatorioValidator.validar(titulo, fecha)?.let {
                     throw IllegalArgumentException(it)
                 }
-                if (id != null)
-                    check(dao.buscar(id, owner) != null) { "El recordatorio ya no existe." }
+                if (id != null) {
+                    val existente = requireNotNull(dao.buscar(id, owner)) { "El recordatorio ya no existe." }
+                    require(existente.puedeEditar()) { "El recordatorio ya venció y solo puede eliminarse." }
+                }
                 val row =
                     Recordatorio(
                         id ?: UUID.randomUUID().toString(),

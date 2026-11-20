@@ -1,6 +1,6 @@
 package com.example.nonnoapp.features.auth.presentation
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,78 +41,83 @@ fun WelcomeScreen(
     val blue = MaterialTheme.colorScheme.primary
 
     AuthBackground(modifier = modifier) {
-        Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            NonnoLogo(size = 200.dp)
-
-            Spacer(modifier = Modifier.height(40.dp))
-
-            Text(
-                text = stringResource(R.string.welcome_description),
-                modifier = Modifier.widthIn(max = 400.dp),
-                color = navy,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            OutlinedButton(
-                onClick = onEmergencyClick,
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828)),
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val topSpace = (maxHeight - 684.dp).coerceIn(24.dp, 184.dp)
+            Column(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, top = topSpace, end = 24.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                NonnoLogo(size = 200.dp)
+
+                Spacer(modifier = Modifier.height(40.dp))
+
                 Text(
-                    stringResource(R.string.emergency_core_open),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = stringResource(R.string.welcome_description),
+                    modifier = Modifier.widthIn(max = 400.dp),
+                    color = navy,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 39.sp),
+                    textAlign = TextAlign.Center,
                 )
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-            Button(
-                onClick = onLoginClick,
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = blue,
+                Button(
+                    onClick = onEmergencyClick,
+                    modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 64.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE51C1C),
                         contentColor = Color.White,
                     ),
-            ) {
-                Text(
-                    text = stringResource(R.string.login_action),
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+                ) {
+                    Text(
+                        stringResource(R.string.emergency_core_open),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-            OutlinedButton(
-                onClick = onRegisterClick,
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors =
-                    ButtonDefaults.outlinedButtonColors(
-                        contentColor = navy,
-                    ),
-            ) {
-                Text(
-                    text = stringResource(R.string.register_action),
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Button(
+                    onClick = onLoginClick,
+                    modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 64.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = blue,
+                            contentColor = Color.White,
+                        ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.login_action),
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedButton(
+                    onClick = onRegisterClick,
+                    modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 64.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            contentColor = navy,
+                        ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.register_action),
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

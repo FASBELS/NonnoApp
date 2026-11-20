@@ -15,7 +15,9 @@ data class Recordatorio(
     val fechaLocal: String,
     val instante: Long,
     val avisado: Boolean = false,
-)
+) {
+    fun puedeEditar(ahora: Long = System.currentTimeMillis()): Boolean = !avisado && instante > ahora
+}
 
 object RecordatorioValidator {
     fun validar(

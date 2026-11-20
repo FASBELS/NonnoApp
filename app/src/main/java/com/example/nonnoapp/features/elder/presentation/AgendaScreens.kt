@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -42,6 +45,7 @@ import com.example.nonnoapp.features.elder.reminders.fechaLegible
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun AgendaMenuScreen(recordatorios: () -> Unit, solicitudes: () -> Unit) {
@@ -60,7 +64,7 @@ internal fun AgendaMenuScreen(recordatorios: () -> Unit, solicitudes: () -> Unit
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         AgendaTile(
-            "Mi agenda",
+            "Mis recordatorios",
             "Ver y crear mis recordatorios",
             R.drawable.adulto_agenda,
             recordatorios,
@@ -121,9 +125,17 @@ internal fun RecordatoriosScreen(
     restaurar: () -> Unit,
 ) {
     var borrar by remember { mutableStateOf<Recordatorio?>(null) }
-    val ahora = System.currentTimeMillis()
-    val pendientes = rows.filter { !it.avisado && it.instante > ahora }
-    val anteriores = rows.filter { it !in pendientes }.sortedByDescending { it.instante }
+    var ahora by remember(rows) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(rows) {
+        while (true) {
+            val actual = System.currentTimeMillis()
+            ahora = actual
+            val siguiente = rows.filter { it.puedeEditar(actual) }.minOfOrNull { it.instante }
+                ?: break
+            delay(siguiente - actual)
+        }
+    }
+    val (pendientes, anteriores) = rows.partition { it.puedeEditar(ahora) }
     Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -133,7 +145,7 @@ internal fun RecordatoriosScreen(
         ) {
             item {
                 Text(
-                    "Mi agenda",
+                    "Mis recordatorios",
                     Modifier.fillMaxWidth().semantics { heading() },
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleLarge,
@@ -159,7 +171,7 @@ internal fun RecordatoriosScreen(
                     )
                 }
             items(pendientes, key = { it.id }) { row ->
-                RecordatorioCard(row, false, { editar(row.id) }, { borrar = row })
+                RecordatorioCard(row, { if (row.puedeEditar()) editar(row.id) }, { borrar = row })
             }
             if (anteriores.isNotEmpty())
                 item {
@@ -169,8 +181,8 @@ internal fun RecordatoriosScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-            items(anteriores, key = { it.id }) { row ->
-                RecordatorioCard(row, true, { editar(row.id) }, { borrar = row })
+            items(anteriores.sortedByDescending { it.instante }, key = { it.id }) { row ->
+                RecordatorioCard(row, null, { borrar = row })
             }
         }
         if (disponible)
@@ -189,25 +201,15 @@ internal fun RecordatoriosScreen(
             }
     }
     borrar?.let { row ->
-        AlertDialog(
-            onDismissRequest = { borrar = null },
-            title = { Text("¿Eliminar recordatorio?") },
-            text = { Text("Se eliminará «${row.titulo}» y se cancelará su alarma.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        eliminar(row.id)
-                        borrar = null
-                    },
-                    modifier = Modifier.heightIn(min = 56.dp),
-                ) {
-                    Text("Sí, eliminar", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { borrar = null }, modifier = Modifier.heightIn(min = 56.dp)) {
-                    Text("Conservar")
-                }
+        DialogoDestructivo(
+            titulo = "¿Eliminar recordatorio?",
+            mensaje = "Se eliminará «${row.titulo}» y se cancelará su alarma.",
+            conservar = "Conservar",
+            confirmar = "Eliminar",
+            onDismiss = { borrar = null },
+            onConfirm = {
+                eliminar(row.id)
+                borrar = null
             },
         )
     }
@@ -216,8 +218,7 @@ internal fun RecordatoriosScreen(
 @Composable
 private fun RecordatorioCard(
     row: Recordatorio,
-    anterior: Boolean,
-    editar: () -> Unit,
+    editar: (() -> Unit)?,
     eliminar: () -> Unit,
 ) {
     Card(
@@ -237,23 +238,31 @@ private fun RecordatorioCard(
                     Text(row.fechaLegible(), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (anterior)
+            if (editar == null) {
                 Text(
                     if (row.avisado) "Fecha cumplida" else "Fecha pasada",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            if (LocalDensity.current.fontScale > 1.3f) {
+                Button(
+                    onClick = eliminar,
+                    colors = coloresCancelar(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                ) {
+                    Text("Eliminar")
+                }
+            } else if (LocalDensity.current.fontScale > 1.3f) {
                 OutlinedButton(
                     onClick = editar,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     Text("Editar")
                 }
-                TextButton(
+                Button(
                     onClick = eliminar,
+                    colors = coloresCancelar(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
-                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                    Text("Eliminar")
                 }
             } else
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,11 +272,13 @@ private fun RecordatorioCard(
                     ) {
                         Text("Editar")
                     }
-                    TextButton(
+                    Button(
                         onClick = eliminar,
+                        colors = coloresCancelar(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) {
-                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                        Text("Eliminar")
                     }
                 }
         }
@@ -603,7 +614,18 @@ private fun android.app.AlertDialog.colorearAcciones(): android.app.AlertDialog 
         getButton(android.content.DialogInterface.BUTTON_POSITIVE)
             ?.setTextColor(ApoyoColors.Confirmar.toArgb())
         getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
-            ?.setTextColor(ApoyoColors.Destructivo.toArgb())
+            ?.apply {
+                val fondo = GradientDrawable().apply {
+                    setColor(ApoyoColors.Destructivo.toArgb())
+                    cornerRadius = 20 * resources.displayMetrics.density
+                }
+                background = RippleDrawable(
+                    ColorStateList.valueOf(Color.White.copy(alpha = 0.24f).toArgb()),
+                    fondo,
+                    null,
+                )
+                setTextColor(Color.White.toArgb())
+            }
     }
     return this
 }
