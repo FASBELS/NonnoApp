@@ -3,6 +3,8 @@ package com.example.nonnoapp.features.elder.presentation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.R
+import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.domain.ErrorCampo
 import com.example.nonnoapp.features.elder.domain.SolicitudValidator
 
@@ -39,6 +42,11 @@ internal fun SolicitudFormScreen(
     onEscuchar: () -> Unit,
     consentimiento: (Boolean) -> Unit,
     onUbicacion: () -> Unit,
+    casa: CasaGuardada?,
+    onMiCasa: (CasaGuardada) -> Unit,
+    onUbicacionActual: () -> Unit,
+    falloUbicacionActual: Boolean,
+    onConfigurarCasa: (() -> Unit)?,
     permisoUbicacionDenegado: Boolean,
     permisoUbicacionEnAjustes: Boolean,
     localizando: Boolean,
@@ -225,12 +233,44 @@ internal fun SolicitudFormScreen(
                         )
                     }
                 item {
+                    Text(
+                        stringResource(R.string.adulto_ubicacion_elegir),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (casa != null || form.enCasa) {
+                            OpcionDeUbicacion(
+                                titulo = stringResource(R.string.adulto_mi_casa),
+                                detalle = if (form.enCasa) form.referencia else casa?.referencia.orEmpty(),
+                                seleccionada = form.enCasa,
+                                habilitada = casa != null && !ui.guardando,
+                                onClick = { casa?.let(onMiCasa) },
+                            )
+                        }
+                        OpcionDeUbicacion(
+                            titulo = stringResource(R.string.adulto_ubicacion_actual),
+                            seleccionada = !form.enCasa,
+                            habilitada = !ui.guardando,
+                            onClick = onUbicacionActual,
+                        )
+                    }
+                    if (casa == null && !form.enCasa && onConfigurarCasa != null) {
+                        OutlinedButton(
+                            onClick = onConfigurarCasa,
+                            enabled = !ui.guardando,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) { Text(stringResource(R.string.adulto_casa_configurar)) }
+                    }
                     Row(
                         Modifier.fillMaxWidth()
                             .heightIn(min = 64.dp)
                             .toggleable(
                                 form.consentimiento,
-                                enabled = !ui.guardando && !localizando,
+                                enabled = !ui.guardando,
                                 role = Role.Checkbox,
                                 onValueChange = consentimiento,
                             )
@@ -242,7 +282,10 @@ internal fun SolicitudFormScreen(
                             Checkbox(checked = form.consentimiento, onCheckedChange = null)
                         }
                         Text(
-                            stringResource(R.string.adulto_consentimiento),
+                            stringResource(
+                                if (form.enCasa) R.string.adulto_casa_consentimiento
+                                else R.string.adulto_consentimiento,
+                            ),
                             Modifier.weight(1f).padding(top = 8.dp),
                         )
                     }
@@ -253,12 +296,33 @@ internal fun SolicitudFormScreen(
                             "Obteniendo ubicación…",
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
-                    else if (form.latitud != null && form.longitud != null)
+                    else if (form.enCasa && form.consentimiento)
+                        Text(
+                            stringResource(R.string.adulto_casa_ubicacion_lista),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    else if (!form.enCasa && form.latitud != null && form.longitud != null)
                         Text(stringResource(R.string.adulto_ubicacion_lista))
                     else if (form.consentimiento) {
+                        if (falloUbicacionActual) {
+                            Text(
+                                stringResource(
+                                    if (casa == null) R.string.adulto_ubicacion_no_obtenida
+                                    else R.string.adulto_ubicacion_no_obtenida_con_casa,
+                                ),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Assertive
+                                },
+                            )
+                        }
                         if (permisoUbicacionDenegado) {
                             Text(
-                                stringResource(R.string.adulto_permiso_ubicacion_denegado),
+                                stringResource(
+                                    if (casa == null) R.string.adulto_permiso_ubicacion_denegado
+                                    else R.string.adulto_permiso_ubicacion_denegado_con_casa,
+                                ),
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
@@ -319,6 +383,41 @@ internal fun SolicitudFormScreen(
                 ) {
                     Text("Volver")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpcionDeUbicacion(
+    titulo: String,
+    detalle: String = "",
+    seleccionada: Boolean,
+    habilitada: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (seleccionada) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .selectable(
+                    selected = seleccionada,
+                    enabled = habilitada,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RadioButton(selected = seleccionada, onClick = null, enabled = habilitada)
+            Column(Modifier.weight(1f)) {
+                Text(titulo, style = MaterialTheme.typography.titleMedium)
+                if (detalle.isNotBlank()) Text(detalle, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -21,7 +21,7 @@ class UbicacionApoyo(private val context: Context) {
             ) != PackageManager.PERMISSION_GRANTED
         )
             return null
-        return withTimeoutOrNull(10_000) {
+        return withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine { continuation ->
                 val cancellation = CancellationTokenSource()
                 continuation.invokeOnCancellation { cancellation.cancel() }

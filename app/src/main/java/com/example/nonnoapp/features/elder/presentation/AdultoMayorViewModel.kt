@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nonnoapp.R
 import com.example.nonnoapp.features.elder.audio.AudioController
+import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.data.sync.FalloRemoto
 import com.example.nonnoapp.features.elder.data.sync.TipoFalloRemoto
 import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
@@ -52,6 +53,7 @@ data class Formulario(
     val notaVoz: NotaVoz? = null,
     val latitud: Double? = null,
     val longitud: Double? = null,
+    val enCasa: Boolean = false,
 )
 
 data class EstadoUi(
@@ -107,6 +109,7 @@ class AdultoMayorViewModel(
                         },
                         savedState["latitud"],
                         savedState["longitud"],
+                        savedState["enCasa"] ?: false,
                     ),
                 pantalla =
                     savedState.get<String>("pantalla")?.let {
@@ -182,20 +185,55 @@ class AdultoMayorViewModel(
             ),
         )
 
-    fun consentimiento(valor: Boolean) =
+    fun consentimiento(valor: Boolean) {
+        val form = ui.value.formulario
         cambiarFormulario(
-            ui.value.formulario.copy(
+            form.copy(
                 consentimiento = valor,
-                latitud = if (valor) ui.value.formulario.latitud else null,
-                longitud = if (valor) ui.value.formulario.longitud else null,
+                latitud = form.latitud.takeIf { valor || form.enCasa },
+                longitud = form.longitud.takeIf { valor || form.enCasa },
             ),
         )
+    }
 
     val borradorId: String
         get() = operationId
 
-    fun ubicacion(latitud: Double?, longitud: Double?) =
-        cambiarFormulario(ui.value.formulario.copy(latitud = latitud, longitud = longitud))
+    fun usarMiCasa(casa: CasaGuardada) {
+        val form = ui.value.formulario
+        if (form.enCasa) return
+        cambiarFormulario(
+            form.copy(
+                enCasa = true,
+                consentimiento = false,
+                latitud = casa.punto.latitude,
+                longitud = casa.punto.longitude,
+                referencia = casa.referencia,
+            ),
+        )
+    }
+
+    fun usarUbicacionActual() {
+        val form = ui.value.formulario
+        if (form.enCasa) {
+            cambiarFormulario(
+                form.copy(
+                    enCasa = false,
+                    consentimiento = false,
+                    latitud = null,
+                    longitud = null,
+                    referencia = "",
+                ),
+            )
+        }
+    }
+
+    fun ubicacion(latitud: Double?, longitud: Double?) {
+        val form = ui.value.formulario
+        if (!form.enCasa && form.consentimiento) {
+            cambiarFormulario(form.copy(latitud = latitud, longitud = longitud))
+        }
+    }
 
     fun agregarDictado(texto: String) {
         descripcion((ui.value.formulario.descripcion.trim() + " " + texto.trim()).trim())
@@ -230,7 +268,7 @@ class AdultoMayorViewModel(
             propietarioId,
             form.categoria,
             form.descripcion,
-            "",
+            if (form.enCasa) form.referencia else "",
             form.consentimiento,
             form.notaVoz,
             OrigenSolicitud.LOCAL,
@@ -247,6 +285,7 @@ class AdultoMayorViewModel(
         savedState["duracion"] = form.notaVoz?.duracionMs
         savedState["latitud"] = form.latitud
         savedState["longitud"] = form.longitud
+        savedState["enCasa"] = form.enCasa
         mutable.update {
             it.copy(
                 formulario = form,
@@ -293,7 +332,6 @@ class AdultoMayorViewModel(
                 savedState["seleccion"] = guardada.id
                 mutable.update { it.copy(seleccionId = guardada.id) }
                 navegar(Pantalla.GUARDADA)
-                mensaje(R.string.adulto_guardada_exito)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

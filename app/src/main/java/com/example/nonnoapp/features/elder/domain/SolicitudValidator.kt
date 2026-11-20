@@ -55,16 +55,23 @@ object SolicitudValidator {
                         ErrorCampo.TEXTO_INVALIDO
                     input.longitud?.let { !it.isFinite() || it !in -180.0..180.0 } == true ->
                         ErrorCampo.TEXTO_INVALIDO
-                    referencia.isEmpty() && input.latitud != null -> null
-                    referencia.isEmpty() -> ErrorCampo.REFERENCIA_REQUERIDA
-                    referencia.length < 5 -> ErrorCampo.REFERENCIA_CORTA
-                    referencia.length > MAX_REFERENCIA -> ErrorCampo.REFERENCIA_LARGA
-                    tieneControles(referencia) -> ErrorCampo.TEXTO_INVALIDO
-                    else -> null
+                    referencia.isEmpty() && input.latitud == null -> ErrorCampo.REFERENCIA_REQUERIDA
+                    else -> validarReferenciaOpcional(referencia)
                 },
             consentimiento =
                 if (!input.consentimiento) ErrorCampo.CONSENTIMIENTO_REQUERIDO else null,
         )
+    }
+
+    fun validarReferenciaOpcional(valor: String): ErrorCampo? {
+        val referencia = valor.trim()
+        return when {
+            referencia.isEmpty() -> null
+            referencia.length < 5 -> ErrorCampo.REFERENCIA_CORTA
+            referencia.length > MAX_REFERENCIA -> ErrorCampo.REFERENCIA_LARGA
+            tieneControles(referencia) -> ErrorCampo.TEXTO_INVALIDO
+            else -> null
+        }
     }
 
     private fun tieneControles(text: String) = text.any {

@@ -535,9 +535,28 @@ internal fun SolicitudGuardadaScreen(
     inicio: () -> Unit,
     detalle: () -> Unit,
 ) {
-    val confirmada =
-        row?.sincronizacion ==
-            com.example.nonnoapp.features.elder.domain.EstadoSincronizacion.CONFIRMADA
+    val estado = row?.sincronizacion
+    val confirmada = estado == EstadoSincronizacion.CONFIRMADA
+    val titulo =
+        when (estado) {
+            EstadoSincronizacion.CONFIRMADA -> "Tu solicitud fue enviada correctamente"
+            EstadoSincronizacion.ERROR_VALIDACION -> "No se pudo enviar la solicitud"
+            else -> "Solicitud guardada"
+        }
+    val estadoTexto =
+        when (estado) {
+            null, EstadoSincronizacion.PENDIENTE_LOCAL ->
+                "Estamos comprobando el envío. Si falta conexión, se enviará automáticamente al restablecerse."
+            EstadoSincronizacion.EN_PROCESO -> "Estamos enviando la solicitud al servidor."
+            EstadoSincronizacion.ERROR_REINTENTABLE ->
+                "No se pudo enviar todavía. Sigue guardada y se reintentará automáticamente."
+            EstadoSincronizacion.REQUIERE_SESION ->
+                "La solicitud sigue guardada. Inicia sesión nuevamente para completar el envío."
+            EstadoSincronizacion.ERROR_VALIDACION ->
+                "La solicitud sigue guardada en este teléfono, pero el servidor no pudo aceptarla."
+            EstadoSincronizacion.SIMULADA -> "Esta solicitud se guardó en modo de demostración."
+            EstadoSincronizacion.CONFIRMADA -> null
+        }
     Column(
         Modifier.widthIn(max = 600.dp)
             .fillMaxSize()
@@ -557,28 +576,27 @@ internal fun SolicitudGuardadaScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = ApoyoColors.FondoExito,
+                    color =
+                        if (confirmada) ApoyoColors.FondoExito
+                        else MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.size(104.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            "✓",
+                            if (confirmada) "✓" else "…",
                             style = MaterialTheme.typography.headlineLarge,
                             color = ApoyoColors.Confirmar,
                         )
                     }
                 }
-                Text(
-                    if (confirmada) "Tu solicitud fue enviada correctamente"
-                    else "Guardada sin conexión",
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                )
-                if (!confirmada)
+                Text(titulo, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                estadoTexto?.let {
                     Text(
-                        "Se guardó en este teléfono. Se enviará automáticamente cuando vuelva internet.",
+                        it,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                }
                 Button(
                     onClick = inicio,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

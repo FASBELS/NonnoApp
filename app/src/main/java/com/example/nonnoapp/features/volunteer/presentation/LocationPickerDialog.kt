@@ -50,6 +50,7 @@ import com.example.nonnoapp.core.maps.reverseAddress
 import com.example.nonnoapp.features.volunteer.domain.AddressResult
 import com.example.nonnoapp.features.volunteer.domain.PlaceSearchRepository
 import com.example.nonnoapp.features.volunteer.domain.SearchArea
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,6 +62,10 @@ fun LocationPickerDialog(
     onConfirm: (SearchArea) -> Unit,
     placeSearchRepository: PlaceSearchRepository,
     markers: List<MapMarker> = emptyList(),
+    title: String = "Elige la ubicación",
+    instructions: String? = null,
+    confirmLabel: String = "Usar este punto",
+    requirePointSelection: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -77,6 +82,10 @@ fun LocationPickerDialog(
     var recenterKey by remember { mutableStateOf(0) }
     var selectionRevision by remember { mutableStateOf(0) }
     var gpsRequestRevision by remember { mutableStateOf<Int?>(null) }
+    val pointSelected =
+        recenterKey > 0 ||
+            abs(draftPoint.latitude - initialPoint.latitude) > 0.00001 ||
+            abs(draftPoint.longitude - initialPoint.longitude) > 0.00001
     fun centerOn(point: SearchArea) {
         selectionRevision++
         cameraCenter = point
@@ -137,11 +146,17 @@ fun LocationPickerDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Elige la ubicación",
+                            title,
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    }
+                    if (instructions != null) {
+                        Text(
+                            instructions,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     OutlinedTextField(
                         value = query,
@@ -275,11 +290,11 @@ fun LocationPickerDialog(
                     )
                     Button(
                         onClick = { onConfirm(draftPoint) },
-                        enabled = ready && !moving,
+                        enabled = ready && !moving && (!requirePointSelection || pointSelected),
                         modifier = Modifier.fillMaxWidth(),
                         shape = VolunteerControlShape,
                     ) {
-                        Text("Usar este punto")
+                        Text(confirmLabel)
                     }
                 }
             }

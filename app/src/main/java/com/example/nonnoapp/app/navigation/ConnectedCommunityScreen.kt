@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -21,16 +22,20 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.R
 import com.example.nonnoapp.core.network.ApiEnvironment
 import com.example.nonnoapp.core.network.CommunityApiException
 import com.example.nonnoapp.core.network.registerPushIfConfigured
 import com.example.nonnoapp.core.network.requestEvents
 import com.example.nonnoapp.core.session.AccountSession
 import com.example.nonnoapp.features.elder.audio.AndroidAudioController
+import com.example.nonnoapp.features.elder.data.CasaGuardada
+import com.example.nonnoapp.features.elder.data.CasaGuardadaStore
 import com.example.nonnoapp.features.elder.integration.IntegracionesAdulto
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorRoute
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorTheme
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorViewModel
+import com.example.nonnoapp.features.elder.presentation.EditarCasaDialog
 import com.example.nonnoapp.features.elder.presentation.coloresCancelar
 import com.example.nonnoapp.features.volunteer.data.GatewayPlaceSearchRepository
 import com.example.nonnoapp.features.volunteer.data.HttpVolunteerRepository
@@ -61,6 +66,25 @@ fun ConnectedCommunityScreen(
     var profile by remember { mutableStateOf(false) }
     var name by remember(session.user.fullName) { mutableStateOf(session.user.fullName) }
     val isVolunteer = session.user.role == "VOLUNTEER"
+    val almacenCasa = remember(app, session.user.id, isVolunteer) {
+        if (isVolunteer) null else CasaGuardadaStore(app, session.user.id)
+    }
+    var casa by remember(almacenCasa) { mutableStateOf<CasaGuardada?>(null) }
+    var casaLista by remember(almacenCasa) { mutableStateOf(false) }
+    var editarCasa by rememberSaveable(session.user.id) { mutableStateOf(false) }
+    LaunchedEffect(almacenCasa) {
+        if (almacenCasa != null) {
+            try {
+                casa = almacenCasa.leer()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message = app.getString(R.string.adulto_casa_error_carga)
+            } finally {
+                casaLista = true
+            }
+        }
+    }
     val prompts =
         remember(app) { app.getSharedPreferences("nonno_community_prompts", Context.MODE_PRIVATE) }
     val locationPromptKey = "volunteer_location_shown_${session.user.id}"
@@ -158,6 +182,8 @@ fun ConnectedCommunityScreen(
                     AdultoMayorRoute(
                         model,
                         name,
+                        casa = casa,
+                        onConfigurarCasa = if (casaLista) ({ editarCasa = true }) else null,
                         integraciones =
                             IntegracionesAdulto(
                                 onPerfil = { profile = true },
@@ -226,7 +252,24 @@ fun ConnectedCommunityScreen(
                 },
                 dismissButton = { TextButton(onClick = { consent = false }) { Text("Ahora no") } },
             )
-        if (profile) {
+        if (editarCasa && casaLista && almacenCasa != null) {
+            val buscador =
+                remember(app, session.user.id) {
+                    GatewayPlaceSearchRepository(ApiEnvironment.baseUrl, app.client) {
+                        app.sessions.current()?.takeIf { it.user.id == session.user.id }?.token
+                    }
+                }
+            EditarCasaDialog(
+                casa = casa,
+                buscador = buscador,
+                onCerrar = { editarCasa = false },
+                onGuardar = { seleccion ->
+                    almacenCasa.guardar(seleccion)
+                    casa = seleccion
+                },
+            )
+        }
+        if (profile && !editarCasa) {
             val logoutButton: @Composable () -> Unit = {
                 TextButton(
                     enabled = !busy,
@@ -254,7 +297,7 @@ fun ConnectedCommunityScreen(
                         color = Color(0xFFF0F4F8),
                     ) {
                         Column(
-                            Modifier.fillMaxWidth().padding(24.dp),
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
                             Text(
@@ -284,6 +327,18 @@ fun ConnectedCommunityScreen(
                                 lineHeight = 28.sp,
                                 color = Color(0xFF102E5A),
                             )
+                            OutlinedButton(
+                                onClick = { editarCasa = true },
+                                enabled = casaLista && !busy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (casa == null) R.string.adulto_casa_configurar
+                                        else R.string.adulto_casa_editar,
+                                    ),
+                                )
+                            }
                             Column(
                                 Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
