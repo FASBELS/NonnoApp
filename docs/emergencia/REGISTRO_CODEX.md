@@ -249,3 +249,27 @@
 - Actualizadas la guía y la matriz con 13 casos correspondientes y criterios de validación física. Se conserva el SOS anterior confirmado por el usuario como antecedente. ADB no detectó dispositivos conectados y los casos de la APK de la entrega (E-04/E-30) permanecen pendientes.
 - Ejecutado `:app:assembleDebug :app:lintDebug` con JDK 21 y SDK de Android. Compilación exitosa, lint con 0 errores, 55 advertencias y 4 sugerencias. Firma debug verificada con apksigner. APK en `app/build/outputs/apk/debug/app-debug.apk`, SHA-256 `537F4E46A85679E8A87BD77C0E855E38F6DC42BF2D89F1F03E77E1F6F2244B25`.
 - Verificados los enlaces Markdown agregados, la correspondencia entre los casos de la guía y la matriz y `git diff --check`. La revisión documental no incluyó envíos ni llamadas reales.
+
+## 21/11/2026 — Conexión del teléfono para las pruebas físicas
+
+- Windows detectó un Motorola edge 60 fusion por transferencia de archivos (MTP). ADB no detectó la interfaz de depuración tras reiniciar el servicio y repetir la comprobación. Se pidió activar y autorizar la depuración USB en el teléfono.
+- Hasta establecer la conexión de depuración, los casos de la matriz siguen pendientes. La comprobación no modificó la app ni los datos del teléfono, ni envió SMS.
+
+## 21/11/2026 — Validación física en Motorola edge 60 fusion
+
+- Conexión ADB autorizada. Android 16 (API 36), Motorola Launcher, Entel con una sola SIM activa. El hash del APK instalado coincidió con el archivo de pruebas del commit `cebfccc`. El commit documental `6743c39` conserva el mismo código Android.
+- A las 11:54 se envió un SOS con Wi-Fi y datos móviles apagados, modo avión desactivado y servicio celular activo. NONNO informó el envío y el reporte de entrega del operador. El usuario confirmó la recepción en el otro teléfono.
+- Se verificaron la denegación y el acceso a Ajustes, la concesión preventiva de SMS sin un aviso nuevo, y el envío con la línea predeterminada sin permiso para listar SIM. El marcador precargó el contacto autorizado y los cuatro números oficiales. No se confirmaron llamadas.
+- Se añadió el widget. Dirigió a corregir destinatarios con el grupo desmarcado. Con permiso revocado, mostró la explicación y permitió cancelar. El toque con permiso ya concedido produjo el aviso de las 12:00, registrado «Desde el widget». La concesión desde un toque nuevo produjo el aviso de las 12:08, registrado «Desde la app». Ambos recibieron reporte de entrega del operador.
+- Se verificó la persistencia de contacto, grupo, mensaje, referencia e historial tras cerrar el proceso, sin activación nueva. Se observó el reporte de entrega de un SMS de 230 caracteres más la referencia a las 12:12. Se restauraron la configuración del módulo y el mensaje original tras las pruebas.
+- A las 12:15, el mismo contacto quedó en dos grupos seleccionados de forma controlada. La preparación y el historial reportaron un destinatario único. Se eliminó el grupo temporal y se verificó que quedó el grupo original seleccionado. Permisos, Wi-Fi, datos móviles, modo avión y espera de pantalla volvieron a los valores iniciales.
+- El intento de aislar la red para forzar un fallo se detuvo antes de pulsar SOS, porque la SIM seguía informando servicio. El reintento parcial requiere dos destinatarios y un fallo controlado. La selección de SIM requiere dos líneas activas. Los casos y condiciones pendientes se detallan en la [matriz](MATRIZ_DISPOSITIVOS.md).
+- El usuario aportó una captura del teléfono receptor. Muestra un SMS largo completo en una sola burbuja y un solo SMS corto posterior, en concordancia con las pruebas S03 y S02. Los dos SMS cortos previos coinciden por orden con los avisos de las 12:00 y 12:08. La captura no muestra horas individuales. W02 sigue pendiente para el segundo toque durante un envío en curso. Se registró la evidencia sin incorporar la captura al repositorio.
+
+## 21/11/2026 — Doble activación, reapertura y reintento parcial controlados
+
+- En el Motorola con Android 16 se ejecutaron dos fases de instrumentación sobre la APK instalada, con una base Room aislada y un transporte SMS simulado. Ambas fases terminaron correctamente. No se enviaron SMS reales.
+- W02: se ejecutó dos veces la misma acción registrada por el proveedor del widget. El primer intento creó dos despachos simulados para dos destinatarios ficticios. El segundo obtuvo «alerta ya activa» y dejó el mismo ID de alerta y cero despachos adicionales.
+- H01: se cerró el proceso durante la alerta pendiente y se abrió una nueva instancia. Room recuperó la alerta y el motor produjo cero despachos.
+- F02: se inyectaron un resultado de envío favorable y un error para destinatarios distintos. Al pulsar «Reintentar envíos fallidos», el motor generó un solo despacho para el destinatario fallido en la línea original. El primer destinatario mantuvo un intento y el segundo pasó a dos. La comprobación con el operador sigue pendiente.
+- Se retiraron la instrumentación y sus datos aislados. El SHA-256 de la APK instalada coincidió con el anterior. F01 y D01 quedaron fuera de esta sesión por indicación del usuario.

@@ -2,7 +2,7 @@
 
 ## Evidencia anterior
 
-El usuario confirmó que el SOS funcionó en una prueba entre dos celulares. El [registro de Codex](REGISTRO_CODEX.md) recoge esa confirmación sin modelo, Android, operador ni APK identificados. La prueba es un antecedente y los resultados de esta entrega siguen pendientes.
+El usuario confirmó que el SOS funcionó en una prueba anterior entre dos celulares. El [registro de Codex](REGISTRO_CODEX.md) conserva esa confirmación sin modelo, Android, operador ni APK identificados. Los resultados de la APK identificada se registran abajo.
 
 ## APK de la entrega
 
@@ -10,22 +10,22 @@ Completar tras instalar el archivo que se entregará. Copiar esta tabla por equi
 
 | Fecha | Marca y modelo | Android / launcher | Operador y SIM | Instalador | Versión / commit / SHA-256 de la APK |
 |---|---|---|---|---|---|
-| — | — | — | — | — | — |
+| 21/11/2026 | Motorola edge 60 fusion | Android 16 (API 36) / Motorola Launcher | Entel, una SIM activa | Instalador de paquetes de Android | 1.0 (1) / `6743c39` (`cebfccc` contiene el mismo código Android) / `537F4E46A85679E8A87BD77C0E855E38F6DC42BF2D89F1F03E77E1F6F2244B25` |
 
 Seguir los pasos y criterios de [PRUEBA_SMS.md](PRUEBA_SMS.md). Usar **Aprobado**, **Falló**, **Bloqueado** o **Pendiente**. Registrar por separado el estado mostrado por NONNO y la recepción confirmada por el destinatario.
 
 | Caso | Comprobación | Resultado | Observación o evidencia |
 |---|---|---|---|
-| P01 | Denegación, revocación y acceso a Ajustes | Pendiente | — |
-| P02 | Concesión preventiva de SMS sin activar un aviso | Pendiente | — |
-| S01 | Envío sin Wi-Fi ni datos móviles, con señal celular | Pendiente | — |
-| S02 | Número repetido en grupos seleccionados | Pendiente | — |
-| S03 | Mensaje de varias partes | Pendiente | — |
-| F01 | Fallo real, bloqueo previo al envío o espera vencida | Pendiente | — |
-| F02 | Reintento selectivo tras un fallo parcial | Pendiente | — |
-| D01 | Selección explícita con dos SIM y línea retirada | Pendiente | Requiere dos SIM activas. |
-| D02 | Línea predeterminada con permiso para listar SIM denegado | Pendiente | — |
-| W01 | Instalación del widget, bloqueo por configuración y flujo de permiso | Pendiente | — |
-| W02 | Envío desde widget, origen en historial y bloqueo de doble activación | Pendiente | — |
-| L01 | Marcador del contacto principal y de servicios de emergencia | Pendiente | Verificar sin realizar llamadas a números oficiales. |
-| H01 | Persistencia y reapertura sin reenvío automático | Pendiente | — |
+| P01 | Denegación, revocación y acceso a Ajustes | Aprobado | Tras revocar el permiso, se rechazó la solicitud del sistema. NONNO mostró «Permiso de SMS denegado» y el botón abrió su ficha en Ajustes. La primera denegación dejó como última alerta la de las 11:54. |
+| P02 | Concesión preventiva de SMS sin activar un aviso | Aprobado | Concedido desde «Permiso y línea de mensajes». Android y NONNO mostraron el permiso concedido. El historial no agregó un aviso. |
+| S01 | Envío sin Wi-Fi ni datos móviles, con señal celular | Aprobado | 11:54. Wi-Fi y datos de la SIM desactivados, modo avión apagado y servicio celular activo. Un destinatario. NONNO mostró «Enviado» y luego el reporte de entrega del operador. El usuario confirmó por separado la recepción en el otro teléfono. |
+| S02 | Número repetido en grupos seleccionados | Aprobado | 12:15. Con el mismo contacto en dos grupos seleccionados, la preparación y el historial mostraron un solo destinatario. El operador reportó la entrega. En la captura del receptor aparece un solo SMS de prueba después del mensaje largo de las 12:12, lo que coincide con la secuencia del historial. Se eliminó el grupo temporal. |
+| S03 | Mensaje de varias partes | Aprobado | 12:12. NONNO registró un destinatario y la entrega de un texto de prueba de 230 caracteres más la referencia. La captura del receptor muestra el texto completo, incluida la marca final y la referencia, en una sola burbuja. Se restauró el mensaje original. |
+| F01 | Fallo real, bloqueo previo al envío o espera vencida | Bloqueado | Al intentar aislar la red, el teléfono seguía informando servicio celular en la SIM activa. Se restauraron los ajustes y se canceló el ensayo antes de pulsar SOS. |
+| F02 | Reintento selectivo tras un fallo parcial | Pendiente | Lógica aprobada en el Motorola con dos destinatarios ficticios y transporte simulado. Tras un resultado favorable y un error, el botón reintentó solo al fallido por la misma línea. Los contadores quedaron en 1 y 2 respectivamente. Queda pendiente la comprobación con dos receptores y un fallo parcial real del operador. |
+| D01 | Selección explícita con dos SIM y línea retirada | Bloqueado | La comprobación detectó una sola SIM activa. |
+| D02 | Línea predeterminada con permiso para listar SIM denegado | Aprobado | NONNO mostró el uso de la línea predeterminada con `READ_PHONE_STATE` denegado. El SOS confirmado a las 11:54 se envió con la única SIM activa. |
+| W01 | Instalación del widget, bloqueo por configuración y flujo de permiso | Aprobado | Widget añadido desde Motorola Launcher. Con el grupo desmarcado, abrió la sección para corregir destinatarios. Tras restaurar el grupo y revocar SMS, mostró la explicación y permitió cancelar. Al conceder desde un nuevo toque inició el aviso de las 12:08, registrado «Desde la app». |
+| W02 | Envío desde widget, origen en historial y bloqueo de doble activación | Aprobado | Un toque a las 12:00 abrió Emergencia y registró el aviso «Desde el widget». El operador reportó la entrega y la captura del receptor coincide por orden. En el mismo Motorola, se ejecutó dos veces la acción enlazada al widget mientras el transporte simulado mantenía la primera alerta en curso. La segunda se rechazó, sin sumar otra alerta ni despachos. |
+| L01 | Marcador del contacto principal y de servicios de emergencia | Aprobado | El marcador precargó el contacto de prueba y los números 105, 106, 115 y 116. Se verificó la coincidencia del número del contacto sin registrarlo, se restauró la selección anterior y no se confirmaron llamadas. |
+| H01 | Persistencia y reapertura sin reenvío automático | Aprobado | Tras cerrar el proceso y abrir NONNO, se verificaron contacto habilitado, grupo seleccionado, mensaje, domicilio e historial. En la prueba controlada en el Motorola se detuvo el proceso con una alerta pendiente. Al abrirlo de nuevo se recuperó la misma alerta de Room y se registraron cero despachos nuevos. |
