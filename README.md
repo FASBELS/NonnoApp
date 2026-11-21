@@ -4,7 +4,7 @@ Aplicación de ayuda comunitaria para adultos mayores y voluntarios. Android uti
 
 ## Empezar
 
-[Ejecutar en tu equipo](EJECUTAR_PROYECTO.md) · [Estructura del código](docs/ESTRUCTURA.md) · [Desplegar en un VPS](backend/deploy/README.md) · [Mapas](docs/MAPAS.md) · [Modelo de datos](backend/SCHEMA.md)
+[Ejecutar en tu equipo](EJECUTAR_PROYECTO.md) · [Estructura del código](docs/ESTRUCTURA.md) · [Desplegar en un VPS](backend/deploy/README.md) · [Mapas](docs/MAPAS.md) · [Modelo de datos](backend/SCHEMA.md) · [Emergencia y pruebas físicas](docs/emergencia/README.md)
 
 ## Carpetas
 

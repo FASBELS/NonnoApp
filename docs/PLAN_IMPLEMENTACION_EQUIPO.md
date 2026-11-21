@@ -110,7 +110,7 @@ Cada persona será responsable de implementar, probar, documentar e integrar su 
 - Implementar contactos de emergencia, grupos, selección de destinatarios y contacto principal.
 - Configurar mensaje de alerta y línea de SMS en teléfonos con múltiples SIM.
 - Guardar contactos y configuración íntegramente en el dispositivo.
-- Implementar un widget que abra directamente la pantalla de emergencia e inicie la alerta con una activación.
+- Implementar un widget que abra directamente la pantalla de emergencia e inicie el aviso con un toque cuando estén listos los destinatarios, el mensaje, el domicilio, el permiso de SMS y la línea.
 - Validar configuración, permiso y línea disponible antes de enviar.
 - Eliminar destinatarios repetidos y gestionar mensajes de varios segmentos.
 - Mostrar resultados por destinatario: en proceso, enviado, error y entrega reportada cuando exista.
@@ -127,6 +127,8 @@ Cada persona será responsable de implementar, probar, documentar e integrar su 
 - El texto utiliza una referencia de domicilio guardada; no espera obtener GPS al activarse.
 
 **Criterio de cierre:** desde un teléfono real y sin internet se pueden activar SMS a contactos únicos, observar errores y utilizar el respaldo por llamada.
+
+Registrar la validación de la APK de la entrega en la [matriz de dispositivos](emergencia/MATRIZ_DISPOSITIVOS.md). En la prueba sin Wi-Fi ni datos móviles, el teléfono debe conservar servicio celular.
 
 ### Integrante 5 — API de solicitudes, datos e infraestructura
 

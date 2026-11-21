@@ -1,38 +1,48 @@
-# Prueba de SMS local
+# Validar Emergencia en teléfonos físicos
 
-La compilación y las pruebas con transporte falso no acreditan el envío de un operador. La prueba real la realiza una persona con SIM activa, cobertura, saldo/plan y un contacto que haya aceptado recibir el mensaje. Registrar sus resultados en MATRIZ_DISPOSITIVOS.md.
+Usar la misma APK que se entregará y registrar los resultados observados en la [matriz de dispositivos](MATRIZ_DISPOSITIVOS.md). Se necesita un Android con SIM activa, cobertura y saldo o plan, y al menos un contacto que haya aceptado recibir SMS de prueba. Solo el teléfono que envía necesita configurar NONNO. El receptor confirma el mensaje desde su app de SMS habitual.
 
-## Preparación
+## Instalar la APK e identificarla
 
-Desde PowerShell en la raíz, con un JDK 21 completo:
-
-```powershell
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-.\gradlew.bat :app:installDebug
-```
-
-Abrir NONNO → Emergencia desde la bienvenida, sin iniciar sesión (también está disponible en el menú de pruebas). El widget NONNO del launcher abre la misma UI en una actividad no exportada. El primer toque al widget intentará activar: si faltan permisos/configuración, la pantalla muestra cómo resolverlos y no envía.
-
-1. En Destinatarios, indicar el contacto autorizado y habilitarlo; crear un grupo que lo incluya y seleccionarlo. En Mensaje y domicilio, guardar un texto inequívoco de prueba y una referencia ficticia. Guardar no envía. Revisar el contador y todos los grupos seleccionados antes de activar.
-2. Conceder SEND_SMS desde la explicación que aparece al activar. Denegar debe producir un mensaje útil, sin envío ni historial nuevo. READ_PHONE_STATE se ofrece opcionalmente en Configuración para elegir SIM; sin él se usa la línea predeterminada del sistema.
-3. Desactivar Wi-Fi y datos móviles conservando la radio celular (no usar modo avión para la prueba de éxito).
-4. Pulsar SOS una vez. Confirmar recepción con el destinatario por un medio externo a la app. ENVIADO acredita el resultado de envío; ENTREGA_REPORTADA requiere un reporte de recepción del operador y puede no llegar.
-5. Probar mensaje largo con tildes/emoji para obtener varias partes. Verificar un único destinatario lógico y resultado agregado.
-6. Repetir el mismo número con prefijo +51, espacios y presencia en varios grupos desde la UI: debe recibir una sola alerta.
-7. Activar desde widget y pantalla mientras hay un envío pendiente: la segunda activación debe indicar alerta ya activa.
-8. Probar fallo de red/permiso, sin repetir mensajes exitosos. Reintentar solo fallidos. Si aparece resultado desconocido tras 120 segundos, comprobar primero con el contacto: un reintento puede duplicar un envío que sí salió.
-9. Con dos SIM, elegir explícitamente una suscripción desde la configuración UI y comprobar la línea utilizada. Si se elimina esa SIM, no debe cambiar silenciosamente a otra.
-10. Pulsar «Llamar contacto principal»: debe abrir el marcador con el número y esperar que la persona pulse llamar. Verificar que los accesos 105, 106, 115 y 116 muestran el número correcto en el marcador sin confirmar llamadas de prueba a servicios oficiales.
-11. Cerrar/reabrir la app con un envío pendiente: contactos, configuración, historial y reserva deben mantenerse. Nunca se reenvía automáticamente un intento interrumpido.
-
-## Emulador sin SMS real
-
-Usar `EmergencyContainer.fake()` para UI o `EmergencyContainer.local(context, FakeSmsGateway(), fakeLines)` para el motor persistente con transporte simulado. Inyectar `EstadoLineas` con permiso y línea predeterminada disponibles en `FakeSimLineProvider`; no se conceden permisos reales ni se llama SmsManager. El motor persistente admite reportes explícitos por token/parte mediante `report(SmsReport(...))`.
+Usar el archivo final que indique el equipo. Para generar una APK debug del código elegido, ejecutar desde la raíz con un JDK 21 completo y el SDK configurado:
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-.\gradlew.bat :app:connectedDebugAndroidTest
+git rev-parse --short HEAD
+.\gradlew.bat :app:assembleDebug
+Get-FileHash .\app\build\outputs\apk\debug\app-debug.apk -Algorithm SHA256
 ```
 
-La segunda orden necesita un emulador o teléfono autorizado. La prueba instrumentada usa SQLite y reportes simulados; no envía SMS ni llama.
+Conectar el teléfono, autorizar la depuración USB e instalar ese archivo. Si se conecta más de un dispositivo, seleccionar el de prueba en ADB con `-s ID_DEL_DISPOSITIVO`.
+
+```powershell
+adb devices -l
+adb install -r .\app\build\outputs\apk\debug\app-debug.apk
+```
+
+Anotar equipo, Android, operador, SIM, instalador, commit y hash. En la bienvenida de NONNO, abrir **Emergencia** sin iniciar sesión. La prueba local no necesita iniciar el servidor.
+
+## Preparar datos de prueba
+
+1. En **Personas y grupos → Personas de confianza**, crear un contacto autorizado y verificar que diga **SMS activo**. Si aparece **Activar SMS**, tocar esa opción. En **Grupos de aviso**, incluirlo en un grupo y comprobar que indique **Grupo seleccionado**.
+2. En **Mensaje y domicilio → Mi mensaje de ayuda** y **Mi domicilio**, guardar un texto que empiece por «PRUEBA NONNO» y una referencia ficticia. Guardar no envía mensajes.
+3. Abrir **Comprobar mi preparación** y verificar destinatarios, mensaje y domicilio. Para los casos de denegación, iniciar con el permiso SMS revocado.
+
+## Ejecutar y registrar los casos
+
+| Caso | Procedimiento y resultado esperado |
+|---|---|
+| P01 · Denegación y revocación | Con los datos listos, pulsar **Pedir ayuda** y rechazar `SEND_SMS`. Comprobar el aviso y el acceso a Ajustes. No debe recibirse un SMS ni aparecer una activación nueva en **Avisos anteriores**. Repetir tras revocar el permiso en Ajustes. Si Android deja de mostrar el diálogo, volver a concederlo desde **Ajustes → Aplicaciones → NONNO → Permisos → SMS**. |
+| P02 · Concesión preventiva | Ir a **Mensaje y domicilio → Permiso y línea de mensajes → Activar permiso SMS** y concederlo. Revisar **Comprobar mi preparación**. Conceder desde configuración no debe enviar. La confirmación dentro del diálogo de un SOS sí puede iniciar el envío. |
+| S01 · Sin Wi-Fi ni datos móviles | Mantener la SIM activa, apagar Wi-Fi y datos móviles y verificar que el teléfono conserva señal celular con el modo avión desactivado. Pulsar **Pedir ayuda** una vez. Verificar el resultado en NONNO y pedir al receptor que confirme el texto y la referencia ficticia. **Enviado** refleja el resultado de envío. **Entrega reportada** requiere un reporte del operador. Registrar la recepción comprobada por separado. |
+| S02 · Duplicados | Incluir a la misma persona en dos grupos seleccionados. Si se añade un segundo registro del mismo número, introducir uno en formato local y otro con `+51`. Verificar un número único y un solo SMS recibido por activación. |
+| S03 · Mensaje largo | Guardar un texto largo con tildes o emojis para forzar varias partes. Comprobar en NONNO un solo resultado por destinatario y pedir que el receptor confirme el mensaje completo. |
+| F01 · Fallo de envío | Provocar una pérdida de servicio celular controlada en el teléfono emisor. Registrar si la app detecta una línea no disponible antes de activar, si aparece **Error** por destinatario o si vence la espera de respuesta. Si solo se observa el bloqueo previo, registrar **Bloqueado** para el fallo de envío. Si faltan resultados de envío tras 120 segundos, consultar al receptor antes de reintentar para evitar duplicados. |
+| F02 · Reintento parcial | En un ensayo que produzca al menos un **Error** y un resultado favorable, recuperar las condiciones de envío. En el resultado de la alerta o en **Avisos anteriores**, pulsar **Reintentar envíos fallidos**. Solo deben repetirse los envíos marcados con **Error**, con la línea original. Pedir a ambos receptores que confirmen los mensajes observados. Si el operador no permitió provocar un fallo parcial, dejar pendiente este caso. |
+| D01 · Dos SIM | Con dos líneas activas y contactos avisados, ir a **Permiso y línea de mensajes → Permitir elegir SIM (opcional)**. Conceder `READ_PHONE_STATE`, seleccionar y guardar una SIM distinta de la predeterminada del sistema. Enviar un SOS y verificar con el receptor qué número originó el SMS. Desactivar la SIM seleccionada y comprobar que la app avisa que la línea falta, sin enviar por la otra. |
+| D02 · Línea predeterminada | Con `READ_PHONE_STATE` denegado, guardar **Usar línea predeterminada del sistema** y comprobar el envío desde la línea que Android tiene configurada para SMS. `SEND_SMS` debe estar concedido. |
+| W01 · Añadir el widget y verificar el permiso | Mantener pulsado un espacio vacío del inicio de Android, abrir **Widgets**, buscar **NONNO** y añadir **SOS / Enviar alerta SMS**. Tocar una vez con configuración incompleta y verificar que abre Emergencia y muestra cómo prepararla, sin enviar. Repetir con datos completos y permiso SMS revocado. Verificar la explicación y cancelar para comprobar que tampoco se envía. En un nuevo toque, conceder el permiso desde ese aviso y verificar el envío. El historial debe indicar **Desde la app**. Registrar el launcher. |
+| W02 · Widget listo | Con datos, permiso y línea listos, tocar una vez el widget. Debe abrir Emergencia e iniciar un aviso sin un segundo toque. Comprobar el origen **Desde el widget** en **Avisos anteriores** y confirmar recepción. Si hay un envío pendiente, la reserva debe impedir iniciar otro desde la pantalla o el widget. Rotar o reabrir la actividad no debe repetir el aviso anterior. |
+| L01 · Marcador | Pulsar la opción de llamada al contacto principal y abrir cada acceso de **Servicios de emergencia**. Comprobar que el marcador muestra el teléfono del contacto o 105, 106, 115, 116, según corresponda. Volver a NONNO sin confirmar llamadas de prueba a números oficiales. |
+| H01 · Persistencia | Cerrar y volver a abrir NONNO. Revisar contactos, grupos, mensaje, domicilio e historial. Si se puede reproducir un cierre con un aviso pendiente, comprobar que al volver no se envía otro SMS automáticamente. |
+
+Restaurar los ajustes de red, SIM y permisos que se hayan cambiado durante la prueba. Registrar los bloqueos y los casos que no se pudieron observar.

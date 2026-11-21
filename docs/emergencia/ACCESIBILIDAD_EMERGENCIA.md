@@ -1,5 +1,7 @@
 # Auditoría de Accesibilidad — Módulo de Emergencia (Antigravity)
 
+Evaluación histórica de la interfaz de octubre. Las medidas, la paleta y el modo de demostración descritos corresponden a esa versión. La [guía vigente](README.md) describe la interfaz conectada al envío real. Este informe no acredita accesibilidad ni validación física de la APK de la entrega.
+
 **Fecha:** 25 de octubre de 2026  
 **Módulo:** `com.example.nonnoapp.emergency.ui`  
 **Público objetivo:** Adultos mayores en situación de estrés / urgencia.  

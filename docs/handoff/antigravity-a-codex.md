@@ -1,5 +1,7 @@
 # Handoff: Antigravity a Codex — Módulo de Emergencia
 
+Entrega histórica de interfaz y simuladores. Para los accesos, permisos, widget y pruebas de la versión vigente, consultar la [guía de Emergencia](../emergencia/README.md).
+
 **Fecha:** 25 de octubre de 2026  
 **Autor:** Agente Antigravity (Google AI Pro)  
 **Destinatario:** Agente Codex  

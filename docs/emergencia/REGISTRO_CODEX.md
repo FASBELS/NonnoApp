@@ -241,3 +241,11 @@
 ## 19/11/2026 — Publicación del rediseño
 
 - Se comprueba que la base local coincide con origin/main (72a4192) y contiene el historial de origin/adrian/emergencia-base. Se publican los cambios de presentación previamente compilados y probados en emulador. El PDF local queda fuera del commit.
+
+## 21/11/2026 — Revisión documental y preparación de validación física
+
+- Actualizado el worktree `adrian/emergencia-base` con avance directo de `29769c0` a `origin/main` (`cebfccc`, PR #10). La revisión deja cambios locales de documentación.
+- Contrastados el plan, los requisitos del Entregable 2, las guías, el contrato y la entrega de interfaz con la navegación, Room, permisos, motor SMS, marcador y widget vigentes. Se corrigieron rutas de menús, referencias a simuladores retirados, alcance de entrega SMS y el flujo de permiso desde un aviso iniciado. Se aclaró que **Mi domicilio** de Emergencia se configura aparte de **Mi casa** del adulto mayor. Los informes de la interfaz anterior están identificados como históricos.
+- Actualizadas la guía y la matriz con 13 casos correspondientes y criterios de validación física. Se conserva el SOS anterior confirmado por el usuario como antecedente. ADB no detectó dispositivos conectados y los casos de la APK de la entrega (E-04/E-30) permanecen pendientes.
+- Ejecutado `:app:assembleDebug :app:lintDebug` con JDK 21 y SDK de Android. Compilación exitosa, lint con 0 errores, 55 advertencias y 4 sugerencias. Firma debug verificada con apksigner. APK en `app/build/outputs/apk/debug/app-debug.apk`, SHA-256 `537F4E46A85679E8A87BD77C0E855E38F6DC42BF2D89F1F03E77E1F6F2244B25`.
+- Verificados los enlaces Markdown agregados, la correspondencia entre los casos de la guía y la matriz y `git diff --check`. La revisión documental no incluyó envíos ni llamadas reales.

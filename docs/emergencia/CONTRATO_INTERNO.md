@@ -1,8 +1,6 @@
 # Contrato interno de Emergencia — v2 (Entregable 2)
 
-Paquete: `com.example.nonnoapp.emergency`, junto a `volunteer/` y `maps/`.
-Las firmas Kotlin reproducidas abajo son la API que consume el equipo de UI.
-Los archivos de `domain/` son la fuente de verdad; cualquier cambio debe actualizar este contrato antes de integrar.
+Registro histórico del contrato v2 que se entregó al equipo de UI, con las firmas y los simuladores de esa etapa. El código vigente está en `com.example.nonnoapp.features.emergency` y usa `EmergencyContainer.from(context)`; las fábricas `fake()`, `local(...)` y los simuladores de abajo ya se retiraron. Consultar [README.md](README.md) para el uso actual y `features/emergency/domain/` para las firmas vigentes.
 
 ## Dependencias y entrada para UI
 

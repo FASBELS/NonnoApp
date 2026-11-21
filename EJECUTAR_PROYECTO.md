@@ -44,6 +44,8 @@ Comprueba `http://127.0.0.1:8088/health/ready`: debe mostrar **ready**. Docker i
 
 Repite `adb reverse` cuando reinicies el dispositivo. Si hay varios conectados, usa `adb -s ID_DEL_DISPOSITIVO reverse tcp:8088 tcp:8088`. Mantén Docker activo mientras usas la app.
 
+Para probar solo **Emergencia**, instala la APK y entra desde la bienvenida. Este módulo funciona sin Docker, sin iniciar sesión y sin datos móviles. Para el envío real necesitas servicio celular y una SIM activa. Sigue la [guía de pruebas físicas](docs/emergencia/PRUEBA_SMS.md).
+
 ## 4. Detener
 
 ```powershell
