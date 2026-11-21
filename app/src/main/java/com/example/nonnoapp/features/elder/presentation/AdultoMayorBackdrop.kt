@@ -16,7 +16,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun AdultoMayorBackdrop(modifier: Modifier = Modifier) {
+internal fun AdultoMayorBackdrop(modifier: Modifier = Modifier, showIllustrations: Boolean = true) {
     Canvas(modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -49,6 +49,8 @@ internal fun AdultoMayorBackdrop(modifier: Modifier = Modifier) {
                 close()
             }
         drawPath(bottom, Color(0xFFE8F4FB))
+
+        if (!showIllustrations) return@Canvas
 
         val sun = Offset(w - 31.dp.toPx(), 30.dp.toPx())
         val radius = 11.dp.toPx()

@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -35,9 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.nonnoapp.core.maps.MapCamera
@@ -66,6 +72,11 @@ fun LocationPickerDialog(
     instructions: String? = null,
     confirmLabel: String = "Usar este punto",
     requirePointSelection: Boolean = false,
+    homeLayout: Boolean = false,
+    backdrop: @Composable () -> Unit = {},
+    cancelButton: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
+        TextButton(onClick = onClick) { Text("Cancelar") }
+    },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,7 +104,7 @@ fun LocationPickerDialog(
         ready = false
         recenterKey++
     }
-    val settledPoint = if (ready && !moving) draftPoint.toMapPoint() else null
+    val settledPoint = if (!homeLayout && ready && !moving) draftPoint.toMapPoint() else null
     var pinnedAddress by remember(settledPoint) { mutableStateOf<String?>(null) }
     var addressChecked by remember(settledPoint) { mutableStateOf(false) }
     LaunchedEffect(context, settledPoint) {
@@ -136,165 +147,204 @@ fun LocationPickerDialog(
             DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                backdrop()
+                val mapHeight = (maxHeight - 390.dp).coerceAtLeast(220.dp)
+                val controlHeight = if (homeLayout) Modifier.heightIn(min = 56.dp) else Modifier
+                val hintStyle = MaterialTheme.typography.bodySmall
+                val fieldLabel = "Dirección o lugar en Perú"
+                val scroll = if (homeLayout) Modifier.verticalScroll(rememberScrollState()) else Modifier
                 Column(
-                    Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.fillMaxSize().then(scroll),
+                    verticalArrangement = Arrangement.spacedBy(if (homeLayout) 6.dp else 8.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    }
-                    if (instructions != null) {
-                        Text(
-                            instructions,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = {
-                            query = it
-                            results = emptyList()
-                            searchMessage = null
-                        },
-                        enabled = !searching,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Dirección o lugar en Perú") },
-                        placeholder = { Text("Ej.: Plaza de Armas, Arequipa") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { search() }),
-                    )
-                    Button(
-                        onClick = ::search,
-                        enabled = !searching,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = VolunteerControlShape,
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = if (homeLayout) 6.dp else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (homeLayout) 8.dp else 4.dp),
                     ) {
-                        Text(if (searching) "Buscando…" else "Buscar")
+                        if (homeLayout) {
+                            Text(title, style = MaterialTheme.typography.titleMedium)
+                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            cancelButton(onDismiss)
+                        }
+                        if (!homeLayout && instructions != null) {
+                            Text(
+                                instructions,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = {
+                                query = it
+                                results = emptyList()
+                                searchMessage = null
+                            },
+                            enabled = !searching,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (homeLayout) Modifier.semantics { contentDescription = fieldLabel }
+                                else Modifier,
+                            ),
+                            label = if (homeLayout) null else ({ Text(fieldLabel) }),
+                            placeholder = {
+                                Text(if (homeLayout) fieldLabel
+                                else "Ej.: Plaza de Armas, Arequipa")
+                            },
+                            textStyle = if (homeLayout) MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 18.sp,
+                            ) else LocalTextStyle.current,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { search() }),
+                        )
+                        Button(
+                            onClick = ::search,
+                            enabled = !searching,
+                            modifier = Modifier.fillMaxWidth().then(controlHeight),
+                            shape = VolunteerControlShape,
+                        ) {
+                            Text(
+                                if (searching) "Buscando…" else "Buscar",
+                                style = if (homeLayout) MaterialTheme.typography.labelLarge
+                                    else LocalTextStyle.current,
+                            )
+                        }
+                        if (homeLayout && instructions != null) {
+                            Text(
+                                instructions,
+                                style = hintStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        searchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
-                    searchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-                if (results.isNotEmpty())
-                    LazyColumn(
-                        Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp),
-                    ) {
-                        items(results) { result ->
-                            TextButton(
-                                onClick = {
-                                    centerOn(result.point)
-                                    results = emptyList()
-                                    searchMessage =
-                                        "Lugar ubicado. Ajusta el pin antes de confirmar."
-                                    keyboard?.hide()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(result.name)
+                    if (results.isNotEmpty())
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp),
+                        ) {
+                            items(results) { result ->
+                                TextButton(
+                                    onClick = {
+                                        centerOn(result.point)
+                                        results = emptyList()
+                                        searchMessage =
+                                            "Lugar ubicado. Ajusta el pin antes de confirmar."
+                                        keyboard?.hide()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(result.name)
+                                }
                             }
                         }
-                    }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    MapSurface(
-                        content =
-                            MapContent(
-                                camera =
-                                    MapCamera(
-                                        cameraCenter.toMapPoint(),
-                                        zoom = 17.0,
-                                        recenterKey = recenterKey,
-                                    ),
-                                markers = markers,
-                                currentLocation = myLocation?.toMapPoint(),
-                                mode = MapMode.SELECT_LOCATION,
-                            ),
-                        events =
-                            MapEvents(
-                                onPointChanged = {
-                                    draftPoint = it.toSearchArea()
-                                    ready = true
-                                },
-                                onMovingChanged = {
-                                    if (it && !moving) selectionRevision++
-                                    moving = it
-                                },
-                                onMapClick = { centerOn(it.toSearchArea()) },
-                                onMarkerClick = { id ->
-                                    markers
-                                        .firstOrNull { it.id == id }
-                                        ?.let { centerOn(it.point.toSearchArea()) }
-                                },
-                            ),
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    val addressText =
-                        when {
-                            moving -> "Ajustando el punto…"
-                            !ready -> "Cargando ubicación…"
-                            !addressChecked -> "Buscando dirección…"
-                            else -> pinnedAddress ?: "Dirección no disponible"
-                        }
-                    if (maxHeight >= 150.dp) {
-                        Box(
-                            Modifier.fillMaxWidth()
-                                .height((maxHeight / 2 - 48.dp).coerceAtLeast(52.dp)),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            Surface(
-                                modifier =
-                                    Modifier.padding(horizontal = 16.dp).widthIn(max = 306.dp),
-                                shape = VolunteerControlShape,
-                                color = MaterialTheme.colorScheme.inverseSurface,
-                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                shadowElevation = 4.dp,
+                    BoxWithConstraints(
+                        if (homeLayout) Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(mapHeight)
+                        else Modifier.fillMaxWidth().weight(1f),
+                    ) {
+                        MapSurface(
+                            content =
+                                MapContent(
+                                    camera =
+                                        MapCamera(
+                                            cameraCenter.toMapPoint(),
+                                            zoom = 17.0,
+                                            recenterKey = recenterKey,
+                                        ),
+                                    markers = markers,
+                                    currentLocation = myLocation?.toMapPoint(),
+                                    mode = MapMode.SELECT_LOCATION,
+                                ),
+                            events =
+                                MapEvents(
+                                    onPointChanged = {
+                                        draftPoint = it.toSearchArea()
+                                        ready = true
+                                    },
+                                    onMovingChanged = {
+                                        if (it && !moving) selectionRevision++
+                                        moving = it
+                                    },
+                                    onMapClick = { centerOn(it.toSearchArea()) },
+                                    onMarkerClick = { id ->
+                                        markers
+                                            .firstOrNull { it.id == id }
+                                            ?.let { centerOn(it.point.toSearchArea()) }
+                                    },
+                                ),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        val addressText =
+                            when {
+                                moving -> "Ajustando el punto…"
+                                !ready -> "Cargando ubicación…"
+                                !addressChecked -> "Buscando dirección…"
+                                else -> pinnedAddress ?: "Dirección no disponible"
+                            }
+                        if (!homeLayout && maxHeight >= 150.dp) {
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .height((maxHeight / 2 - 48.dp).coerceAtLeast(52.dp)),
+                                contentAlignment = Alignment.BottomCenter,
                             ) {
-                                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                                    Text(
-                                        "Ubicación elegida",
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                    Text(
-                                        addressText,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                Surface(
+                                    modifier =
+                                        Modifier.padding(horizontal = 16.dp).widthIn(max = 306.dp),
+                                    shape = VolunteerControlShape,
+                                    color = MaterialTheme.colorScheme.inverseSurface,
+                                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                        Text(
+                                            "Ubicación elegida",
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                        Text(
+                                            addressText,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                Column(
-                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    LocationSearchButton(
-                        enabled = true,
-                        onRequest = { gpsRequestRevision = selectionRevision },
-                        onLocation = {
-                            myLocation = it
-                            if (gpsRequestRevision == selectionRevision) {
-                                centerOn(it)
-                                results = emptyList()
-                                searchMessage = null
-                            }
-                        },
-                    )
-                    Button(
-                        onClick = { onConfirm(draftPoint) },
-                        enabled = ready && !moving && (!requirePointSelection || pointSelected),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = VolunteerControlShape,
+                    Column(
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (homeLayout) 8.dp else 4.dp),
                     ) {
-                        Text(confirmLabel)
+                        LocationSearchButton(
+                            enabled = true,
+                            pickerLayout = homeLayout,
+                            onRequest = { gpsRequestRevision = selectionRevision },
+                            onLocation = {
+                                myLocation = it
+                                if (gpsRequestRevision == selectionRevision) {
+                                    centerOn(it)
+                                    results = emptyList()
+                                    searchMessage = null
+                                }
+                            },
+                        )
+                        Button(
+                            onClick = { onConfirm(draftPoint) },
+                            enabled = ready && !moving && (!requirePointSelection || pointSelected),
+                            modifier = Modifier.fillMaxWidth().then(controlHeight),
+                            shape = VolunteerControlShape,
+                        ) {
+                            Text(
+                                confirmLabel,
+                                style = if (homeLayout) MaterialTheme.typography.labelLarge
+                                    else LocalTextStyle.current,
+                            )
+                        }
+                        if (homeLayout) cancelButton(onDismiss)
                     }
                 }
             }
