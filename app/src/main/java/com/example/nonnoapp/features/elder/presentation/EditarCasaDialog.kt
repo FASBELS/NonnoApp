@@ -4,15 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +30,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.nonnoapp.R
 import com.example.nonnoapp.core.maps.MapPoint
 import com.example.nonnoapp.features.elder.data.CasaGuardada
@@ -69,28 +74,65 @@ internal fun EditarCasaDialog(
             instructions = stringResource(R.string.adulto_casa_mapa_ayuda),
             confirmLabel = stringResource(R.string.adulto_casa_usar_punto),
             requirePointSelection = punto == null,
+            homeLayout = true,
+            backdrop = { AdultoMayorBackdrop(showIllustrations = false) },
+            cancelButton = { onClick ->
+                Button(
+                    onClick = onClick,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = coloresCancelar(),
+                ) {
+                    Text(
+                        stringResource(R.string.adulto_casa_cancelar),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            },
         )
     } else {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { if (!guardando) onCerrar() },
-            title = { Text(stringResource(R.string.adulto_mi_casa)) },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(stringResource(R.string.adulto_casa_ayuda))
-                    if (punto != null) Text(stringResource(R.string.adulto_casa_punto_elegido))
+                    Text(
+                        stringResource(R.string.adulto_mi_casa),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        stringResource(R.string.adulto_casa_ayuda),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     OutlinedButton(
                         onClick = { mostrarMapa = true },
                         enabled = !guardando,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
                     ) {
                         Text(
                             stringResource(
                                 if (punto == null) R.string.adulto_casa_elegir_mapa
                                 else R.string.adulto_casa_cambiar_punto,
                             ),
+                        )
+                    }
+                    if (punto != null) {
+                        Text(
+                            stringResource(R.string.adulto_casa_punto_elegido),
+                            color = ApoyoColors.Confirmar,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     OutlinedTextField(
@@ -103,7 +145,9 @@ internal fun EditarCasaDialog(
                         singleLine = true,
                         enabled = !guardando,
                         isError = errorReferencia != null,
-                        supportingText = { ErrorTexto(errorReferencia) },
+                        supportingText = if (errorReferencia != null) {
+                            { ErrorTexto(errorReferencia) }
+                        } else null,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -113,39 +157,38 @@ internal fun EditarCasaDialog(
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = punto != null && errorReferencia == null && !guardando,
-                    modifier = Modifier.heightIn(min = 56.dp),
-                    onClick = {
-                        if (punto != null && !guardando) {
-                            guardando = true
-                            fallo = false
-                            scope.launch {
-                                try {
-                                    onGuardar(CasaGuardada(punto, referencia.trim()))
-                                    onCerrar()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    fallo = true
-                                } finally {
-                                    guardando = false
+                    Button(
+                        onClick = onCerrar,
+                        enabled = !guardando,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = coloresCancelar(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    ) { Text(stringResource(R.string.adulto_casa_cancelar)) }
+                    Button(
+                        enabled = punto != null && errorReferencia == null && !guardando,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        onClick = {
+                            if (punto != null && !guardando) {
+                                guardando = true
+                                fallo = false
+                                scope.launch {
+                                    try {
+                                        onGuardar(CasaGuardada(punto, referencia.trim()))
+                                        onCerrar()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        fallo = true
+                                    } finally {
+                                        guardando = false
+                                    }
                                 }
                             }
-                        }
-                    },
-                ) { Text(stringResource(R.string.adulto_casa_guardar)) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onCerrar,
-                    enabled = !guardando,
-                    modifier = Modifier.heightIn(min = 56.dp),
-                ) { Text(stringResource(R.string.adulto_casa_cancelar)) }
-            },
-        )
+                        },
+                    ) { Text(stringResource(R.string.adulto_casa_guardar)) }
+                }
+            }
+        }
     }
 }

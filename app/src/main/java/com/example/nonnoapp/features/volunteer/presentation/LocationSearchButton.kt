@@ -6,12 +6,15 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.example.nonnoapp.features.volunteer.domain.SearchArea
 import com.example.nonnoapp.features.volunteer.location.currentVolunteerLocation
 import com.example.nonnoapp.features.volunteer.location.hasVolunteerLocationPermission
@@ -22,6 +25,7 @@ import kotlinx.coroutines.launch
 internal fun LocationSearchButton(
     enabled: Boolean,
     compact: Boolean = false,
+    pickerLayout: Boolean = false,
     onRequest: () -> Unit = {},
     onLocation: (SearchArea) -> Unit,
 ) {
@@ -29,21 +33,24 @@ internal fun LocationSearchButton(
     val scope = rememberCoroutineScope()
     var locating by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var needsSettings by remember { mutableStateOf(false) }
     fun locate() {
         if (locating) return
         scope.launch {
             locating = true
+            needsSettings = false
             message = "Buscando tu ubicación…"
             try {
                 val location = currentVolunteerLocation(context)
-                if (location == null)
+                if (location == null) {
+                    needsSettings = true
                     message =
                         "No se pudo obtener tu ubicación. Actívala en el teléfono o elige una zona en el mapa."
-                else {
+                } else {
                     onLocation(SearchArea(location.latitude, location.longitude))
                     message =
                         if (location.accuracy > 1000) "Se está usando una ubicación aproximada."
-                        else "Ubicación actualizada."
+                        else if (pickerLayout) null else "Ubicación actualizada."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -58,9 +65,11 @@ internal fun LocationSearchButton(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             granted ->
             if (granted.values.any { it }) locate()
-            else
+            else {
+                needsSettings = true
                 message =
                     "Ubicación no autorizada. Puedes elegir el lugar con el pin del mapa. Si el permiso está bloqueado, actívalo en Ajustes > Aplicaciones > NONNO."
+            }
         }
     val requestLocation: () -> Unit = {
         onRequest()
@@ -80,18 +89,23 @@ internal fun LocationSearchButton(
         OutlinedButton(
             onClick = requestLocation,
             enabled = enabled && !locating,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(
+                if (pickerLayout) Modifier.heightIn(min = 56.dp) else Modifier,
+            ),
             shape = VolunteerControlShape,
         ) {
-            Text(label)
+            if (pickerLayout) Text(label, style = MaterialTheme.typography.labelLarge)
+            else Text(label)
         }
     }
     message?.let {
         Text(it)
-        TextButton(
-            onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
-        ) {
-            Text("Abrir ajustes de ubicación")
+        if (!pickerLayout || needsSettings) {
+            TextButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+            ) {
+                Text("Abrir ajustes de ubicación")
+            }
         }
     }
 }
