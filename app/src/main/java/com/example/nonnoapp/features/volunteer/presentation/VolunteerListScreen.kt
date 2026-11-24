@@ -25,7 +25,6 @@ internal fun VolunteerListScreen(
     onReturnMap: () -> Unit,
     onShowRequestMap: () -> Unit,
     onChooseZone: () -> Unit,
-    onFilters: () -> Unit,
     onOpen: (VolunteerRequest) -> Unit,
     onAccept: () -> Unit,
     onDismiss: () -> Unit,
@@ -47,10 +46,6 @@ internal fun VolunteerListScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = goBack, enabled = !state.busy) { Text("← Volver") }
-                Spacer(Modifier.weight(1f))
-                if (selected == null && !state.assigned) {
-                    TextButton(onClick = onFilters, enabled = !state.busy) { Text("Filtros") }
-                }
             }
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),

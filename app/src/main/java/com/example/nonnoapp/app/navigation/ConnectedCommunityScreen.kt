@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import com.example.nonnoapp.features.volunteer.data.GatewayPlaceSearchRepository
 import com.example.nonnoapp.features.volunteer.data.HttpVolunteerRepository
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerAppearance
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerRoute
+import com.example.nonnoapp.features.volunteer.presentation.VolunteerProfileScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -64,8 +66,8 @@ fun ConnectedCommunityScreen(
     var rating by remember { mutableStateOf<String?>(null) }
     var score by remember { mutableStateOf(5) }
     var busy by remember { mutableStateOf(false) }
-    var profile by remember { mutableStateOf(false) }
-    var name by remember(session.user.fullName) { mutableStateOf(session.user.fullName) }
+    var profile by rememberSaveable(session.user.id) { mutableStateOf(false) }
+    var name by rememberSaveable(session.user.id, session.user.fullName) { mutableStateOf(session.user.fullName) }
     val isVolunteer = session.user.role == "VOLUNTEER"
     val almacenCasa = remember(app, session.user.id, isVolunteer) {
         if (isVolunteer) null else CasaGuardadaStore(app, session.user.id)
@@ -145,12 +147,13 @@ fun ConnectedCommunityScreen(
             }
         }
     }
+    val volunteerScreenState = rememberSaveableStateHolder()
     CommunityAppearance(session.user.role) {
         Column(Modifier.fillMaxSize()) {
-            message?.let {
+            message?.takeUnless { isVolunteer && profile }?.let {
                 Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy && !(isVolunteer && profile)) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (session.user.role == "ELDER") {
                 val runtime = remember(session.user.id) { app.adultRuntime(session.user.id) }
                 val model: AdultoMayorViewModel =
@@ -211,16 +214,50 @@ fun ConnectedCommunityScreen(
                     remember(session.user.id) {
                         GatewayPlaceSearchRepository(ApiEnvironment.baseUrl, app.client, token)
                     }
-                VolunteerRoute(
-                    repository = repository,
-                    placeSearchRepository = places,
-                    downloadAudio = repository::downloadAudio,
-                    hasLocationConsent = repository::hasLocationConsent,
-                    modifier = Modifier.weight(1f),
-                    changes = events,
-                    onProfile = { profile = true },
-                    automaticLocationEnabled = !consent,
-                )
+                if (profile) {
+                    VolunteerProfileScreen(
+                        displayName = session.user.fullName,
+                        name = name,
+                        email = session.user.email.orEmpty(),
+                        busy = busy,
+                        error = message,
+                        onNameChange = { name = it; message = null },
+                        onBack = { name = session.user.fullName; message = null; profile = false },
+                        onSave = {
+                            action {
+                                app.api.request("PATCH", "/v1/me", mapOf("fullName" to name.trim()))
+                                app.sessions.save(session.copy(user = session.user.copy(fullName = name.trim())))
+                                message = null
+                                profile = false
+                            }
+                        },
+                        onLogout = {
+                            action {
+                                try {
+                                    app.api.request("POST", "/v1/auth/logout")
+                                } finally {
+                                    onLogout()
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    volunteerScreenState.SaveableStateProvider(session.user.id) {
+                        VolunteerRoute(
+                            repository = repository,
+                            placeSearchRepository = places,
+                            downloadAudio = repository::downloadAudio,
+                            hasLocationConsent = repository::hasLocationConsent,
+                            modifier = Modifier.weight(1f),
+                            changes = events,
+                            onProfile = { name = session.user.fullName; message = null; profile = true },
+                            automaticLocationEnabled = !consent,
+                            displayName = session.user.fullName,
+                            onRequestLocationConsent = { consent = true },
+                        )
+                    }
+                }
             }
         }
         if (consent)
@@ -230,7 +267,7 @@ fun ConnectedCommunityScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 text = {
                     Text(
-                        "¿Autorizas usar tu ubicación para buscar solicitudes cercanas? Puedes cambiar esta decisión desde tu perfil.",
+                        "¿Autorizas usar tu ubicación para buscar solicitudes cercanas? También puedes elegir una zona en el mapa.",
                     )
                 },
                 confirmButton = {
@@ -270,23 +307,7 @@ fun ConnectedCommunityScreen(
                 },
             )
         }
-        if (profile && !editarCasa) {
-            val logoutButton: @Composable () -> Unit = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        action {
-                            try {
-                                app.api.request("POST", "/v1/auth/logout")
-                            } finally {
-                                onLogout()
-                            }
-                        }
-                    },
-                ) {
-                    Text("Cerrar sesión")
-                }
-            }
+        if (profile && !editarCasa && !isVolunteer) {
             if (!isVolunteer) {
                 Dialog(
                     onDismissRequest = { profile = false },
@@ -378,69 +399,6 @@ fun ConnectedCommunityScreen(
                         }
                     }
                 }
-            } else {
-                AlertDialog(
-                    onDismissRequest = { profile = false },
-                    title = { Text("Mi perfil") },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    text = {
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                name,
-                                { name = it },
-                                label = { Text("Nombre") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(session.user.email.orEmpty())
-                            Text("Voluntario: verificación declarativa")
-                            TextButton(
-                                onClick = {
-                                    profile = false
-                                    consent = true
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Autorizar ubicación")
-                            }
-                            TextButton(
-                                enabled = !busy,
-                                onClick = {
-                                    action {
-                                        app.api.request(
-                                            "PUT",
-                                            "/v1/me/location-consent",
-                                            mapOf("accepted" to false),
-                                        )
-                                        message = "Ubicación revocada"
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Revocar ubicación")
-                            }
-                            logoutButton()
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            enabled = !busy,
-                            onClick = {
-                                action {
-                                    app.api.request("PATCH", "/v1/me", mapOf("fullName" to name))
-                                    app.sessions.save(
-                                        session.copy(user = session.user.copy(fullName = name.trim())),
-                                    )
-                                    profile = false
-                                }
-                            },
-                        ) { Text("Guardar") }
-                    },
-                    dismissButton = { TextButton(onClick = { profile = false }) { Text("Cerrar") } },
-                )
             }
         }
         rating?.let { id ->

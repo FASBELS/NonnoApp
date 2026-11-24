@@ -77,6 +77,7 @@ fun LocationPickerDialog(
     cancelButton: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
         TextButton(onClick = onClick) { Text("Cancelar") }
     },
+    onLocationRequest: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -322,7 +323,10 @@ fun LocationPickerDialog(
                         LocationSearchButton(
                             enabled = true,
                             pickerLayout = homeLayout,
-                            onRequest = { gpsRequestRevision = selectionRevision },
+                            onRequest = {
+                                gpsRequestRevision = selectionRevision
+                                onLocationRequest()
+                            },
                             onLocation = {
                                 myLocation = it
                                 if (gpsRequestRevision == selectionRevision) {

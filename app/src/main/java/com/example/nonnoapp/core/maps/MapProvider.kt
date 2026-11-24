@@ -30,6 +30,7 @@ data class MapContent(
     val currentLocation: MapPoint? = null,
     val mode: MapMode = MapMode.BROWSE,
     val searchCenter: MapPoint? = null,
+    val searchRadius: MapSearchRadius? = null,
 )
 
 data class MapEvents(

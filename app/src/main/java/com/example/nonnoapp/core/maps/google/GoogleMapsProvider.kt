@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,6 +41,8 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapColorScheme
 import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.gms.maps.model.CircleOptions
+import com.google.android.gms.maps.model.LatLngBounds
 
 object GoogleMapsProvider : MapProvider {
     @Composable
@@ -63,6 +67,7 @@ object GoogleMapsProvider : MapProvider {
         val currentEvents by rememberUpdatedState(events)
         val picking by rememberUpdatedState(content.mode == MapMode.SELECT_LOCATION)
         var map by remember { mutableStateOf<GoogleMap?>(null) }
+        var mapSize by remember { mutableStateOf(IntSize.Zero) }
         val view =
             remember(context) {
                 object : MapView(context) {
@@ -151,10 +156,19 @@ object GoogleMapsProvider : MapProvider {
             }
         }
 
-        LaunchedEffect(map, content.camera) {
+        LaunchedEffect(map, content.camera, content.searchRadius, mapSize) {
             val loaded = map ?: return@LaunchedEffect
+            if (mapSize.width == 0 || mapSize.height == 0) return@LaunchedEffect
+            val radius = content.searchRadius
             loaded.moveCamera(
-                CameraUpdateFactory.newLatLngZoom(
+                if (radius != null) CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds.builder().apply {
+                        radius.boundary().forEach { include(it.toLatLng()) }
+                    }.build(),
+                    mapSize.width,
+                    mapSize.height,
+                    (24 * density).toInt().coerceAtMost(minOf(mapSize.width, mapSize.height) / 4),
+                ) else CameraUpdateFactory.newLatLngZoom(
                     content.camera.target.toLatLng(),
                     content.camera.zoom.toFloat(),
                 ),
@@ -169,10 +183,21 @@ object GoogleMapsProvider : MapProvider {
             content.markers,
             content.currentLocation,
             content.searchCenter,
+            content.searchRadius,
             density,
         ) {
             val loaded = map ?: return@LaunchedEffect
             loaded.clear()
+            content.searchRadius?.let { radius ->
+                loaded.addCircle(
+                    CircleOptions()
+                        .center(radius.center.toLatLng())
+                        .radius(radius.radiusKm * 1000)
+                        .strokeColor(android.graphics.Color.rgb(25, 111, 200))
+                        .fillColor(android.graphics.Color.argb(35, 25, 111, 200))
+                        .strokeWidth(2 * density),
+                )
+            }
             val badges =
                 content.markers
                     .map { it.title }
@@ -212,7 +237,7 @@ object GoogleMapsProvider : MapProvider {
                 )
             }
         }
-        AndroidView(factory = { view }, modifier = modifier)
+        AndroidView(factory = { view }, modifier = modifier.onSizeChanged { mapSize = it })
     }
 }
 

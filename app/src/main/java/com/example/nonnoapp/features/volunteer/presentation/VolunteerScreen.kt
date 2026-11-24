@@ -18,7 +18,7 @@ internal fun VolunteerScreen(
     placeSearchRepository: PlaceSearchRepository,
     downloadAudio: suspend (String, File) -> Unit,
     onChooseArea: (SearchArea) -> Unit,
-    onApplyFilters: (String, String) -> Unit,
+    onApplyFilters: (String, String, SearchArea?) -> Unit,
     onLocation: (SearchArea) -> Unit,
     onOpen: (VolunteerRequest) -> Unit,
     onAccept: () -> Unit,
@@ -28,6 +28,8 @@ internal fun VolunteerScreen(
     onExplore: () -> Unit,
     onTasks: () -> Unit,
     onProfile: () -> Unit,
+    displayName: String,
+    onLocationRequest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -43,15 +45,19 @@ internal fun VolunteerScreen(
                 },
                 placeSearchRepository = placeSearchRepository,
                 markers = if (state.assigned) emptyList() else state.items.map { it.toMapMarker() },
+                onLocationRequest = onLocationRequest,
             )
         if (filtersOpen)
             VolunteerFilters(
                 radius,
                 category,
+                initialCenter = state.area ?: myLocation,
+                myLocation = myLocation,
+                onLocationRequest = onLocationRequest,
                 onDismiss = { filtersOpen = false },
-                onApply = { km, filter ->
+                onApply = { km, filter, center ->
                     filtersOpen = false
-                    onApplyFilters(km, filter.trim())
+                    onApplyFilters(km, filter.trim(), center)
                 },
             )
         VolunteerHomeContent(
@@ -73,6 +79,7 @@ internal fun VolunteerScreen(
             onExplore = onExplore,
             onTasks = onTasks,
             onProfile = onProfile,
+            displayName = displayName,
         )
     }
 }

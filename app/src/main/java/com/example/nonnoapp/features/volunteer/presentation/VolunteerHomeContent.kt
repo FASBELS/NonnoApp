@@ -3,7 +3,6 @@ package com.example.nonnoapp.features.volunteer.presentation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,10 +27,10 @@ import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.core.maps.MapContent
 import com.example.nonnoapp.core.maps.MapEvents
 import com.example.nonnoapp.core.maps.MapSurface
+import com.example.nonnoapp.core.maps.MapSearchRadius
 import com.example.nonnoapp.features.volunteer.domain.SearchArea
 import com.example.nonnoapp.features.volunteer.domain.VolunteerRequest
 import java.io.File
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +53,7 @@ internal fun VolunteerHomeContent(
     onExplore: () -> Unit,
     onTasks: () -> Unit,
     onProfile: () -> Unit = {},
+    displayName: String = "Voluntario",
 ) {
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var mappedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,7 +112,6 @@ internal fun VolunteerHomeContent(
             },
             onShowRequestMap = { mappedRequestId = selected?.id },
             onChooseZone = onChooseZone,
-            onFilters = onFilters,
             onOpen = { request ->
                 sheetRequestId = null
                 onOpen(request)
@@ -136,7 +135,6 @@ internal fun VolunteerHomeContent(
     }
     val colors = MaterialTheme.colorScheme
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
-    val scope = rememberCoroutineScope()
     val visible = state.items
     val center = state.area ?: SearchArea(-12.0464, -77.0428)
     Column(modifier.fillMaxSize().background(colors.background)) {
@@ -167,33 +165,6 @@ internal fun VolunteerHomeContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    LocationSearchButton(
-                                        enabled = !state.busy,
-                                        compact = true,
-                                        onLocation = onLocation,
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            if (sheetState.currentValue == SheetValue.Expanded)
-                                                sheetState.partialExpand()
-                                            else sheetState.expand()
-                                        }
-                                    },
-                                ) {
-                                    Text(
-                                        if (sheetState.currentValue == SheetValue.Expanded)
-                                            "Ver mapa"
-                                        else "Ampliar",
-                                    )
-                                }
-                            }
                             if (state.busy)
                                 LinearProgressIndicator(
                                     Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -252,17 +223,15 @@ internal fun VolunteerHomeContent(
                                 else Modifier,
                             ),
                     ) {
-                        Box(Modifier.clickable(onClickLabel = "Mi perfil", onClick = onProfile)) {
-                            VolunteerCanvaHeader()
-                        }
+                        VolunteerProfileHeader(displayName = displayName, onProfile = onProfile)
                         Column(
-                            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                            horizontalAlignment = Alignment.Start,
                         ) {
                             Text(
                                 "Voluntariado",
                                 style =
-                                    MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp),
+                                    MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
                                 color = colors.onSurface,
                             )
                             Text(
@@ -299,38 +268,6 @@ internal fun VolunteerHomeContent(
                                 Text("›", fontSize = 28.sp, color = colors.onSurfaceVariant)
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                selected = true,
-                                onClick = { scope.launch { sheetState.partialExpand() } },
-                                label = { Text("Mapa") },
-                                colors =
-                                    FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colors.primaryContainer,
-                                        selectedLabelColor = colors.primary,
-                                    ),
-                            )
-                            FilterChip(
-                                selected = false,
-                                onClick = { listOpen = true },
-                                label = { Text("Lista") },
-                                colors =
-                                    FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colors.primaryContainer,
-                                        selectedLabelColor = colors.primary,
-                                    ),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = onFilters, enabled = !state.busy) {
-                                Icon(FilterGlyph, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Filtros")
-                            }
-                        }
                     }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         val currentPoint = myLocation?.toMapPoint()
@@ -342,6 +279,7 @@ internal fun VolunteerHomeContent(
                                     currentPoint,
                                     searchCenter =
                                         state.area?.toMapPoint()?.takeUnless { it == currentPoint },
+                                    searchRadius = state.area?.let { MapSearchRadius(it.toMapPoint(), it.radiusKm) },
                                 ),
                             events =
                                 MapEvents(
@@ -358,14 +296,16 @@ internal fun VolunteerHomeContent(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Surface(
-                            Modifier.align(Alignment.TopStart).padding(12.dp),
+                            onClick = onFilters,
+                            enabled = !state.busy,
+                            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
                             color = colors.surface,
                             shape = CircleShape,
                             shadowElevation = 2.dp,
                         ) {
                             Text(
                                 if (state.area == null) "Zona por elegir"
-                                else "Explorando a $radius km",
+                                else "Radio de $radius km · Cambiar",
                                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 style = MaterialTheme.typography.labelMedium,
                             )
@@ -569,99 +509,6 @@ internal fun friendlyStatus(status: String) =
         else -> status
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun VolunteerFilters(
-    initialRadius: String,
-    initialCategory: String,
-    onDismiss: () -> Unit,
-    onApply: (String, String) -> Unit,
-) {
-    var radius by remember { mutableStateOf(initialRadius) }
-    val categories =
-        listOf(
-            "" to "Todas las categorías",
-            "compras" to "Compras",
-            "medicinas" to "Medicinas",
-            "servicios" to "Servicios",
-            "compañía" to "Compañía",
-            "otro" to "Otro",
-        )
-    var category by remember {
-        mutableStateOf(categories.firstOrNull { it.first == initialCategory } ?: categories.first())
-    }
-    var expanded by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Encuentra dónde ayudar") },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Distancia de búsqueda")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("5", "10", "25")) { value ->
-                        FilterChip(
-                            selected = radius == value,
-                            onClick = { radius = value },
-                            label = { Text(value + " km") },
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    radius,
-                    { radius = it },
-                    label = { Text("Radio de 1 a 100 km") },
-                    singleLine = true,
-                )
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-                    OutlinedTextField(
-                        value = category.second,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Categoría") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-                        },
-                        modifier =
-                            Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                    ) {
-                        for (option in categories) {
-                            DropdownMenuItem(
-                                text = { Text(option.second) },
-                                onClick = {
-                                    category = option
-                                    expanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val km = radius.toDoubleOrNull()
-                    if (km == null || !km.isFinite() || km !in 1.0..100.0)
-                        error = "El radio debe estar entre 1 y 100 km."
-                    else onApply(radius, category.first)
-                },
-            ) {
-                Text("Aplicar filtros")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
-}
-
 private fun glyph(name: String, body: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .apply {
@@ -685,24 +532,6 @@ private val SearchGlyph =
         moveTo(10f, 5f)
         arcTo(5f, 5f, 0f, true, true, 10f, 15f)
         arcTo(5f, 5f, 0f, true, true, 10f, 5f)
-        close()
-    }
-private val FilterGlyph =
-    glyph("Filters") {
-        moveTo(3f, 5f)
-        lineTo(21f, 5f)
-        lineTo(21f, 7f)
-        lineTo(3f, 7f)
-        close()
-        moveTo(6f, 11f)
-        lineTo(18f, 11f)
-        lineTo(18f, 13f)
-        lineTo(6f, 13f)
-        close()
-        moveTo(9f, 17f)
-        lineTo(15f, 17f)
-        lineTo(15f, 19f)
-        lineTo(9f, 19f)
         close()
     }
 private val MapGlyph =

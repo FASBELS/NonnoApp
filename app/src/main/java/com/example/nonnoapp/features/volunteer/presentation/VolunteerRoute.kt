@@ -2,6 +2,7 @@ package com.example.nonnoapp.features.volunteer.presentation
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -19,6 +20,7 @@ import com.example.nonnoapp.features.volunteer.location.hasVolunteerLocationPerm
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun VolunteerRoute(
@@ -30,8 +32,11 @@ fun VolunteerRoute(
     changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
     onProfile: () -> Unit = {},
     automaticLocationEnabled: Boolean = true,
+    displayName: String = "Voluntario",
+    onRequestLocationConsent: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val model: VolunteerViewModel =
         viewModel(
             key = "volunteer-" + System.identityHashCode(repository),
@@ -61,7 +66,12 @@ fun VolunteerRoute(
     }
     var radius by rememberSaveable { mutableStateOf("5") }
     var category by rememberSaveable { mutableStateOf("") }
-    var myLocation by remember { mutableStateOf<SearchArea?>(null) }
+    var myLocation by rememberSaveable(
+        stateSaver = listSaver<SearchArea?, Double>(
+            save = { point -> point?.let { listOf(it.latitude, it.longitude) } ?: emptyList() },
+            restore = { values -> values.takeIf { it.size == 2 }?.let { SearchArea(it[0], it[1]) } },
+        ),
+    ) { mutableStateOf<SearchArea?>(null) }
     var locationStatus by remember { mutableStateOf<String?>(null) }
     fun chooseArea(area: SearchArea) {
         locationStatus = null
@@ -90,7 +100,7 @@ fun VolunteerRoute(
         try {
             if (!hasLocationConsent()) {
                 locationStatus =
-                    "Autoriza el uso de tu ubicación en Mi perfil para ver solicitudes cercanas."
+                    "Usa «Usar mi ubicación» en los filtros para autorizarla."
                 return@LaunchedEffect
             }
             val location = currentVolunteerLocation(context)
@@ -118,10 +128,11 @@ fun VolunteerRoute(
         downloadAudio = downloadAudio,
         modifier = modifier,
         onChooseArea = ::chooseArea,
-        onApplyFilters = { km, filter ->
+        onApplyFilters = { km, filter, center ->
             radius = km
             category = filter.trim()
-            explore(km, filter.trim())
+            if (center != null) model.searchArea(center, km, filter.trim())
+            else explore(km, filter.trim())
         },
         onLocation = {
             myLocation = it
@@ -135,5 +146,17 @@ fun VolunteerRoute(
         onExplore = { explore() },
         onTasks = model::showAssigned,
         onProfile = onProfile,
+        displayName = displayName,
+        onLocationRequest = {
+            scope.launch {
+                try {
+                    if (!hasLocationConsent()) onRequestLocationConsent()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    locationStatus = "No pudimos comprobar el permiso de ubicación. Revisa tu conexión."
+                }
+            }
+        },
     )
 }

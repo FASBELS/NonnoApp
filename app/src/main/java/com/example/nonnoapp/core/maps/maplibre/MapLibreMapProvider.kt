@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -44,8 +46,10 @@ import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -100,6 +104,7 @@ object MapLibreMapProvider : MapProvider {
         val picking by rememberUpdatedState(content.mode == MapMode.SELECT_LOCATION)
         val error by rememberUpdatedState(events.onError)
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
+        var mapSize by remember { mutableStateOf(IntSize.Zero) }
         val alive = remember { AtomicBoolean(true) }
         val view = remember {
             NonnoMapResources.initialize(context)
@@ -218,10 +223,19 @@ object MapLibreMapProvider : MapProvider {
             content.markers,
             content.currentLocation,
             content.searchCenter,
+            content.searchRadius,
             density,
         ) {
             map?.let { loaded ->
                 loaded.clear()
+                content.searchRadius?.let { radius ->
+                    loaded.addPolygon(
+                        PolygonOptions()
+                            .addAll(radius.boundary().map { LatLng(it.latitude, it.longitude) })
+                            .fillColor(Color.argb(35, 25, 111, 200))
+                            .strokeColor(Color.rgb(25, 111, 200)),
+                    )
+                }
                 val badges =
                     content.markers
                         .map { it.title }
@@ -254,10 +268,17 @@ object MapLibreMapProvider : MapProvider {
                 }
             }
         }
-        androidx.compose.runtime.LaunchedEffect(map, content.camera) {
+        androidx.compose.runtime.LaunchedEffect(map, content.camera, content.searchRadius, mapSize) {
+            if (mapSize.width == 0 || mapSize.height == 0) return@LaunchedEffect
             map?.let { loaded ->
+                val radius = content.searchRadius
                 loaded.moveCamera(
-                    CameraUpdateFactory.newLatLngZoom(
+                    if (radius != null) CameraUpdateFactory.newLatLngBounds(
+                        LatLngBounds.Builder().includes(
+                            radius.boundary().map { LatLng(it.latitude, it.longitude) },
+                        ).build(),
+                        (24 * density).toInt().coerceAtMost(minOf(mapSize.width, mapSize.height) / 4),
+                    ) else CameraUpdateFactory.newLatLngZoom(
                         LatLng(content.camera.target.latitude, content.camera.target.longitude),
                         content.camera.zoom,
                     ),
@@ -271,7 +292,7 @@ object MapLibreMapProvider : MapProvider {
             }
         }
         Box(modifier) {
-            AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
+            AndroidView(factory = { view }, modifier = Modifier.matchParentSize().onSizeChanged { mapSize = it })
             Surface(
                 modifier = Modifier.align(Alignment.BottomStart),
                 color = MaterialTheme.colorScheme.surface,
