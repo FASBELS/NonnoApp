@@ -1,0 +1,150 @@
+﻿NONNO | Exposición técnica de base de datos y mapeo
+Código de referencia: origin/main, commit bdb6f44.
+Duración sugerida: 10 minutos. Lleva estos archivos abiertos y señala
+los fragmentos indicados mientras explicas el recorrido de un dato.
+
+APERTURA | 15 segundos
+
+«Voy a seguir una solicitud desde la tabla de PostgreSQL y su
+representación en Kotlin hasta el marcador que se dibuja en Android».
+
+RUTAS PARA UBICAR LOS ARCHIVOS
+
+- SQL: sql/. Las migraciones fuente están en
+  backend/src/main/resources/db/migration/.
+- Servidor: backend/src/main/kotlin/pe/nonno/backend/.
+- Android: app/src/main/java/com/example/nonnoapp/.
+
+1. POSTGRESQL | QUÉ GARANTIZA EL ESQUEMA | 2 minutos
+
+Abre sql/V1__requests.sql. Señala el CREATE TABLE requests.
+
+- id es un UUID y la clave primaria. owner_id identifica al adulto y
+  volunteer_id queda vacío mientras la solicitud está pendiente. En V4
+  aparecen las claves foráneas hacia elder_profiles y volunteer_profiles.
+- latitude y longitude son DOUBLE PRECISION. Los CHECK limitan la
+  latitud a [-90, 90] y la longitud a [-180, 180].
+- Los CHECK también restringen los estados y su relación con la
+  asignación. Una solicitud ACEPTADA o FINALIZADA exige un voluntario.
+- UNIQUE (owner_id, operation_id) permite que el adulto reintente una
+  creación con el mismo identificador de operación sin duplicar la fila.
+  payload_hash permite comprobar si se reutilizó el identificador con
+  un contenido diferente.
+- El índice de dueño y fecha apoya el historial. El índice parcial
+  requests_pending_idx se aplica a las solicitudes pendientes.
+
+Abre V4__users_and_profiles.sql si preguntan por las relaciones.
+users guarda la cuenta; los perfiles separan los datos por rol.
+request_events, creado en V2, registra los cambios de una solicitud.
+Flyway aplica las migraciones V1 a V8 en orden. V8 agrega a requests
+la referencia y el consentimiento de ubicación de la solicitud.
+El historial de consentimiento de la cuenta vive en user_consents.
+
+2. MAPEO SQL A KOTLIN | EXPOSED Y ROOM | 2 minutos
+
+Abre requests/PostgresRequestRepository.kt en el servidor.
+
+- Busca private object Requests : Table("requests"). Es la declaración
+  de Exposed que enlaza columnas SQL con tipos de Kotlin. Señala
+  owner_id → ownerId, operation_id → operationId y latitude/longitude.
+- Baja a ResultRow.toRequest(). Esta función lee la fila de Exposed y
+  arma HelpRequest, el modelo que usa el servicio. Observa la conversión
+  del estado SQL al enum de Kotlin.
+- En create(), sigue la escritura de un borrador validado. En
+  requests/api/AdultRequestRoutes.kt, muestra cómo latitud y longitud
+  del cuerpo JSON pasan al borrador. RequestService.create() valida
+  el rol, el rango de coordenadas y el contenido antes del repositorio.
+- En accept(), señala la transacción y el UPDATE condicionado a
+  PENDIENTE. Si dos voluntarios compiten, solo uno puede aplicar el
+  cambio. El evento se registra en la misma transacción.
+
+Abre features/elder/data/SolicitudEntity.kt en Android.
+
+- Contrasta dos representaciones en pantalla: Solicitud es el modelo
+  de dominio y SolicitudEntity es la fila local que Room guarda en
+  SQLite. toEntity() y toDomain() traducen los campos entre ambas.
+- Abre SolicitudDao.kt para mostrar las consultas y
+  core/database/NonnoDatabase.kt para ver la entidad registrada.
+- En RepositorioConSincronizacion.kt, muestra crear() y el acceso al
+  DAO en refrescar(). Primero se guarda localmente y se programa la
+  sincronización con WorkManager. operationId permite correlacionar
+  la fila local con la respuesta. El estado de sincronización indica
+  si el servidor confirmó el dato; PENDIENTE indica que la solicitud
+  espera un voluntario.
+
+3. MAPEO GEOGRÁFICO | DE POSTGRESQL AL MARCADOR | 4 minutos
+
+Paso A. Ver qué coordenadas expone la consulta.
+Abre sql/V6__discovery_feedback_and_reports.sql y busca request_discovery.
+
+    round(latitude::numeric, 2)  → approximate_latitude
+    round(longitude::numeric, 2) → approximate_longitude
+
+La vista utiliza dos decimales para las coordenadas de descubrimiento.
+Selecciona solicitudes PENDIENTE y proyecta ID, categoría, coordenadas
+aproximadas y fecha. La fila de requests conserva el punto original.
+Ejemplo para la pizarra: -12.04637, -77.04279 → -12.05, -77.04.
+
+Paso B. Seguir el filtro de cercanía y el primer mapeo.
+Abre volunteers/JdbcVolunteerRepository.kt, método nearby().
+
+1. El centro de búsqueda y el radio llegan en NearbyQuery.
+2. El SQL calcula la distancia en kilómetros con la fórmula de
+   Haversine sobre las coordenadas aproximadas de la vista. Señala el
+   6371.0088, el filtro distance <= ? y ORDER BY distance.
+3. La consulta excluye descartes de ese voluntario, aplica la categoría
+   cuando corresponde y exige consentimiento vigente del adulto.
+   El método comprueba también el consentimiento del voluntario.
+4. En executeQuery(), señala cómo getDouble lee las dos columnas de la
+   vista y las convierte en LocationBody dentro de NearbyRequest.
+5. En VolunteerRoutes.kt, ubica GET /v1/volunteer/nearby, la ruta que
+   entrega estos resultados al cliente.
+
+Paso C. Dibujar el punto en Android.
+Abre features/volunteer/data/HttpVolunteerRepository.kt.
+
+1. Sigue nearby() y refreshNearby() hasta la consulta HTTP y el modelo
+   VolunteerRequest que consume la pantalla.
+2. Abre features/volunteer/presentation/MapPresentation.kt. La extensión
+   VolunteerRequest.toMapMarker() usa el ID, la categoría y
+   MapPoint(latitude, longitude). Usa las coordenadas recibidas de la API.
+3. En VolunteerHomeContent.kt, ubica visible.map { it.toMapMarker() } y
+   center.toMapCamera() en la llamada a MapSurface. Los marcadores y la
+   cámara son datos diferentes: el centro orienta la vista y cada
+   marcador presenta su propia ubicación.
+4. Muestra SearchArea.toMapCamera(). El radio decide el nivel de zoom
+   inicial y la consulta SQL decide qué puntos están dentro del radio.
+5. En core/maps/MapProvider.kt, muestra el contrato común. MainActivity.kt
+   configura Google Maps si hay clave o MapLibre con OpenStreetMap en
+   el otro caso. Los adaptadores traducen MapPoint y MapMarker al SDK
+   correspondiente.
+
+Cadena para señalar en pantalla:
+  requests → request_discovery → nearby() → JSON → VolunteerRequest
+  → toMapMarker() → MapSurface → proveedor de mapas
+
+4. CIERRE CON EL CÓDIGO EN PANTALLA | 1 minuto y medio
+
+Coloca V6 y MapPresentation.kt lado a lado. Señala qué coordenadas
+produce la vista y cómo toMapMarker() las pasa a MapPoint. Después abre
+ResultRow.toRequest() para mostrar el recorrido de una fila de requests
+hacia el modelo del servidor. Usa la creación de una solicitud como
+ejemplo si quieres mostrar una fila y su marcador durante la exposición.
+
+Preguntas para repasar antes de exponer
+
+- ¿Dónde se evita el duplicado de una solicitud?
+  En PostgreSQL, con UNIQUE (owner_id, operation_id), y en el flujo de
+  sincronización, al conservar el mismo operationId en un reintento.
+- ¿Dónde se reduce la precisión del punto de búsqueda?
+  En la vista request_discovery de PostgreSQL. MapPresentation.kt
+  convierte las coordenadas ya recibidas en un MapPoint.
+- ¿Dónde se mide el radio de búsqueda?
+  En JdbcVolunteerRepository.nearby(), en el SQL. El zoom se decide
+  por separado en SearchArea.toMapCamera().
+- ¿Qué papel tienen Room y Exposed?
+  Room mapea entidades y DAOs de SQLite en Android. Exposed enlaza
+  tablas PostgreSQL y filas SQL con el repositorio Kotlin del servidor.
+- ¿Dónde queda el audio?
+  Los bytes se guardan en un volumen privado. PostgreSQL contiene los
+  metadatos en private_files y el vínculo en request_voice_notes.

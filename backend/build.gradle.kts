@@ -38,3 +38,10 @@ dependencies {
     implementation("com.zaxxer:HikariCP:${libs.versions.hikari.get()}")
     implementation("ch.qos.logback:logback-classic:${libs.versions.logback.get()}")
 }
+
+tasks.register<JavaExec>("verifyEmergency") {
+    group = "verification"
+    description = "Exercises the emergency flow with PostgreSQL and simulated transports."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("pe.nonno.backend.emergency.EmergencyIntegrationCheck")
+}

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.nonnoapp.NonnoApplication
 import com.example.nonnoapp.R
+import com.example.nonnoapp.features.emergency.telephony.showEmergencyNotification
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -45,6 +46,13 @@ class NonnoMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val app = applicationContext as NonnoApplication
+        if (message.data["kind"] == "EMERGENCY") {
+            val user = app.sessions.remembered()?.user ?: return
+            val alert = message.data["alertId"] ?: return
+            if (user.role == "VOLUNTEER" && message.data["recipient"] == user.id)
+                showEmergencyNotification(app, user.id, alert, message.data["elderName"])
+            return
+        }
         if (app.sessions.current() == null) return
         app.pushChanges.tryEmit(message.data["requestId"] ?: "*")
         if (

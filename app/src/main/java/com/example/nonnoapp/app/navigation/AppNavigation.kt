@@ -48,7 +48,7 @@ fun AppNavigation(
         if (
             backStackEntry?.destination?.route in
                 setOf(AppDestinations.WELCOME, AppDestinations.LOGIN, AppDestinations.REGISTER) &&
-                app.sessions.current() != null
+                app.sessions.remembered() != null
         ) {
             enterCommunity()
         }
@@ -104,23 +104,22 @@ fun AppNavigation(
     ) {
         composable("community") {
             val session by app.sessions.session.collectAsState()
-            val active = session?.takeIf { it.expiresAt > System.currentTimeMillis() }
+            val active = session?.takeIf { app.sessions.remembered() != null }
             if (active != null)
                 ConnectedCommunityScreen(
                     app,
                     active,
                     ::logout,
                     {
-                        navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
+                        if (app.sessions.remembered()?.user?.role == "ELDER") {
+                            navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
+                        }
                     },
                 )
             else LaunchedEffect(Unit) { logout() }
         }
         composable(AppDestinations.WELCOME) {
             WelcomeScreen(
-                onEmergencyClick = {
-                    navController.navigate(AppDestinations.EMERGENCY) { launchSingleTop = true }
-                },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {
                         launchSingleTop = true
@@ -135,10 +134,17 @@ fun AppNavigation(
         }
 
         composable(AppDestinations.EMERGENCY) {
+            val session by app.sessions.session.collectAsState()
+            val account = session?.user
+            if (account?.role != "ELDER" || app.sessions.remembered() == null) {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
             val context = LocalContext.current.applicationContext
-            val container = remember(context) { EmergencyContainer.from(context) }
+            val container = remember(context, account.id) { EmergencyContainer.from(context, account.id) }
             EmergencyScreen(
                 container = container,
+                owner = account.id,
                 modifier = Modifier.fillMaxSize(),
                 onExit = { navController.popBackStack() },
             )

@@ -15,7 +15,10 @@ class SmsResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val uri = intent.data ?: return
         if (uri.scheme != "nonno-sms" || uri.authority != "result") return
-        val paths = uri.pathSegments
+        val allPaths = uri.pathSegments
+        val owner = if (allPaths.size == 4) allPaths.first()
+            else EmergencyContainer.legacyOwner(context) ?: return
+        val paths = if (allPaths.size == 4) allPaths.drop(1) else allPaths
         if (paths.size != 3) return
         val token = paths[0]
         val part = paths[1].toIntOrNull()?.takeIf { it >= 0 } ?: return
@@ -26,7 +29,7 @@ class SmsResultReceiver : BroadcastReceiver() {
         val pending = goAsync()
         EmergencyContainer.applicationScope.launch {
             try {
-                (EmergencyContainer.from(context).alertEngine as? PersistentAlertEngine)?.report(
+                (EmergencyContainer.from(context, owner).alertEngine as? PersistentAlertEngine)?.report(
                     SmsReport(token, part, kind, success),
                 )
             } finally {

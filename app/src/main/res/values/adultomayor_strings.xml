@@ -103,7 +103,7 @@
     <string name="adulto_conceder_permiso_ubicacion">Conceder permiso de ubicación</string>
     <string name="adulto_reintentar_ubicacion">Volver a obtener ubicación</string>
     <string name="adulto_ajustes_permiso_ubicacion">Abrir permisos en Ajustes</string>
-    <string name="adulto_emergencia">Mis contactos de emergencia</string>
+    <string name="adulto_emergencia">Emergencias</string>
     <string name="adulto_calificar">Calificar el apoyo recibido</string>
 <string name="adulto_recordatorio_guardado">Recordatorio guardado. Revisa los permisos de alarma de tu agenda.</string>
 <string name="adulto_recordatorio_eliminado">Recordatorio eliminado y alarma cancelada.</string>

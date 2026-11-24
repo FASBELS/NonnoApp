@@ -2,6 +2,7 @@ package com.example.nonnoapp.features.emergency.presentation
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -20,22 +21,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.domain.OrigenAlerta
 
+enum class EmergencyEntry { ALERT, CALL, SERVICES }
+
+data class EmergencyEntryRequest(val id: String, val entry: EmergencyEntry)
+
 @Composable
 fun EmergencyScreen(
     container: EmergencyContainer,
+    owner: String,
     modifier: Modifier = Modifier,
-    activationRequest: String? = null,
     onExit: (() -> Unit)? = null,
+    entryRequest: EmergencyEntryRequest? = null,
 ) {
     val viewModel: EmergencyViewModel =
         viewModel(
@@ -65,11 +72,12 @@ fun EmergencyScreen(
         section = target
     }
     fun goBack() {
-        section = backStack.lastOrNull()?.let(EmergencySection::valueOf) ?: EmergencySection.HOME
+        section = backStack.lastOrNull()?.let { name ->
+            EmergencySection.entries.firstOrNull { it.name == name } ?: EmergencySection.CONTACTS
+        } ?: EmergencySection.HOME
         backStack = backStack.dropLast(1)
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    var handledWidgetRequest by rememberSaveable { mutableStateOf<String?>(null) }
     val resolution by viewModel.resolution.collectAsState()
     val smsPermissionRequired by viewModel.smsPermissionRequired.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -79,6 +87,35 @@ fun EmergencyScreen(
         }
 
     val context = LocalContext.current
+    var handledEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCall by rememberSaveable { mutableStateOf<EmergencyEntry?>(null) }
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted || pendingCall == EmergencyEntry.CALL) {
+            if (pendingCall != null) viewModel.dialPrimaryContact(direct = granted)
+        }
+        pendingCall = null
+    }
+    val callGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
+        PackageManager.PERMISSION_GRANTED
+    LaunchedEffect(entryRequest) {
+        if (entryRequest == null || handledEntry == entryRequest.id) return@LaunchedEffect
+        handledEntry = entryRequest.id
+        when (entryRequest.entry) {
+            EmergencyEntry.ALERT -> {
+                section = EmergencySection.HOME
+                backStack = emptyList()
+                viewModel.activateAlert(OrigenAlerta.WIDGET)
+            }
+            EmergencyEntry.CALL, EmergencyEntry.SERVICES -> {
+                if (entryRequest.entry == EmergencyEntry.SERVICES) navigate(EmergencySection.SERVICES)
+                if (callGranted) viewModel.dialPrimaryContact(direct = true)
+                else {
+                    pendingCall = entryRequest.entry
+                    callPermission.launch(Manifest.permission.CALL_PHONE)
+                }
+            }
+        }
+    }
     var setupPermissionDenied by rememberSaveable { mutableStateOf(false) }
     val setupSmsPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -101,15 +138,6 @@ fun EmergencyScreen(
             viewModel.consumeResolution()
         }
     }
-    LaunchedEffect(activationRequest) {
-        if (activationRequest != null && handledWidgetRequest != activationRequest) {
-            handledWidgetRequest = activationRequest
-            section = EmergencySection.HOME
-            backStack = emptyList()
-            viewModel.activateAlert(OrigenAlerta.WIDGET)
-        }
-    }
-
     LaunchedEffect(state.feedback, errorMessage) {
         state.feedback
             ?.takeIf { errorMessage == null }
@@ -177,10 +205,10 @@ fun EmergencyScreen(
                                 EmergencyHomeScreen(
                                     state = state,
                                     onActivate = { viewModel.activateAlert() },
+                                    onActivateSms = viewModel::resumeSmsFallback,
                                     onRetry = { viewModel.retryFailed(it) },
                                     onDialPrimary = { viewModel.dialPrimaryContact() },
                                     onNavigate = ::navigate,
-                                    onDialOfficial = { viewModel.dialOfficial(it) },
                                     requestSmsPermission = smsPermissionRequired,
                                     onPermissionPromptShown = {
                                         viewModel.consumePermissionRequest()
@@ -202,18 +230,30 @@ fun EmergencyScreen(
                                     checkMessage = checkMessage,
                                 )
 
-                            EmergencySection.PEOPLE_MENU, EmergencySection.CONFIG_MENU ->
+                            EmergencySection.CONFIG_MENU ->
                                 EmergencyMenuScreen(
-                                    peopleMenu = section == EmergencySection.PEOPLE_MENU,
                                     state = state, onBack = ::goBack, onNavigate = ::navigate,
                                 )
 
-                            EmergencySection.CONTACTS, EmergencySection.GROUPS,
-                            EmergencySection.ADD_CONTACT ->
+                            EmergencySection.CONTACTS, EmergencySection.ADD_CONTACT ->
+                                TrustedContactsScreen(
+                                    container.remote,
+                                    owner,
+                                    volunteer = false,
+                                    onBack = ::goBack,
+                                    onLegacy = if (!state.trusted.identityRegistered && state.contacts.isNotEmpty())
+                                        ({ navigate(EmergencySection.LEGACY_CONTACTS) }) else null,
+                                    onEnableCalls = if (!callGranted)
+                                        ({ callPermission.launch(Manifest.permission.CALL_PHONE) }) else null,
+                                )
+
+                            EmergencySection.SERVICES ->
+                                EmergencyServicesScreen(state.officialNumbers, ::goBack, viewModel::dialOfficial)
+
+                            EmergencySection.LEGACY_CONTACTS ->
                                 key(section) {
                                     EmergencyContactsScreen(
                                         guided = true,
-                                        initialTab = if (section == EmergencySection.GROUPS) 1 else 0,
                                         contacts = state.contacts,
                                         groups = state.groups,
                                         primaryContact = state.primaryContact,

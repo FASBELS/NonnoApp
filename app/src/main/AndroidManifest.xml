@@ -3,7 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -49,14 +52,18 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".emergency.telephony.SmsResultReceiver" android:exported="false" />
         <activity android:name=".emergency.EmergencyActivity" android:exported="false"
             android:launchMode="singleTop" />
-        <receiver android:name=".emergency.telephony.SmsResultReceiver" android:exported="false" />
-        <receiver android:name=".emergency.widget.EmergencyWidgetProvider" android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/emergency_widget_core_info" />
+        <receiver android:name=".emergency.widget.EmergencyAlertWidget" android:exported="false"
+            android:label="@string/emergency_widget_alert">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/emergency_alert_widget" />
+        </receiver>
+        <receiver android:name=".emergency.widget.EmergencyCallsWidget" android:exported="false"
+            android:label="@string/emergency_widget_calls">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/emergency_calls_widget" />
         </receiver>
 
         <activity

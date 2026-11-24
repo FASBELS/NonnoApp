@@ -103,21 +103,31 @@ class FcmSender private constructor(path: Path) : PushSender {
     }
 
     override fun send(token: String, requestId: String, kind: String): Int {
-        val body =
-            json.writeValueAsString(
-                mapOf(
-                    "message" to
-                        mapOf(
-                            "token" to token,
-                            "data" to mapOf("requestId" to requestId, "kind" to kind),
-                            "notification" to
-                                mapOf(
-                                    "title" to "NONNO",
-                                    "body" to "Tienes una actualización de ayuda comunitaria.",
-                                ),
-                        ),
+        val emergencyRecipient = kind.takeIf { it.startsWith("EMERGENCY:") }
+            ?.substringAfter(':')?.substringBefore(':')
+        val message = if (emergencyRecipient != null) {
+            mapOf(
+                "token" to token,
+                "data" to mapOf(
+                    "alertId" to requestId,
+                    "kind" to "EMERGENCY",
+                    "recipient" to emergencyRecipient,
+                    "elderName" to kind.substringAfter(':').substringAfter(':'),
+                ),
+                "android" to mapOf("priority" to "HIGH", "ttl" to "25s"),
+            )
+        } else {
+            mapOf(
+                "token" to token,
+                "data" to mapOf("requestId" to requestId, "kind" to kind),
+                "notification" to mapOf(
+                    "title" to "NONNO",
+                    "body" to "Tienes una actualización de ayuda comunitaria.",
                 ),
             )
+        }
+        val body =
+            json.writeValueAsString(mapOf("message" to message))
         return http
             .send(
                 HttpRequest.newBuilder(
@@ -163,6 +173,22 @@ class NotificationService(
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, value.copyOfRange(0, 12)))
         return String(c.doFinal(value.copyOfRange(12, value.size)), Charsets.UTF_8)
+    }
+
+    fun sendEmergency(db: Connection, recipient: UUID, alert: UUID, elderName: String) {
+        val transport = sender ?: return
+        val devices = db.prepareStatement(
+            """SELECT token_ciphertext FROM notification_devices
+            WHERE user_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 3""",
+        ).use { statement ->
+            statement.setObject(1, recipient)
+            statement.executeQuery().use { rows ->
+                buildList { while (rows.next()) add(rows.getBytes(1)) }
+            }
+        }
+        devices.forEach { token ->
+            runCatching { transport.send(decrypt(token), alert.toString(), "EMERGENCY:$recipient:$elderName") }
+        }
     }
 
     fun register(user: UUID, token: String) {

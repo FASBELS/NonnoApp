@@ -2,7 +2,6 @@ package com.example.nonnoapp.features.emergency.presentation
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.example.nonnoapp.features.emergency.domain.AlertaLocal
 import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
 import com.example.nonnoapp.features.emergency.domain.NumeroOficial
@@ -36,10 +34,10 @@ import com.example.nonnoapp.features.emergency.domain.selectedEmergencyRecipient
 internal fun EmergencyHomeScreen(
     state: EmergencyUiState,
     onActivate: () -> Unit,
+    onActivateSms: () -> Unit,
     onRetry: (String) -> Unit,
     onDialPrimary: () -> Unit,
     onNavigate: (EmergencySection) -> Unit,
-    onDialOfficial: (String) -> Unit,
     requestSmsPermission: Boolean,
     onPermissionPromptShown: () -> Unit,
     modifier: Modifier = Modifier,
@@ -49,6 +47,7 @@ internal fun EmergencyHomeScreen(
     val context = LocalContext.current
     var showPermissionRationale by remember { mutableStateOf(false) }
     var showPermissionDenied by remember { mutableStateOf(false) }
+    var confirmAlert by rememberSaveable { mutableStateOf(false) }
     var activateAfterPermission by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestSmsPermission) {
         if (requestSmsPermission) {
@@ -61,38 +60,18 @@ internal fun EmergencyHomeScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             if (it) {
                 onRefreshLines()
-                if (activateAfterPermission) onActivate()
+                if (activateAfterPermission) onActivateSms()
             } else showPermissionDenied = true
         }
-    val activate = {
-        val missingSetup = state.preparationSteps().take(3).firstOrNull { !it.complete }
-        if (missingSetup != null) onNavigate(EmergencySection.PREPARATION)
-        else if (
-            ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
-                PackageManager.PERMISSION_GRANTED
-        ) {
-            onActivate()
-        } else {
-            activateAfterPermission = true
-            showPermissionRationale = true
-        }
-    }
-    val recipients = selectedEmergencyRecipients(state.contacts, state.groups)
-    var showOfficialCalls by rememberSaveable { mutableStateOf(false) }
-    val basicReady = state.preparationSteps().take(3).all { it.complete }
-
+    val recipients = if (state.trusted.identityRegistered) state.trusted.contacts.mapNotNull { it.local() }
+        else selectedEmergencyRecipients(state.contacts, state.groups)
+    val basicReady = state.trusted.contacts.isNotEmpty() || state.preparationSteps().take(3).all { it.complete }
     LazyColumn(
         modifier = modifier.fillMaxSize().background(EmergencyBackground),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         item("heading") {
             EmergencyTopBar("Emergencia", onExit)
-            Text(
-                "Pide ayuda a alguien de confianza.",
-                Modifier.padding(horizontal = 24.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = EmergencyTextSecondary,
-            )
         }
         item("sos") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
@@ -108,11 +87,14 @@ internal fun EmergencyHomeScreen(
                     Spacer(Modifier.height(16.dp))
                 }
                 Button(
-                    onClick = activate,
+                    onClick = {
+                        if (basicReady) confirmAlert = true
+                        else onNavigate(EmergencySection.PREPARATION)
+                    },
                     enabled = !state.isActivating && state.alertState.alerta?.enProceso != true,
                     modifier =
                         Modifier.fillMaxWidth().heightIn(min = 112.dp).semantics {
-                            contentDescription = if (basicReady) "Pedir ayuda por mensaje SMS, SOS" else "Preparar mi ayuda, sin enviar mensajes"
+                            contentDescription = if (basicReady) "Pedir ayuda, SOS" else "Preparar mi ayuda"
                         },
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(24.dp),
@@ -128,10 +110,9 @@ internal fun EmergencyHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        EmergencyIcon(if (basicReady) EmergencySymbol.MESSAGE else EmergencySymbol.CONTACT,
+                        EmergencyIcon(if (basicReady) EmergencySymbol.BELL else EmergencySymbol.CONTACT,
                             Modifier.size(32.dp), tint = androidx.compose.ui.graphics.Color.White)
-                        Column(Modifier.weight(1f)) {
-                            Text(
+                        Text(
                                 when {
                                     state.isActivating -> "Enviando aviso…"
                                     state.alertState.alerta?.enProceso == true ->
@@ -139,22 +120,11 @@ internal fun EmergencyHomeScreen(
                                     !basicReady -> "Preparar mi ayuda"
                                     else -> "Pedir ayuda"
                                 },
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                if (basicReady) "Enviar mensaje de ayuda" else "Elige personas y guarda tus datos",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (basicReady) "Envía tu mensaje y domicilio por SMS."
-                    else "Preparar tus datos no envía mensajes.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EmergencyTextSecondary,
-                )
             }
         }
         state.alertState.alerta?.let { alert ->
@@ -179,65 +149,24 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-        item("preparation") {
+        if (basicReady) item("preparation") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-                Text("Preparar mi ayuda", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
                 Surface(color = EmergencyWhite, shape = RoundedCornerShape(16.dp)) {
-                    Column {
-                        EmergencyActionRow(EmergencySymbol.GROUP, "Personas y grupos",
-                            "Añadir contactos y elegir a quién avisar") { onNavigate(EmergencySection.PEOPLE_MENU) }
-                        HorizontalDivider(color = EmergencyOutline)
-                        EmergencyActionRow(EmergencySymbol.MESSAGE, "Mensaje y domicilio",
-                            "Qué enviar y dónde encontrarte") { onNavigate(EmergencySection.CONFIG_MENU) }
+                    EmergencyActionRow(EmergencySymbol.CHECK, "Preparar mi ayuda") {
+                        onNavigate(EmergencySection.PREPARATION)
                     }
-                }
-                TextButton(onClick = { onNavigate(EmergencySection.PREPARATION) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    EmergencyIcon(EmergencySymbol.CHECK, tint = EmergencyBlue)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Comprobar mi preparación")
                 }
             }
         }
         item("official-toggle") {
             Column(Modifier.padding(horizontal = 24.dp)) {
                 OutlinedButton(
-                    onClick = { showOfficialCalls = !showOfficialCalls },
+                    onClick = { onNavigate(EmergencySection.SERVICES) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp),
                 ) {
                     EmergencyIcon(EmergencySymbol.PHONE, tint = EmergencyBlue)
                     Spacer(Modifier.width(10.dp))
-                    Text(
-                        if (showOfficialCalls) "Ocultar números de emergencia"
-                        else "Servicios de emergencia",
-                    )
-                }
-            }
-        }
-        if (showOfficialCalls) {
-            item("calls") {
-                Column(Modifier.padding(horizontal = 24.dp)) {
-                    SectionHeading(
-                        "Servicios de emergencia",
-                        "El marcador se abrirá para que confirmes la llamada.",
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = EmergencyWhite,
-                        border = BorderStroke(1.dp, EmergencyOutline),
-                    ) {
-                        Column {
-                            state.officialNumbers.forEachIndexed { index, number ->
-                                if (index > 0)
-                                    HorizontalDivider(
-                                        Modifier.padding(horizontal = 16.dp),
-                                        color = EmergencyOutline,
-                                    )
-                                OfficialCallRow(number) { onDialOfficial(number.id) }
-                            }
-                        }
-                    }
+                    Text("Servicios de emergencia")
                 }
             }
         }
@@ -253,6 +182,24 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
+    }
+    if (confirmAlert) {
+        AlertDialog(
+            onDismissRequest = { confirmAlert = false },
+            title = { Text("¿Enviar el aviso de ayuda?") },
+            text = { Text("NONNO avisará a tus contactos por internet o por SMS.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmAlert = false
+                        onActivate()
+                    },
+                ) { Text("Enviar aviso") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAlert = false }) { Text("Cancelar") }
+            },
+        )
     }
     if (showPermissionRationale) {
         AlertDialog(
@@ -312,11 +259,15 @@ internal fun EmergencyHomeScreen(
 }
 
 @Composable
-private fun SectionHeading(title: String, description: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(6.dp))
-    Text(description, style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
-    Spacer(Modifier.height(16.dp))
+internal fun EmergencyServicesScreen(numbers: List<NumeroOficial>, onBack: () -> Unit, dial: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().background(EmergencyBackground)) {
+        item { EmergencyTopBar("Servicios de emergencia", onBack) }
+        items(numbers.size) { index ->
+            val number = numbers[index]
+            OfficialCallRow(number) { dial(number.id) }
+            HorizontalDivider(color = EmergencyOutline)
+        }
+    }
 }
 
 @Composable

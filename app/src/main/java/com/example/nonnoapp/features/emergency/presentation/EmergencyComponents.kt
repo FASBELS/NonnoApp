@@ -27,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 internal enum class EmergencySymbol {
     BACK,
     NEXT,
+    BELL,
     PHONE,
     PEOPLE,
     MESSAGE,
@@ -67,6 +68,19 @@ private val emergencySymbols =
                             moveTo(9f, 5f)
                             lineTo(16f, 12f)
                             lineTo(9f, 19f)
+                        }
+                        EmergencySymbol.BELL -> {
+                            moveTo(4f, 17f)
+                            quadTo(6f, 15f, 6f, 11f)
+                            lineTo(6f, 9f)
+                            quadTo(6f, 5f, 10f, 4f)
+                            quadTo(12f, 1f, 14f, 4f)
+                            quadTo(18f, 5f, 18f, 9f)
+                            lineTo(18f, 11f)
+                            quadTo(18f, 15f, 20f, 17f)
+                            close()
+                            moveTo(10f, 20f)
+                            quadTo(12f, 23f, 14f, 20f)
                         }
                         EmergencySymbol.PHONE -> {
                             moveTo(7f, 3f)
@@ -215,7 +229,7 @@ internal fun EmergencyTopBar(title: String, onBack: (() -> Unit)?) {
 internal fun EmergencyActionRow(
     symbol: EmergencySymbol,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
@@ -233,15 +247,17 @@ internal fun EmergencyActionRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EmergencyTextSecondary,
-                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = EmergencyTextSecondary,
+                    )
+                }
             }
             EmergencyIcon(EmergencySymbol.NEXT, Modifier.size(18.dp))
         }

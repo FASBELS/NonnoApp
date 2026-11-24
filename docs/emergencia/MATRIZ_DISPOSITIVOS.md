@@ -1,5 +1,24 @@
 # Matriz de validación de Emergencia en teléfonos físicos
 
+## Flujo híbrido y dos widgets
+
+Registrar este recorrido con la APK actual, dos teléfonos Android y un backend de pruebas con Twilio y FCM. Usar cuentas y teléfonos de prueba. Los resultados históricos de abajo corresponden a una APK anterior.
+
+| Caso | Comprobación en los dos teléfonos | Resultado |
+|---|---|---|
+| E01 | El voluntario inicia el vínculo. El código llega al adulto mayor. Un código incorrecto o vencido se rechaza. | Pendiente |
+| E02 | El adulto mayor elige al contacto principal y guarda mensaje y domicilio. El segundo inicio de sesión recupera los cambios. | Pendiente |
+| E03 | El contacto recibe una alarma con sonido, vibración y ambos. Repetir con pantalla bloqueada, app en segundo plano y No molestar. | Pendiente |
+| E04 | Con Wi-Fi y datos apagados y la SIM activa, el widget envía el SMS a los contactos sincronizados. Repetir con el backend fuera de servicio. | Pendiente |
+| E05 | Con un contacto desconectado, el SMS se usa para los destinatarios sin acuse conocido. | Pendiente |
+| E06 | El widget llama al contacto principal con permiso. La otra acción abre Servicios e intenta esa llamada. Seleccionar un servicio debe abrir el marcador. | Pendiente |
+| E07 | Revocar el vínculo, sincronizar ambos teléfonos y confirmar que el contacto desaparece. | Pendiente |
+| E08 | Cerrar y reabrir la app en ambas cuentas. Repetir sin internet. | Pendiente |
+
+Para E06, confirmar una llamada solo con un número de prueba. Para los servicios oficiales basta con revisar el número en el marcador.
+
+La verificación local del 23/11/2026 aplicó V1–V10 en PostgreSQL 17 y conservó una identidad al actualizar de V9 a V10. Pasaron 42 comprobaciones del backend con transportes simulados y siete pruebas instrumentadas en Android 16. El recorrido del adulto mayor también pasó con Wi-Fi y datos apagados. El backend local siguió disponible por ADB para cargar la cuenta y los datos de prueba. La entrega por SIM, FCM y Twilio se registra en la tabla de teléfonos físicos.
+
 ## Evidencia anterior
 
 El usuario confirmó que el SOS funcionó en una prueba anterior entre dos celulares. El [registro de Codex](REGISTRO_CODEX.md) conserva esa confirmación sin modelo, Android, operador ni APK identificados. Los resultados de la APK identificada se registran abajo.

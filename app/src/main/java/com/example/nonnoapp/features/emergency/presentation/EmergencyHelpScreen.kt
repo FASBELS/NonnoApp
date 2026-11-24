@@ -133,14 +133,14 @@ internal fun EmergencyHelpScreen(
             }
             Text("3. Revisa permisos y línea", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Concede el permiso de SMS y usa la SIM predeterminada o elige una. Necesitas señal y saldo o plan. No necesitas internet ni iniciar sesión.",
+                "Concede el permiso de SMS y elige una SIM. Para enviar SMS necesitas señal y saldo o plan.",
             )
             Text(
                 "4. Pulsa Pedir ayuda cuando lo necesites",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                "Tocar Pedir ayuda (SOS) envía mensajes de texto reales a las personas que elegiste. El widget abre Emergencia e intenta iniciar el mismo envío. No hay llamadas automáticas ni escalamiento entre grupos.",
+                "Confirma el aviso para activar la alarma de tus contactos. Si la app no confirma la recepción, NONNO intentará enviar SMS.",
             )
             Text("Llamadas y resultados", style = MaterialTheme.typography.titleMedium)
             Text(

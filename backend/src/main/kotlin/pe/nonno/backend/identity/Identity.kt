@@ -37,6 +37,7 @@ data class Registration(
 )
 
 data class Credentials(val email: String, val password: String)
+data class RefreshCredentials(val refreshToken: String)
 
 data class UserProfile(
     val id: UUID,
@@ -46,7 +47,13 @@ data class UserProfile(
     val phone: String?,
 )
 
-data class SessionBody(val token: String, val expiresAt: Long, val user: UserProfile)
+data class SessionBody(
+    val token: String,
+    val expiresAt: Long,
+    val user: UserProfile,
+    val refreshToken: String,
+    val refreshExpiresAt: Long,
+)
 
 data class ProfileUpdate(val fullName: String)
 
@@ -95,6 +102,7 @@ object Passwords {
 
 class IdentityService(private val connect: () -> Connection, private val jwt: JwtSettings) {
     private val dummyHash by lazy { Passwords.hash(UUID.randomUUID().toString()) }
+    private val random = SecureRandom()
 
     private fun <T> transaction(block: (Connection) -> T): T =
         connect().use { db ->
@@ -172,8 +180,35 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
 
     private fun issue(db: Connection, user: UserProfile): SessionBody {
         val sessionId = UUID.randomUUID()
+        val refreshToken = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32).also(random::nextBytes))
+        val refreshExpiry = Instant.now().plusSeconds(90L * 24 * 3600)
+        db.prepareStatement(
+                "INSERT INTO auth_sessions(id,user_id,refresh_token_hash,expires_at) VALUES (?,?,?,?)",
+            )
+            .use {
+                it.setObject(1, sessionId)
+                it.setObject(2, user.id)
+                it.setString(3, refreshHash(refreshToken))
+                it.setTimestamp(4, java.sql.Timestamp.from(refreshExpiry))
+                it.executeUpdate()
+            }
+        return issueAccess(user, sessionId, refreshToken, refreshExpiry)
+    }
+
+    private fun refreshHash(token: String): String =
+        MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") {
+            "%02x".format(it)
+        }
+
+    private fun issueAccess(
+        user: UserProfile,
+        sessionId: UUID,
+        refreshToken: String,
+        refreshExpiry: Instant,
+    ): SessionBody {
         val now = Instant.now()
-        val expires = now.plusSeconds(3600)
+        val expires = minOf(now.plusSeconds(3600), refreshExpiry)
         val token =
             JWT.create()
                 .withIssuer(jwt.issuer)
@@ -184,21 +219,30 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
                 .withIssuedAt(Date.from(now))
                 .withExpiresAt(Date.from(expires))
                 .sign(Algorithm.HMAC256(jwt.secret))
-        val hash =
-            MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") {
-                "%02x".format(it)
-            }
-        db.prepareStatement(
-                "INSERT INTO auth_sessions(id,user_id,refresh_token_hash,expires_at) VALUES (?,?,?,?)",
-            )
-            .use {
-                it.setObject(1, sessionId)
-                it.setObject(2, user.id)
-                it.setString(3, hash)
-                it.setTimestamp(4, java.sql.Timestamp.from(expires))
-                it.executeUpdate()
-            }
-        return SessionBody(token, expires.toEpochMilli(), user)
+        return SessionBody(token, expires.toEpochMilli(), user, refreshToken, refreshExpiry.toEpochMilli())
+    }
+
+    fun refresh(input: RefreshCredentials): SessionBody {
+        if (!input.refreshToken.matches(Regex("[A-Za-z0-9_-]{43}")))
+            throw AuthProblem(401, "INVALID_SESSION")
+        return connect().use { db ->
+            db.prepareStatement(
+                    """SELECT u.*, s.id AS session_id, s.expires_at AS refresh_expires
+                    FROM auth_sessions s JOIN users u ON u.id=s.user_id
+                    WHERE s.refresh_token_hash=? AND s.revoked_at IS NULL
+                      AND s.expires_at>now() AND u.status='ACTIVE'""",
+                )
+                .use {
+                    it.setString(1, refreshHash(input.refreshToken))
+                    it.executeQuery().use { r ->
+                        if (!r.next()) throw AuthProblem(401, "INVALID_SESSION")
+                        issueAccess(
+                            profile(r), r.getObject("session_id", UUID::class.java),
+                            input.refreshToken, r.getTimestamp("refresh_expires").toInstant(),
+                        )
+                    }
+                }
+        }
     }
 
     fun validSession(id: UUID, role: String, session: String?): Boolean {
@@ -314,6 +358,10 @@ fun Route.identityRoutes(service: IdentityService) {
     post("/v1/auth/login") {
         val body = call.receive<Credentials>()
         call.respond(withContext(Dispatchers.IO) { service.login(body) })
+    }
+    post("/v1/auth/refresh") {
+        val body = call.receive<RefreshCredentials>()
+        call.respond(withContext(Dispatchers.IO) { service.refresh(body) })
     }
     authenticate("nonno-jwt") {
         get("/v1/me") { call.respond(withContext(Dispatchers.IO) { service.me(call.actor().id) }) }

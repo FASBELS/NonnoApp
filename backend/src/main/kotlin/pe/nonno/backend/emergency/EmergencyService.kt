@@ -1,0 +1,334 @@
+package pe.nonno.backend.emergency
+
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.sql.Connection
+import java.sql.ResultSet
+import java.sql.SQLException
+import java.util.Base64
+import java.util.Locale
+import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import pe.nonno.backend.identity.AuthProblem
+import pe.nonno.backend.notifications.NotificationService
+import pe.nonno.backend.requests.Actor
+import pe.nonno.backend.requests.Role
+
+data class EmergencyIdentity(val dni: String, val phone: String? = null)
+data class LinkRequest(val elderDni: String, val volunteerDni: String, val phone: String)
+data class LinkCode(val challengeId: UUID, val code: String)
+data class LinkChallenge(val id: UUID)
+data class EmergencyContact(val id: UUID, val name: String, val phone: String?)
+data class EmergencyContacts(
+    val identityRegistered: Boolean,
+    val contacts: List<EmergencyContact>,
+    val primaryId: UUID?,
+    val settings: EmergencySettings?,
+)
+data class EmergencySettings(val message: String, val address: String)
+data class AlertRequest(val id: UUID)
+data class EmergencyAlertStatus(val recipients: Int, val received: Int, val receivedIds: List<UUID>)
+
+class EmergencyService(
+    private val connect: () -> Connection,
+    secret: String,
+    private val sms: VerificationSms?,
+    private val notifications: NotificationService,
+) {
+    private val random = SecureRandom()
+    private val key = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
+
+    private fun digest(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(
+            Mac.getInstance("HmacSHA256").apply { init(key) }.doFinal(value.toByteArray()),
+        )
+
+    private fun dniKey(dni: String): String {
+        if (!dni.matches(Regex("[0-9]{8}"))) throw AuthProblem(400, "INVALID_DNI")
+        return digest("emergency-dni:$dni")
+    }
+
+    fun registerIdentity(actor: Actor, input: EmergencyIdentity) {
+        val dni = dniKey(input.dni)
+        val phone = input.phone?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizePhone)
+        try {
+            transaction { db ->
+                if (phone != null) db.update(
+                    "UPDATE users SET phone_e164=? WHERE id=? AND phone_e164 IS NULL",
+                    phone, actor.id,
+                )
+                val saved = db.update(
+                    """INSERT INTO emergency_identities(user_id,dni_key)
+                    SELECT id,? FROM users WHERE id=? AND phone_e164 IS NOT NULL
+                    ON CONFLICT(user_id) DO UPDATE SET dni_key=excluded.dni_key
+                    WHERE emergency_identities.dni_key=excluded.dni_key""",
+                    dni, actor.id,
+                )
+                if (saved == 0) throw AuthProblem(409, "IDENTITY_UNAVAILABLE")
+            }
+        } catch (e: SQLException) {
+            if (e.sqlState == "23505") throw AuthProblem(409, "IDENTITY_UNAVAILABLE")
+            throw e
+        }
+    }
+
+    fun roster(actor: Actor): EmergencyContacts = connect().use { db ->
+        val ownColumn = if (actor.role == Role.ELDER) "elder_id" else "volunteer_id"
+        val otherColumn = if (actor.role == Role.ELDER) "volunteer_id" else "elder_id"
+        val registered = db.query("SELECT 1 FROM emergency_identities WHERE user_id=?", actor.id) { it.next() }
+        val people = db.query(
+            """SELECT u.id,u.display_name,u.phone_e164 FROM emergency_links l
+            JOIN users u ON u.id=l.$otherColumn AND u.status='ACTIVE'
+            WHERE l.$ownColumn=? ORDER BY u.display_name,u.id""",
+            actor.id,
+        ) { rows ->
+            buildList {
+                while (rows.next()) add(
+                    EmergencyContact(
+                        rows.getObject(1, UUID::class.java),
+                        rows.getString(2),
+                        if (actor.role == Role.ELDER) rows.getString(3) else null,
+                    ),
+                )
+            }
+        }
+        val primary = if (actor.role == Role.ELDER) {
+            db.query("SELECT volunteer_id FROM emergency_primary_contacts WHERE elder_id=?", actor.id) {
+                if (it.next()) it.getObject(1, UUID::class.java) else null
+            }?.takeIf { id -> people.any { it.id == id } }
+        } else null
+        val settings = if (actor.role == Role.ELDER) {
+            db.query("SELECT message,address FROM emergency_settings WHERE elder_id=?", actor.id) {
+                if (it.next()) EmergencySettings(it.getString(1), it.getString(2)) else null
+            }
+        } else null
+        EmergencyContacts(registered, people, primary, settings)
+    }
+
+    fun saveSettings(actor: Actor, input: EmergencySettings) {
+        requireRole(actor, Role.ELDER)
+        val message = input.message.trim()
+        val address = input.address.trim()
+        if (message.length > 320 || address.length > 220)
+            throw AuthProblem(400, "INVALID_EMERGENCY_SETTINGS")
+        connect().use { db ->
+            db.update(
+                """INSERT INTO emergency_settings(elder_id,message,address) VALUES (?,?,?)
+                ON CONFLICT(elder_id) DO UPDATE SET message=excluded.message,address=excluded.address""",
+                actor.id, message, address,
+            )
+        }
+    }
+
+    fun challenge(actor: Actor, input: LinkRequest): LinkChallenge {
+        requireRole(actor, Role.VOLUNTEER)
+        val volunteerDni = dniKey(input.volunteerDni)
+        val elderDni = dniKey(input.elderDni)
+        val phone = normalizePhone(input.phone.trim())
+        val transport = sms ?: throw AuthProblem(503, "VERIFICATION_SMS_UNAVAILABLE")
+        val id = UUID.randomUUID()
+        val code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000))
+        val recipient = transaction { db ->
+            val elder = db.query(
+                """SELECT u.id,u.phone_e164 FROM users u JOIN emergency_identities i ON i.user_id=u.id
+                WHERE i.dni_key=? AND u.role='ELDER' AND u.status='ACTIVE' AND u.phone_e164 IS NOT NULL""",
+                elderDni,
+            ) { r -> if (r.next()) r.getObject(1, UUID::class.java) to r.getString(2) else null }
+            val volunteer = db.query(
+                """SELECT u.display_name FROM users u JOIN emergency_identities i ON i.user_id=u.id
+                WHERE u.id=? AND i.dni_key=? AND u.phone_e164=? AND u.status='ACTIVE'""",
+                actor.id, volunteerDni, phone,
+            ) { r -> if (r.next()) r.getString(1) else null }
+            if (elder == null || volunteer == null) throw AuthProblem(400, "IDENTITY_CHECK_FAILED")
+            db.query("SELECT id FROM users WHERE id IN (?,?) ORDER BY id FOR UPDATE", elder.first, actor.id) {
+                while (it.next()) Unit
+            }
+            if (db.query(
+                    """SELECT count(*), count(*) FILTER (WHERE created_at>now()-interval '1 minute')
+                    FROM emergency_challenges WHERE (elder_id=? OR volunteer_id=?)
+                    AND created_at>now()-interval '1 hour'""",
+                    elder.first, actor.id,
+                ) { it.next(); it.getInt(1) >= 5 || it.getInt(2) > 0 }
+            ) throw AuthProblem(429, "VERIFICATION_RATE_LIMIT")
+            if (db.query("SELECT 1 FROM emergency_links WHERE elder_id=? AND volunteer_id=?", elder.first, actor.id) {
+                    it.next()
+                }
+            ) throw AuthProblem(409, "CONTACT_ALREADY_LINKED")
+            db.update(
+                """INSERT INTO emergency_challenges(id,elder_id,volunteer_id,code_key)
+                VALUES (?,?,?,?)""",
+                id, elder.first, actor.id, digest("emergency-code:$id:$code"),
+            )
+            elder.second to volunteer
+        }
+        if (!transport.send(recipient.first, "NONNO: ${recipient.second} solicita ser tu contacto de emergencia. Si aceptas, comparte este código: $code. Vence en 10 minutos."))
+            throw AuthProblem(503, "VERIFICATION_SMS_UNAVAILABLE")
+        connect().use { it.update("UPDATE emergency_challenges SET sent_at=now() WHERE id=?", id) }
+        return LinkChallenge(id)
+    }
+
+    fun verify(actor: Actor, input: LinkCode) {
+        requireRole(actor, Role.VOLUNTEER)
+        if (!input.code.matches(Regex("[0-9]{6}"))) throw AuthProblem(400, "INVALID_CODE")
+        val linked = transaction { db ->
+            val challenge = db.query(
+                """SELECT elder_id,code_key FROM emergency_challenges
+                WHERE id=? AND volunteer_id=? AND used_at IS NULL AND attempts<5
+                AND sent_at>now()-interval '10 minutes' FOR UPDATE""",
+                input.challengeId, actor.id,
+            ) { r -> if (r.next()) r.getObject(1, UUID::class.java) to r.getString(2) else null }
+                ?: return@transaction false
+            val valid = MessageDigest.isEqual(
+                challenge.second.toByteArray(),
+                digest("emergency-code:${input.challengeId}:${input.code}").toByteArray(),
+            )
+            if (valid) {
+                db.update("UPDATE emergency_challenges SET used_at=now() WHERE id=?", input.challengeId)
+                db.update("INSERT INTO emergency_links(elder_id,volunteer_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                    challenge.first, actor.id)
+            } else {
+                db.update("UPDATE emergency_challenges SET attempts=attempts+1 WHERE id=?", input.challengeId)
+            }
+            valid
+        }
+        if (!linked) throw AuthProblem(400, "INVALID_OR_EXPIRED_CODE")
+    }
+
+    fun unlink(actor: Actor, contact: UUID) {
+        val elder = if (actor.role == Role.ELDER) actor.id else contact
+        val volunteer = if (actor.role == Role.VOLUNTEER) actor.id else contact
+        transaction { db ->
+            db.update("DELETE FROM emergency_links WHERE elder_id=? AND volunteer_id=?", elder, volunteer)
+            db.update(
+                "UPDATE emergency_challenges SET used_at=now() WHERE elder_id=? AND volunteer_id=? AND used_at IS NULL",
+                elder, volunteer,
+            )
+        }
+    }
+
+    fun setPrimary(actor: Actor, volunteer: UUID) {
+        requireRole(actor, Role.ELDER)
+        connect().use { db ->
+            if (db.update(
+                    """INSERT INTO emergency_primary_contacts(elder_id,volunteer_id)
+                    SELECT l.elder_id,l.volunteer_id FROM emergency_links l
+                    JOIN users u ON u.id=l.volunteer_id AND u.status='ACTIVE'
+                    WHERE l.elder_id=? AND l.volunteer_id=?
+                    ON CONFLICT(elder_id) DO UPDATE SET volunteer_id=excluded.volunteer_id""",
+                    actor.id, volunteer,
+                ) == 0
+            ) throw AuthProblem(404, "CONTACT_NOT_FOUND")
+        }
+    }
+
+    fun activate(actor: Actor, alert: UUID): EmergencyAlertStatus {
+        requireRole(actor, Role.ELDER)
+        if (notifications.sender == null) throw AuthProblem(503, "EMERGENCY_PUSH_UNAVAILABLE")
+        return transaction { db ->
+            db.query("SELECT id FROM users WHERE id=? FOR UPDATE", actor.id) { it.next() }
+            val existing = db.query("SELECT elder_id FROM emergency_alerts WHERE id=?", alert) {
+                if (it.next()) it.getObject(1, UUID::class.java) else null
+            }
+            if (existing != null) {
+                if (existing != actor.id) throw AuthProblem(404, "ALERT_NOT_FOUND")
+                return@transaction status(db, actor.id, alert)
+            }
+            if (db.query(
+                    "SELECT 1 FROM emergency_alerts WHERE elder_id=? AND created_at>now()-interval '30 seconds'",
+                    actor.id,
+                ) { it.next() }
+            ) throw AuthProblem(429, "ALERT_ALREADY_ACTIVE")
+            db.update("INSERT INTO emergency_alerts(id,elder_id) VALUES (?,?)", alert, actor.id)
+            db.update(
+                """INSERT INTO emergency_alert_recipients(alert_id,volunteer_id)
+                SELECT ?,l.volunteer_id FROM emergency_links l JOIN users u ON u.id=l.volunteer_id
+                WHERE l.elder_id=? AND u.status='ACTIVE'""", alert, actor.id,
+            )
+            status(db, actor.id, alert)
+        }
+    }
+
+    fun status(actor: Actor, alert: UUID): EmergencyAlertStatus {
+        requireRole(actor, Role.ELDER)
+        return connect().use { status(it, actor.id, alert) }
+    }
+
+    private fun status(db: Connection, elder: UUID, alert: UUID): EmergencyAlertStatus =
+        db.query(
+            """SELECT count(r.volunteer_id),count(r.received_at),
+            coalesce(array_agg(r.volunteer_id) FILTER (WHERE r.received_at IS NOT NULL), '{}')
+            FROM emergency_alerts a LEFT JOIN emergency_alert_recipients r ON r.alert_id=a.id
+            WHERE a.id=? AND a.elder_id=? GROUP BY a.id""", alert, elder,
+        ) {
+            if (!it.next()) throw AuthProblem(404, "ALERT_NOT_FOUND")
+            val ids = (it.getArray(3).array as Array<*>).filterIsInstance<UUID>()
+            EmergencyAlertStatus(it.getInt(1), it.getInt(2), ids)
+        }
+
+    fun receive(actor: Actor, alert: UUID) {
+        requireRole(actor, Role.VOLUNTEER)
+        connect().use {
+            it.update(
+                """UPDATE emergency_alert_recipients r SET received_at=coalesce(r.received_at,now())
+                FROM emergency_alerts a JOIN emergency_links l ON l.elder_id=a.elder_id
+                WHERE a.id=? AND a.id=r.alert_id AND r.volunteer_id=? AND l.volunteer_id=r.volunteer_id
+                AND a.created_at>now()-interval '1 minute'""",
+                alert, actor.id,
+            )
+        }
+    }
+
+    fun dispatchOne(): Boolean = transaction { db ->
+        val entry = db.query(
+            """SELECT a.id,r.volunteer_id,u.display_name FROM emergency_alert_recipients r
+            JOIN emergency_alerts a ON a.id=r.alert_id
+            JOIN emergency_links l ON l.elder_id=a.elder_id AND l.volunteer_id=r.volunteer_id
+            JOIN users u ON u.id=a.elder_id AND u.status='ACTIVE'
+            JOIN users v ON v.id=r.volunteer_id AND v.status='ACTIVE'
+            WHERE r.dispatched_at IS NULL AND a.created_at>now()-interval '30 seconds'
+            ORDER BY a.created_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
+        ) {
+            if (it.next()) Triple(it.getObject(1, UUID::class.java), it.getObject(2, UUID::class.java), it.getString(3))
+            else null
+        }
+            ?: return@transaction false
+        notifications.sendEmergency(db, entry.second, entry.first, entry.third)
+        db.update("UPDATE emergency_alert_recipients SET dispatched_at=now() WHERE alert_id=? AND volunteer_id=?",
+            entry.first, entry.second)
+        true
+    }
+
+    private fun requireRole(actor: Actor, role: Role) {
+        if (actor.role != role) throw AuthProblem(403, "EMERGENCY_ROLE_REQUIRED")
+    }
+
+    private fun normalizePhone(value: String): String {
+        val normalized = if (value.matches(Regex("9[0-9]{8}"))) "+51$value" else value
+        if (!normalized.matches(Regex("\\+[1-9][0-9]{7,14}")))
+            throw AuthProblem(400, "INVALID_PHONE")
+        return normalized
+    }
+
+    private fun <T> transaction(block: (Connection) -> T): T = connect().use { db ->
+        db.autoCommit = false
+        try {
+            block(db).also { db.commit() }
+        } catch (error: Exception) {
+            db.rollback()
+            throw error
+        }
+    }
+}
+
+private fun <T> Connection.query(sql: String, vararg values: Any, result: (ResultSet) -> T): T =
+    prepareStatement(sql).use { statement ->
+        values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+        statement.executeQuery().use(result)
+    }
+
+private fun Connection.update(sql: String, vararg values: Any): Int =
+    prepareStatement(sql).use { statement ->
+        values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+        statement.executeUpdate()
+    }

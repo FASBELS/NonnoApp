@@ -3,6 +3,9 @@ package com.example.nonnoapp.features.emergency.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nonnoapp.features.emergency.EmergencyContainer
+import com.example.nonnoapp.features.emergency.data.OnlineAlertResult
+import com.example.nonnoapp.features.emergency.data.EmergencySettings
+import com.example.nonnoapp.features.emergency.data.TrustedContacts
 import com.example.nonnoapp.features.emergency.domain.AlertaLocal
 import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
 import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
@@ -18,6 +21,7 @@ import com.example.nonnoapp.features.emergency.domain.ResultadoEdicion
 import com.example.nonnoapp.features.emergency.domain.ResultadoLlamada
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -33,11 +37,10 @@ data class EmergencyUiState(
     val isActivating: Boolean = false,
     val isLoaded: Boolean = false,
     val officialNumbers: List<NumeroOficial> = emptyList(),
+    val trusted: TrustedContacts = TrustedContacts(),
 )
 
 enum class EmergencySection {
-    PEOPLE_MENU,
-    GROUPS,
     CONFIG_MENU,
     MESSAGE,
     ADDRESS,
@@ -50,6 +53,8 @@ enum class EmergencySection {
     HISTORY,
     ALERT_DETAIL,
     HELP,
+    SERVICES,
+    LEGACY_CONTACTS,
 }
 
 class EmergencyViewModel(
@@ -138,12 +143,15 @@ class EmergencyViewModel(
         viewModelScope.launch {
             try {
                 lineProvider.refresh()
+                val localConfig = repo.configuration.first()
+                val trusted = container.remote.contacts.value
                 val snapshot =
                     EmergencyUiState(
                         contacts = repo.contacts.first(),
                         groups = repo.groups.first(),
-                        configuration = repo.configuration.first(),
+                        configuration = trusted.settings?.local(localConfig?.subscriptionId) ?: localConfig,
                         lineState = lineProvider.state.value,
+                        trusted = trusted,
                     )
                 val missing = snapshot.preparationSteps().filterNot { it.complete }
                 _configurationCheck.value =
@@ -168,6 +176,8 @@ class EmergencyViewModel(
     val resolution = _resolution.asStateFlow()
     private val _smsPermissionRequired = MutableStateFlow(false)
     val smsPermissionRequired = _smsPermissionRequired.asStateFlow()
+    private data class PendingSms(val origin: OrigenAlerta, val receivedIds: Set<String>)
+    @Volatile private var pendingSms: PendingSms? = null
 
     val uiState: StateFlow<EmergencyUiState> =
         combine(
@@ -199,6 +209,14 @@ class EmergencyViewModel(
             .combine(_isActivating) { base, activating ->
                 base.copy(isActivating = activating)
             }
+            .combine(container.remote.contacts) { base, trusted ->
+                base.copy(
+                    trusted = trusted,
+                    primaryContact = if (trusted.identityRegistered) trusted.primary else base.primaryContact,
+                    configuration = trusted.settings?.local(base.configuration?.subscriptionId)
+                        ?: base.configuration,
+                )
+            }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
@@ -207,6 +225,14 @@ class EmergencyViewModel(
 
     init {
         refreshLines()
+        viewModelScope.launch {
+            try {
+                container.remote.loadCache()
+                container.remote.refresh()
+            } catch (_: java.io.IOException) {
+                // The cached contacts remain available offline.
+            }
+        }
     }
 
     fun refreshLines() {
@@ -222,7 +248,7 @@ class EmergencyViewModel(
         _smsPermissionRequired.value = false
     }
 
-    private fun operation(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun operation(scope: CoroutineScope = viewModelScope, block: suspend () -> Unit) = scope.launch {
         _errorMessage.value = null
         try {
             block()
@@ -311,18 +337,72 @@ class EmergencyViewModel(
 
     fun saveConfiguration(mensaje: String, domicilio: String, subscriptionId: Int? = null) {
         edit(_configurationEdit, "Configuración guardada") {
-            repo.saveConfiguration(
-                ConfiguracionAlerta(mensaje.trim(), domicilio.trim(), subscriptionId),
-            )
+            val next = EmergencySettings(mensaje.trim(), domicilio.trim())
+            if (next.message.length > 320 || next.address.length > 220) {
+                return@edit ResultadoEdicion.Rechazado("Usa hasta 320 caracteres para el mensaje y 220 para el domicilio.")
+            }
+            val current = uiState.value.configuration
+            if (uiState.value.trusted.identityRegistered &&
+                (next.message != current?.mensaje.orEmpty() || next.address != current?.referenciaDomicilio.orEmpty())
+            ) {
+                try {
+                    container.remote.saveSettings(next)
+                } catch (_: java.io.IOException) {
+                    return@edit ResultadoEdicion.Rechazado("Conéctate a internet para guardar el mensaje y el domicilio.")
+                }
+            }
+            repo.saveConfiguration(next.local(subscriptionId))
         }
     }
 
-    fun activateAlert(origen: OrigenAlerta = OrigenAlerta.PANTALLA) {
+    fun activateAlert(origen: OrigenAlerta = OrigenAlerta.PANTALLA) = activate(origen, null)
+
+    fun resumeSmsFallback() {
+        val pending = pendingSms ?: return
+        activate(pending.origin, pending.receivedIds)
+    }
+
+    private fun activate(origen: OrigenAlerta, confirmedRecipients: Set<String>?) {
         if (_isActivating.value) return
+        pendingSms = null
         _isActivating.value = true
-        operation {
+        operation(EmergencyContainer.applicationScope) {
+            if (!container.alertMutex.tryLock()) {
+                reportError("Ya hay una alerta activa.")
+                _isActivating.value = false
+                return@operation
+            }
             try {
-                when (val result = engine.activate(origen)) {
+                if (engine.state.value.alerta?.enProceso == true) {
+                    reportError("Ya hay una alerta activa.")
+                    return@operation
+                }
+                container.remote.loadCache()
+                val receivedIds = confirmedRecipients ?: run {
+                    when (val delivery = container.remote.activate()) {
+                        OnlineAlertResult.Received -> {
+                            _feedback.value = "El aviso llegó a los celulares de tus contactos."
+                            return@operation
+                        }
+                        OnlineAlertResult.AlreadyActive -> {
+                            reportError("Ya hay una alerta activa.")
+                            return@operation
+                        }
+                        OnlineAlertResult.SessionInvalid -> {
+                            reportError("Vuelve a iniciar sesión para enviar el aviso.")
+                            return@operation
+                        }
+                        is OnlineAlertResult.UseSms -> delivery.receivedIds
+                    }
+                }
+                if (container.remote.hasInternet()) container.remote.refreshForFallback()
+                container.remote.checkSession()
+                val currentContacts = container.remote.contacts.value.contacts
+                if (receivedIds.isNotEmpty() && currentContacts.none { it.id !in receivedIds }) {
+                    _feedback.value = "El aviso llegó a tus contactos disponibles."
+                    return@operation
+                }
+                when (val result = engine.activate(origen, receivedIds)) {
                     is ResultadoActivacion.Iniciada ->
                         _feedback.value = "Alerta iniciada. Revisa el estado de cada destinatario."
                     is ResultadoActivacion.Rechazada -> {
@@ -333,6 +413,7 @@ class EmergencyViewModel(
                                     EmergencySection.CONTACTS
                                 else EmergencySection.CONFIG
                         } else if (result.fallo is FalloValidacion.FaltaPermiso) {
+                            pendingSms = PendingSms(origen, receivedIds)
                             _resolution.value = EmergencySection.HOME
                             _smsPermissionRequired.value = true
                         } else if (result.fallo is FalloValidacion.SinLinea) {
@@ -341,6 +422,7 @@ class EmergencyViewModel(
                     }
                 }
             } finally {
+                container.alertMutex.unlock()
                 _isActivating.value = false
             }
         }
@@ -369,15 +451,17 @@ class EmergencyViewModel(
         }
     }
 
-    fun dialPrimaryContact() {
-        val phone = uiState.value.primaryContact?.telefono
-        if (phone.isNullOrBlank()) {
-            _feedback.value = "No hay contacto principal configurado."
-            return
-        }
-        when (val r = callHelper.dial(phone)) {
-            is ResultadoLlamada.MarcadorAbierto -> {}
-            is ResultadoLlamada.NoDisponible -> reportError(r.motivo)
+    fun dialPrimaryContact(direct: Boolean = false) {
+        operation {
+            container.remote.loadCache()
+            val roster = container.remote.contacts.value
+            val phone = if (roster.identityRegistered) roster.primary?.telefono else repo.primaryContact.first()?.telefono
+            if (phone.isNullOrBlank()) {
+                _feedback.value = "No hay contacto principal configurado."
+                return@operation
+            }
+            val result = if (direct) callHelper.callPrimary(phone) else callHelper.dial(phone)
+            if (result is ResultadoLlamada.NoDisponible) reportError(result.motivo)
         }
     }
 

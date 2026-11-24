@@ -32,8 +32,9 @@ internal data class PreparationStep(
 internal fun EmergencyUiState.preparationSteps(): List<PreparationStep> =
     listOf(
         PreparationStep(
-            "Contactos dentro de un grupo seleccionado",
-            selectedEmergencyRecipients(contacts, groups).isNotEmpty(),
+            "Personas de confianza",
+            if (trusted.identityRegistered) trusted.contacts.isNotEmpty()
+            else selectedEmergencyRecipients(contacts, groups).isNotEmpty(),
             EmergencySection.CONTACTS,
         ),
         PreparationStep(

@@ -50,6 +50,9 @@ import pe.nonno.backend.identity.identityRoutes
 import pe.nonno.backend.notifications.FcmSender
 import pe.nonno.backend.notifications.NotificationService
 import pe.nonno.backend.notifications.notificationRoutes
+import pe.nonno.backend.emergency.EmergencyService
+import pe.nonno.backend.emergency.VerificationSms
+import pe.nonno.backend.emergency.emergencyRoutes
 import pe.nonno.backend.requests.PostgresRequestRepository
 import pe.nonno.backend.requests.RequestError
 import pe.nonno.backend.requests.RequestService
@@ -69,6 +72,7 @@ data class AppComponents(
     val identityService: IdentityService? = null,
     val fileService: PrivateFileService? = null,
     val notificationService: NotificationService? = null,
+    val emergencyService: EmergencyService? = null,
 )
 
 fun main(args: Array<String>) {
@@ -107,9 +111,26 @@ fun main(args: Array<String>) {
                     ?: config.jwt.secret,
                 FcmSender.fromEnvironment(),
             )
+        val emergency = EmergencyService(
+            { dataSource.connection },
+            System.getenv("NONNO_EMERGENCY_KEY")?.takeIf { it.isNotBlank() } ?: config.jwt.secret,
+            VerificationSms.fromEnvironment(),
+            notifications,
+        )
         if (notifications.sender != null) {
             notificationScope =
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope ->
+                    scope.launch {
+                        while (isActive) {
+                            try {
+                                if (!emergency.dispatchOne()) delay(500)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                delay(1_000)
+                            }
+                        }
+                    }
                     scope.launch {
                         while (isActive) {
                             try {
@@ -147,6 +168,7 @@ fun main(args: Array<String>) {
                         files::allowedReader,
                     ),
                 notificationService = notifications,
+                emergencyService = emergency,
             )
         embeddedServer(Netty, host = config.host, port = config.port) {
                 module(components)
@@ -226,6 +248,7 @@ fun Application.module(components: AppComponents) {
             components.volunteerService?.let { volunteerRoutes(it) }
             components.geocodingService?.let { placeSearchRoutes(it) }
             components.notificationService?.let { notificationRoutes(it) }
+            components.emergencyService?.let { emergencyRoutes(it) }
         }
     }
 }

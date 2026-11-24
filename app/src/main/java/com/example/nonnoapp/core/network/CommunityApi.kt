@@ -6,6 +6,8 @@ import com.example.nonnoapp.core.session.SessionStore
 import com.google.gson.Gson
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
 class CommunityApiException(val status: Int) :
@@ -22,6 +24,7 @@ class CommunityApiException(val status: Int) :
 
 class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
     private val gson = Gson()
+    private val renewal = Mutex()
     private val transport by lazy {
         RestClient(ApiEnvironment.baseUrl, client) { sessions.current()?.token }
     }
@@ -34,14 +37,42 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
         RestClient(ApiEnvironment.baseUrl, authClient) { null }
     }
 
+    suspend fun renewSession(): AccountSession? = renewal.withLock {
+        val saved = sessions.remembered() ?: return@withLock null
+        val refreshToken = saved.refreshToken
+        if (refreshToken == null || saved.expiresAt - System.currentTimeMillis() > 60_000)
+            return@withLock sessions.current()
+        val fresh = try {
+            gson.fromJson(
+                request("POST", "/v1/auth/refresh", mapOf("refreshToken" to refreshToken), false),
+                AccountSession::class.java,
+            )
+        } catch (e: CommunityApiException) {
+            if (e.status == 401) sessions.clear(saved)
+            if (e.status == 401) return@withLock null
+            throw e
+        }
+        if (fresh.user.id != saved.user.id || !sessions.replace(saved, fresh)) return@withLock null
+        fresh
+    }
+
     suspend fun request(
         method: String,
         path: String,
         body: Any? = null,
         authenticated: Boolean = true,
+        expectedOwner: String? = null,
     ): String =
         try {
-            val requester = if (authenticated) transport else authTransport
+            if (authenticated && sessions.current() == null && renewSession() == null)
+                throw HttpStatusException(401)
+            val requester = when {
+                !authenticated -> authTransport
+                expectedOwner == null -> transport
+                else -> RestClient(ApiEnvironment.baseUrl, client) {
+                    sessions.current()?.takeIf { it.user.id == expectedOwner }?.token
+                }
+            }
             requester.request(method, path, body?.let(gson::toJson), authenticated)
         } catch (error: HttpStatusException) {
             throw CommunityApiException(error.status)

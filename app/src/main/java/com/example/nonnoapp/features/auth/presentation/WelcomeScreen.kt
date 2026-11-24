@@ -35,14 +35,13 @@ fun WelcomeScreen(
     onLoginClick: () -> Unit,
     onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onEmergencyClick: () -> Unit = {},
 ) {
     val navy = MaterialTheme.colorScheme.onSurface
     val blue = MaterialTheme.colorScheme.primary
 
     AuthBackground(modifier = modifier) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val topSpace = (maxHeight - 684.dp).coerceIn(24.dp, 184.dp)
+            val topSpace = (maxHeight - 596.dp).coerceIn(24.dp, 184.dp)
             Column(
                 modifier =
                     Modifier.fillMaxSize()
@@ -61,24 +60,6 @@ fun WelcomeScreen(
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 39.sp),
                     textAlign = TextAlign.Center,
                 )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Button(
-                    onClick = onEmergencyClick,
-                    modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().heightIn(min = 64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE51C1C),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(
-                        stringResource(R.string.emergency_core_open),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 

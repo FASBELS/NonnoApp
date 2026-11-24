@@ -14,7 +14,7 @@ import com.example.nonnoapp.emergency.telephony.SmsResultReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class AndroidSmsGateway(context: Context) : SmsGateway {
+class AndroidSmsGateway(context: Context, private val owner: String) : SmsGateway {
     private val context = context.applicationContext
 
     override fun resolveSubscriptionId(configured: Int?): Int? =
@@ -70,6 +70,7 @@ class AndroidSmsGateway(context: Context) : SmsGateway {
                     Uri.Builder()
                         .scheme("nonno-sms")
                         .authority("result")
+                        .appendPath(owner)
                         .appendPath(token)
                         .appendPath(part.toString())
                         .appendPath(kind.name)

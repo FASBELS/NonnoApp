@@ -12,6 +12,7 @@ import com.example.nonnoapp.features.elder.data.sync.ProveedorSincronizacionAdul
 import com.example.nonnoapp.features.elder.data.sync.SesionAdulto
 import com.example.nonnoapp.features.elder.data.sync.SincronizadorSolicitudes
 import com.example.nonnoapp.features.elder.integration.AdultoMayorRuntime
+import com.example.nonnoapp.features.emergency.data.RemoteEmergency
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -37,6 +38,11 @@ open class NonnoApplication : Application(), ProveedorSincronizacionAdulto {
             .build()
     }
     private val runtimes = mutableMapOf<String, AdultoMayorRuntime>()
+    private val emergencyRemotes = mutableMapOf<String, RemoteEmergency>()
+
+    @Synchronized
+    fun emergencyRemote(owner: String): RemoteEmergency =
+        emergencyRemotes.getOrPut(owner) { RemoteEmergency(this, owner) }
 
     @Synchronized
     fun adultRuntime(owner: String): AdultoMayorRuntime =

@@ -1,0 +1,193 @@
+package com.example.nonnoapp.features.emergency.data
+
+import android.util.AtomicFile
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.annotation.Keep
+import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.core.network.CommunityApiException
+import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
+import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
+import com.google.gson.Gson
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+@Keep
+data class TrustedContact(val id: String, val name: String, val phone: String?) {
+    fun local(): ContactoEmergencia? =
+        phone?.let { ContactoEmergencia(id, name, it, seleccionado = true) }
+}
+
+@Keep
+data class TrustedContacts(
+    val identityRegistered: Boolean = false,
+    val contacts: List<TrustedContact> = emptyList(),
+    val primaryId: String? = null,
+    val settings: EmergencySettings? = null,
+) {
+    val primary: ContactoEmergencia? get() = contacts.firstOrNull { it.id == primaryId }?.local()
+}
+
+@Keep
+data class EmergencySettings(val message: String, val address: String) {
+    fun local(subscriptionId: Int?) = ConfiguracionAlerta(message, address, subscriptionId)
+}
+
+@Keep
+private data class RemoteStatus(val recipients: Int, val received: Int, val receivedIds: List<String>?)
+
+@Keep
+private data class RemoteChallenge(val id: String)
+
+sealed interface OnlineAlertResult {
+    data object Received : OnlineAlertResult
+    data object AlreadyActive : OnlineAlertResult
+    data object SessionInvalid : OnlineAlertResult
+    data class UseSms(val receivedIds: Set<String> = emptySet()) : OnlineAlertResult
+}
+
+class RemoteEmergency(private val app: NonnoApplication, private val owner: String) {
+    private val gson = Gson()
+    private val file = AtomicFile(File(app.noBackupFilesDir, "contacts-${UUID.fromString(owner)}.json"))
+    private val sync = Mutex()
+    private val state = MutableStateFlow(TrustedContacts())
+    val contacts = state.asStateFlow()
+
+    internal fun checkSession() {
+        if (app.sessions.remembered()?.user?.id != owner) throw CommunityApiException(401)
+    }
+
+    suspend fun loadCache() = withContext(Dispatchers.IO) {
+        sync.withLock {
+            checkSession()
+            try {
+                state.value = gson.fromJson(file.readFully().decodeToString(), TrustedContacts::class.java)
+            } catch (_: FileNotFoundException) {
+                // A new account has no offline roster yet.
+            } catch (_: com.google.gson.JsonParseException) {
+                // A damaged cache can be replaced by the next successful sync.
+            }
+        }
+    }
+
+    suspend fun refresh() = withContext(Dispatchers.IO) {
+        sync.withLock {
+            val roster = gson.fromJson(request("GET", "/contacts"), TrustedContacts::class.java)
+            persist(roster)
+        }
+    }
+
+    suspend fun saveSettings(settings: EmergencySettings) = withContext(Dispatchers.IO) {
+        sync.withLock {
+            request("PUT", "/settings", settings)
+            persist(state.value.copy(settings = settings))
+        }
+    }
+
+    private fun persist(roster: TrustedContacts) {
+        checkSession()
+        val output = file.startWrite()
+        try {
+            output.write(gson.toJson(roster).encodeToByteArray())
+            file.finishWrite(output)
+        } catch (e: IOException) {
+            file.failWrite(output)
+            throw e
+        }
+        state.value = roster
+    }
+
+    suspend fun registerIdentity(dni: String, phone: String) {
+        request("PUT", "/identity", mapOf("dni" to dni, "phone" to phone))
+        refresh()
+    }
+
+    suspend fun challenge(elderDni: String, volunteerDni: String, phone: String): String =
+        gson.fromJson(
+            request("POST", "/contacts/challenge", mapOf("elderDni" to elderDni, "volunteerDni" to volunteerDni, "phone" to phone)),
+            RemoteChallenge::class.java,
+        ).id
+
+    suspend fun verify(id: String, code: String) {
+        request("POST", "/contacts/verify", mapOf("challengeId" to id, "code" to code))
+        refresh()
+    }
+
+    suspend fun setPrimary(id: String) {
+        request("PUT", "/contacts/$id/primary")
+        refresh()
+    }
+
+    suspend fun unlink(id: String) {
+        request("DELETE", "/contacts/$id")
+        refresh()
+    }
+
+    suspend fun acknowledge(id: String) {
+        request("POST", "/alerts/${UUID.fromString(id)}/received")
+    }
+
+    suspend fun refreshForFallback() {
+        try {
+            withTimeoutOrNull(2_000) { refresh() }
+        } catch (e: CommunityApiException) {
+            if (e.status in listOf(401, 403)) throw e
+        } catch (_: IOException) {
+            // Use the last known roster when the backend cannot be reached.
+        }
+    }
+
+    suspend fun activate(): OnlineAlertResult {
+        if (!hasInternet()) return OnlineAlertResult.UseSms()
+        val id = UUID.randomUUID().toString()
+        var receivedIds = emptySet<String>()
+        fun record(status: RemoteStatus): Boolean {
+            receivedIds = receivedIds + status.receivedIds.orEmpty()
+            return status.recipients > 0 && status.received >= status.recipients
+        }
+        return try {
+            val created = withTimeoutOrNull(5_000) {
+                gson.fromJson(request("POST", "/alerts", mapOf("id" to id)), RemoteStatus::class.java)
+            } ?: return OnlineAlertResult.UseSms()
+            if (created.recipients == 0) return OnlineAlertResult.UseSms()
+            val received = withTimeoutOrNull(25_000) {
+                var done = record(created)
+                while (!done) {
+                    delay(1_500)
+                    done = record(gson.fromJson(request("GET", "/alerts/$id"), RemoteStatus::class.java))
+                }
+                true
+            } ?: false
+            if (received) OnlineAlertResult.Received else OnlineAlertResult.UseSms(receivedIds)
+        } catch (e: CommunityApiException) {
+            when (e.status) {
+                401, 403 -> OnlineAlertResult.SessionInvalid
+                429 -> OnlineAlertResult.AlreadyActive
+                else -> OnlineAlertResult.UseSms(receivedIds)
+            }
+        } catch (_: IOException) {
+            OnlineAlertResult.UseSms(receivedIds)
+        }
+    }
+
+    internal fun hasInternet(): Boolean {
+        val network = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        return network.getNetworkCapabilities(network.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
+    private suspend fun request(method: String, path: String, body: Any? = null): String {
+        checkSession()
+        return app.api.request(method, "/v1/emergency$path", body, expectedOwner = owner)
+    }
+}

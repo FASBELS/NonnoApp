@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="emergency_widget_content_description">Botón de pánico de emergencia Nonno: toque para enviar auxilio inmediato a sus contactos</string>
-    <string name="emergency_widget_preview_sub">A tus contactos seleccionados</string>
+    <string name="emergency_widget_alert">Alerta de emergencia</string>
+    <string name="emergency_widget_calls">Llamadas de emergencia</string>
+    <string name="emergency_widget_send">Enviar alerta</string>
+    <string name="emergency_widget_primary">Llamar al contacto</string>
+    <string name="emergency_widget_services">Servicios de emergencia</string>
 </resources>

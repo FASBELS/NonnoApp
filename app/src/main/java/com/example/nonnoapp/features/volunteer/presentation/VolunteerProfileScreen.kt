@@ -22,6 +22,7 @@ internal fun VolunteerProfileScreen(
     email: String,
     busy: Boolean,
     error: String?,
+    onTrustedContacts: () -> Unit,
     onNameChange: (String) -> Unit,
     onBack: () -> Unit,
     onSave: () -> Unit,
@@ -91,6 +92,11 @@ internal fun VolunteerProfileScreen(
                         ) { Text(if (busy) "Guardando…" else "Guardar cambios") }
                     }
                 }
+                OutlinedButton(
+                    onClick = onTrustedContacts, enabled = !busy,
+                    shape = VolunteerControlShape,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Voluntario / Contacto") }
                 OutlinedButton(
                     onClick = onLogout, enabled = !busy,
                     shape = VolunteerControlShape, border = BorderStroke(1.dp, colors.outlineVariant),

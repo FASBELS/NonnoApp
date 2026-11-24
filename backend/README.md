@@ -60,7 +60,7 @@ La creación requiere `operationId` UUID, `category` (1–40 caracteres), `descr
 
 Cada cambio de esquema requiere un nuevo `V...__...sql`; no edites versiones aplicadas. Ejecuta los comandos desde `NonnoApp`.
 
-Las ocho migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. En Docker, `migrate` se ejecuta incluso si el volumen de PostgreSQL ya existe; Flyway registra las versiones aplicadas y no las repite. El backend vuelve a validarlas al arrancar. Identidad, archivos, búsqueda, descartes y calificaciones tienen rutas montadas. FCM es opcional y requiere configuración externa; reportes de incidentes conserva únicamente su esquema.
+Las migraciones de `backend/src/main/resources/db/migration/` y `sql/` deben permanecer idénticas. Flyway aplica las versiones pendientes y las valida al arrancar el backend. Las versiones V9 y V10 incorporan los vínculos, las alertas y la configuración de emergencia. La [guía de Emergencias](../docs/emergencia/README.md) indica cómo configurar FCM y la verificación SMS.
 
 En una medición local del 24/10/2026, 30 consultas secuenciales autenticadas a `GET /v1/requests?limit=20&offset=0` sobre `127.0.0.1`, con Ktor y PostgreSQL en Docker, dieron percentil 95 de 106 ms y máximo de 360 ms. Es una comprobación de humo con un solo cliente, no una prueba de carga ni una garantía del objetivo de 2 segundos en VPS.
 

@@ -2,6 +2,8 @@ package com.example.nonnoapp.features.emergency.data
 
 import com.example.nonnoapp.features.emergency.domain.AlertEngine
 import com.example.nonnoapp.features.emergency.domain.AlertaLocal
+import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
+import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
 import com.example.nonnoapp.features.emergency.domain.EstadoAlerta
 import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
 import com.example.nonnoapp.features.emergency.domain.FalloValidacion
@@ -25,6 +27,8 @@ class PersistentAlertEngine(
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     private val callbackTimeoutMillis: Long = 120_000,
+    private val syncedRecipients: () -> List<ContactoEmergencia>? = { null },
+    private val syncedSettings: () -> EmergencySettings? = { null },
 ) : AlertEngine {
     private val selectedId = MutableStateFlow<String?>(null)
     override val state: StateFlow<EstadoAlerta> =
@@ -44,17 +48,24 @@ class PersistentAlertEngine(
         }
     }
 
-    override suspend fun activate(origen: OrigenAlerta): ResultadoActivacion {
+    override suspend fun activate(origen: OrigenAlerta, confirmedRecipients: Set<String>): ResultadoActivacion {
         store.expire(now())
         store.activeAlertId.first()?.let {
             return ResultadoActivacion.Rechazada(FalloValidacion.AlertaYaActiva(it))
         }
         val setup = store.setup()
-        val config = setup.configuration
-        val recipients = selectedEmergencyRecipients(setup.contacts, setup.groups)
+        val synced = syncedRecipients()
+        val configuredSettings = syncedSettings()?.local(setup.configuration?.subscriptionId) ?: setup.configuration
+        val config = if (synced == null) configuredSettings else ConfiguracionAlerta(
+            configuredSettings?.mensaje?.takeIf { it.isNotBlank() } ?: "Necesito ayuda. Por favor, llámame.",
+            configuredSettings?.referenciaDomicilio.orEmpty(),
+            configuredSettings?.subscriptionId,
+        )
+        val recipients = (synced ?: selectedEmergencyRecipients(setup.contacts, setup.groups))
+            .filterNot { it.id in confirmedRecipients }
         val missing = buildSet {
             if (config?.mensaje.isNullOrBlank()) add(MotivoConfiguracion.MENSAJE_VACIO)
-            if (config?.referenciaDomicilio.isNullOrBlank())
+            if (synced == null && config?.referenciaDomicilio.isNullOrBlank())
                 add(MotivoConfiguracion.DOMICILIO_VACIO)
             if (recipients.isEmpty()) add(MotivoConfiguracion.SIN_DESTINATARIOS)
         }
@@ -133,7 +144,8 @@ class PersistentAlertEngine(
                     )
             parts =
                 gateway.divideMessage(
-                    "${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}",
+                    if (alert.referenciaDomicilio.isBlank()) alert.mensaje
+                    else "${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}",
                     subscription,
                 )
             if (parts.isEmpty())

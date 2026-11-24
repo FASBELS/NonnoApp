@@ -44,6 +44,7 @@ import com.example.nonnoapp.features.volunteer.data.HttpVolunteerRepository
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerAppearance
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerRoute
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerProfileScreen
+import com.example.nonnoapp.features.emergency.presentation.TrustedContactsScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -68,7 +69,9 @@ fun ConnectedCommunityScreen(
     var busy by remember { mutableStateOf(false) }
     var profile by rememberSaveable(session.user.id) { mutableStateOf(false) }
     var name by rememberSaveable(session.user.id, session.user.fullName) { mutableStateOf(session.user.fullName) }
+    var trustedProfile by rememberSaveable(session.user.id) { mutableStateOf(false) }
     val isVolunteer = session.user.role == "VOLUNTEER"
+    val emergencyRemote = remember(app, session.user.id) { app.emergencyRemote(session.user.id) }
     val almacenCasa = remember(app, session.user.id, isVolunteer) {
         if (isVolunteer) null else CasaGuardadaStore(app, session.user.id)
     }
@@ -120,7 +123,9 @@ fun ConnectedCommunityScreen(
     LaunchedEffect(session.token) {
         while (true) {
             try {
+                app.api.renewSession()
                 app.api.me()
+                if (!isVolunteer) emergencyRemote.refresh()
             } catch (e: CommunityApiException) {
                 if (e.status == 401) {
                     onLogout()
@@ -149,6 +154,11 @@ fun ConnectedCommunityScreen(
     }
     val volunteerScreenState = rememberSaveableStateHolder()
     CommunityAppearance(session.user.role) {
+        if (trustedProfile && isVolunteer) {
+            androidx.activity.compose.BackHandler { trustedProfile = false }
+            TrustedContactsScreen(emergencyRemote, session.user.id, volunteer = true, onBack = { trustedProfile = false })
+            return@CommunityAppearance
+        }
         Column(Modifier.fillMaxSize()) {
             message?.takeUnless { isVolunteer && profile }?.let {
                 Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
@@ -221,6 +231,7 @@ fun ConnectedCommunityScreen(
                         email = session.user.email.orEmpty(),
                         busy = busy,
                         error = message,
+                        onTrustedContacts = { trustedProfile = true },
                         onNameChange = { name = it; message = null },
                         onBack = { name = session.user.fullName; message = null; profile = false },
                         onSave = {

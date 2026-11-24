@@ -46,6 +46,8 @@ import com.example.nonnoapp.features.elder.domain.NotaVoz
 import com.example.nonnoapp.features.elder.domain.Solicitud
 import com.example.nonnoapp.features.elder.integration.IntegracionesAdulto
 import com.example.nonnoapp.features.elder.integration.UbicacionApoyo
+import com.example.nonnoapp.features.emergency.presentation.EmergencyIcon
+import com.example.nonnoapp.features.emergency.presentation.EmergencySymbol
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -275,12 +277,25 @@ fun AdultoMayorRoute(
                                     perfil = { integraciones.onPerfil?.invoke() },
                                 ) {
                                     integraciones.onEmergencia?.let { action ->
-                                        TextButton(
+                                        Button(
                                             onClick = action,
                                             modifier =
                                                 Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.error,
+                                                contentColor = MaterialTheme.colorScheme.onError,
+                                            ),
                                         ) {
-                                            Text(stringResource(R.string.adulto_emergencia))
+                                            EmergencyIcon(
+                                                EmergencySymbol.BELL,
+                                                Modifier.size(28.dp),
+                                                tint = MaterialTheme.colorScheme.onError,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                stringResource(R.string.adulto_emergencia),
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
                                         }
                                     }
                                 }
@@ -454,11 +469,10 @@ internal fun InicioAdultoMayorScreen(
         val separacionCabecera = 32.dp
         val alturaAgenda = 54.dp
         val alturaTitulo = 47.dp
-        val alturaSubtitulo = 25.dp
         val alturaOtraAyuda = 72.dp
         val alturaOpciones = 64.dp
         val espacioFijo =
-            margen + alturaAgenda + separacionCabecera + alturaTitulo + alturaSubtitulo +
+            margen + alturaAgenda + separacionCabecera + alturaTitulo +
                 alturaOtraAyuda + separacion * (if (opciones == null) 5 else 6) +
                 (if (opciones == null) margen else alturaOpciones)
         val alturaTarjeta = ((maxHeight - espacioFijo) / 2).coerceIn(148.dp, 240.dp)
@@ -489,6 +503,7 @@ internal fun InicioAdultoMayorScreen(
                         AgendaButton(agenda)
                     }
             }
+            if (opciones != null) item { opciones() }
             item {
                 Column(
                     Modifier.padding(top = separacionCabecera),
@@ -498,11 +513,6 @@ internal fun InicioAdultoMayorScreen(
                         stringResource(R.string.adulto_que_necesitas),
                         Modifier.heightIn(min = alturaTitulo).semantics { heading() },
                         style = MaterialTheme.typography.headlineLarge,
-                    )
-                    Text(
-                        stringResource(R.string.adulto_elige_apoyo),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
                     )
                 }
             }
@@ -581,8 +591,6 @@ internal fun InicioAdultoMayorScreen(
                     Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
                 }
             }
-
-            if (opciones != null) item { opciones() }
         }
     }
 }

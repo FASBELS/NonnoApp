@@ -23,7 +23,13 @@ data class Account(
 )
 
 @androidx.annotation.Keep
-data class AccountSession(val token: String, val expiresAt: Long, val user: Account)
+data class AccountSession(
+    val token: String,
+    val expiresAt: Long,
+    val user: Account,
+    val refreshToken: String? = null,
+    val refreshExpiresAt: Long = 0,
+)
 
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("nonno_session", Context.MODE_PRIVATE)
@@ -33,6 +39,25 @@ class SessionStore(context: Context) {
 
     fun current(): AccountSession? =
         state.value?.takeIf { it.expiresAt > System.currentTimeMillis() }
+
+    fun remembered(): AccountSession? {
+        val now = System.currentTimeMillis()
+        return state.value?.takeIf {
+            it.expiresAt > now || (it.refreshToken != null && it.refreshExpiresAt > now)
+        }
+    }
+
+    @Synchronized
+    fun replace(expected: AccountSession, value: AccountSession): Boolean {
+        if (state.value?.token != expected.token) return false
+        save(value)
+        return true
+    }
+
+    @Synchronized
+    fun clear(expected: AccountSession) {
+        if (state.value?.token == expected.token) clear()
+    }
 
     @Synchronized
     private fun key(): SecretKey {

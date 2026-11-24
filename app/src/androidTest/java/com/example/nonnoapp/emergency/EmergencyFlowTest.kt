@@ -1,0 +1,222 @@
+package com.example.nonnoapp.emergency
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.core.session.Account
+import com.example.nonnoapp.core.session.AccountSession
+import com.example.nonnoapp.core.session.SessionStore
+import com.example.nonnoapp.features.emergency.data.EmergencyDatabase
+import com.example.nonnoapp.features.emergency.data.EmergencySettings
+import com.example.nonnoapp.features.emergency.data.PersistentAlertEngine
+import com.example.nonnoapp.features.emergency.data.RoomAlertStore
+import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
+import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
+import com.example.nonnoapp.features.emergency.domain.EstadoLineas
+import com.example.nonnoapp.features.emergency.domain.FalloValidacion
+import com.example.nonnoapp.features.emergency.domain.OrigenAlerta
+import com.example.nonnoapp.features.emergency.domain.ResultadoActivacion
+import com.example.nonnoapp.features.emergency.domain.SimLineProvider
+import com.example.nonnoapp.features.emergency.telephony.EmergencyAlarmMode
+import com.example.nonnoapp.features.emergency.telephony.AndroidCallHelper
+import com.example.nonnoapp.features.emergency.telephony.SmsDispatch
+import com.example.nonnoapp.features.emergency.telephony.SmsGateway
+import com.example.nonnoapp.features.emergency.telephony.SmsReport
+import com.example.nonnoapp.features.emergency.telephony.SmsReportKind
+import com.example.nonnoapp.features.emergency.telephony.saveAlarmMode
+import com.example.nonnoapp.features.emergency.telephony.showEmergencyNotification
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EmergencyFlowTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as NonnoApplication
+
+    @Test
+    fun backupTargetsOnlyUnconfirmedContactsAndPreservesTheOriginalRetry() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(app, EmergencyDatabase::class.java).build()
+        val lifecycle = SupervisorJob()
+        val scope = CoroutineScope(lifecycle + Dispatchers.IO)
+        val sends = Channel<SmsDispatch>(Channel.UNLIMITED)
+        val store = RoomAlertStore(db)
+        val lines = TestLines()
+        val first = ContactoEmergencia("one", "Uno", "+51900000001", true)
+        val second = ContactoEmergencia("two", "Dos", "+51900000002", true)
+        val third = ContactoEmergencia("three", "Tres", "+51900000003", true)
+        var contacts = listOf(first, second, third)
+        val engine = PersistentAlertEngine(
+            store, RecordingGateway(sends), lines, scope,
+            syncedRecipients = { contacts },
+            syncedSettings = { EmergencySettings("Necesito ayuda", "Referencia de prueba") },
+        )
+        try {
+            assertEquals(
+                ResultadoActivacion.Rechazada(FalloValidacion.FaltaPermiso("android.permission.SEND_SMS")),
+                engine.activate(OrigenAlerta.WIDGET, setOf(first.id)),
+            )
+            assertTrue(sends.tryReceive().isFailure)
+            lines.state.value = EstadoLineas(permisoSmsConcedido = true)
+            assertEquals(
+                ResultadoActivacion.Rechazada(FalloValidacion.SinLinea(null)),
+                engine.activate(OrigenAlerta.WIDGET, setOf(first.id)),
+            )
+            lines.state.value = EstadoLineas(permisoSmsConcedido = true, lineaPredeterminadaDisponible = true)
+            val alert = engine.activate(OrigenAlerta.WIDGET, setOf(first.id)) as ResultadoActivacion.Iniciada
+            val dispatches = withTimeout(5_000) { List(2) { sends.receive() } }.associateBy { it.telefono }
+            assertEquals(setOf(second.telefono, third.telefono), dispatches.keys)
+            assertTrue(sends.tryReceive().isFailure)
+            assertEquals(
+                ResultadoActivacion.Rechazada(FalloValidacion.AlertaYaActiva(alert.alertaId)),
+                engine.activate(OrigenAlerta.PANTALLA),
+            )
+            fun report(contact: ContactoEmergencia, success: Boolean) =
+                SmsReport(dispatches.getValue(contact.telefono).token, 0, SmsReportKind.SENT, success)
+            engine.report(report(second, true))
+            engine.report(report(third, false))
+            val saved = requireNotNull(store.find(alert.alertaId))
+            assertEquals(OrigenAlerta.WIDGET, saved.origen)
+            assertEquals(EstadoDestinatario.ENVIADO, saved.destinatarios.first { it.id == second.id }.estado)
+            assertEquals(EstadoDestinatario.ERROR, saved.destinatarios.first { it.id == third.id }.estado)
+            contacts = listOf(first)
+            assertEquals(ResultadoActivacion.Iniciada(alert.alertaId), engine.retryFailed(alert.alertaId))
+            val retry = withTimeout(5_000) { sends.receive() }
+            assertEquals(third.telefono, retry.telefono)
+            assertEquals(7, retry.subscriptionId)
+            assertEquals(listOf("Necesito ayuda\nReferencia: Referencia de prueba"), retry.parts)
+            assertTrue(sends.tryReceive().isFailure)
+        } finally {
+            lifecycle.cancelAndJoin()
+            db.close()
+        }
+    }
+
+    @Test
+    fun bothRolesKeepTheirRememberedSessionAcrossStoreRecreation() {
+        val namespace = "emergency-qa-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(app) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                baseContext.getSharedPreferences("$namespace-$name", mode)
+        }
+        for (role in listOf("ELDER", "VOLUNTEER")) {
+            val now = System.currentTimeMillis()
+            val session = AccountSession(
+                token = "test-access",
+                expiresAt = now - 1_000,
+                user = Account(UUID.randomUUID().toString(), role, "QA", null, null),
+                refreshToken = "test-refresh",
+                refreshExpiresAt = now + 120_000,
+            )
+            SessionStore(context).save(session)
+            val reopened = SessionStore(context)
+            assertNull(reopened.current())
+            assertEquals(session, reopened.remembered())
+            reopened.clear()
+            assertNull(SessionStore(context).remembered())
+        }
+    }
+
+    @Test
+    fun widgetsAreRegisteredAndTheirEntryActivityIsPrivate() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val providers = requireNotNull(AppWidgetManager.getInstance(app))
+            .getInstalledProvidersForPackage(app.packageName, android.os.Process.myUserHandle())
+        val types = providers.map { it.provider.shortClassName }.toSet()
+        assertTrue(".emergency.widget.EmergencyAlertWidget" in types)
+        assertTrue(".emergency.widget.EmergencyCallsWidget" in types)
+        assertFalse(app.packageManager.getActivityInfo(ComponentName(app, EmergencyActivity::class.java), 0).exported)
+    }
+
+    @Test
+    fun callPermissionAppliesOnlyToTheTrustedContact() {
+        val opened = mutableListOf<Intent>()
+        var allowed = false
+        val context = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+                if (allowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+
+            override fun startActivity(intent: Intent) {
+                opened.add(intent)
+            }
+        }
+        val calls = AndroidCallHelper(context)
+        calls.callPrimary("+51900000001")
+        assertEquals(Intent.ACTION_DIAL, opened.single().action)
+        assertEquals("+51900000001", opened.single().data?.schemeSpecificPart)
+        allowed = true
+        calls.callPrimary("+51900000001")
+        assertEquals(Intent.ACTION_CALL, opened.last().action)
+        calls.dialOfficial(calls.officialNumbers.first().id)
+        assertEquals(Intent.ACTION_DIAL, opened.last().action)
+        val started = opened.size
+        calls.callPrimary("105")
+        assertEquals(started, opened.size)
+    }
+
+    @Test
+    fun alarmPostsUsingTheSelectedSoundAndVibrationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        assumeTrue(Build.VERSION.SDK_INT < 33 || app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED)
+        for (mode in EmergencyAlarmMode.entries) {
+            val owner = UUID.randomUUID().toString()
+            val alert = UUID.randomUUID().toString()
+            saveAlarmMode(app, owner, mode)
+            try {
+                showEmergencyNotification(app, owner, alert, "Contacto de prueba")
+                val posted = awaitNotification(manager, alert)
+                val channel = manager.getNotificationChannel(posted.channelId)
+                assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
+                assertEquals(mode.sound, channel.sound != null)
+                assertEquals(mode.vibration, channel.shouldVibrate())
+                assertTrue(posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Contacto de prueba"))
+            } finally {
+                manager.cancel(alert, 1)
+            }
+        }
+    }
+
+    private fun awaitNotification(manager: NotificationManager, tag: String): Notification {
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        do {
+            manager.activeNotifications.firstOrNull { it.tag == tag }?.let { return it.notification }
+            SystemClock.sleep(50)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Android did not publish the emergency notification.")
+    }
+
+    private class TestLines : SimLineProvider {
+        override val state = MutableStateFlow(EstadoLineas())
+        override suspend fun refresh() = Unit
+    }
+
+    private class RecordingGateway(private val sends: Channel<SmsDispatch>) : SmsGateway {
+        override fun resolveSubscriptionId(configured: Int?) = configured ?: 7
+        override fun divideMessage(message: String, subscriptionId: Int) = listOf(message)
+        override suspend fun send(dispatch: SmsDispatch) = sends.send(dispatch)
+    }
+}
