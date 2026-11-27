@@ -55,7 +55,7 @@ data class SessionBody(
     val refreshExpiresAt: Long,
 )
 
-data class ProfileUpdate(val fullName: String)
+data class ProfileUpdate(val fullName: String, val email: String? = null)
 
 data class ConsentBody(val accepted: Boolean)
 
@@ -274,14 +274,26 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
     fun update(id: UUID, input: ProfileUpdate): UserProfile {
         val name = input.fullName.trim()
         if (name.length !in 1..120) throw AuthProblem(400, "INVALID_NAME")
-        connect().use { db ->
-            db.prepareStatement("UPDATE users SET display_name=?,updated_at=now() WHERE id=?").use {
-                it.setString(1, name)
-                it.setObject(2, id)
-                it.executeUpdate()
+        val email = input.email?.trim()?.lowercase(java.util.Locale.ROOT)
+        if (email != null && (email.length > 254 || !email.matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))))
+            throw AuthProblem(400, "INVALID_EMAIL")
+        return try {
+            connect().use { db ->
+                db.prepareStatement(
+                    """UPDATE users SET display_name=?, email=COALESCE(?, email), updated_at=now()
+                       WHERE id=? AND status='ACTIVE' RETURNING *""",
+                ).use {
+                    it.setString(1, name)
+                    it.setString(2, email)
+                    it.setObject(3, id)
+                    it.executeQuery().use { result ->
+                        if (result.next()) profile(result) else throw AuthProblem(401, "INVALID_SESSION")
+                    }
+                }
             }
+        } catch (e: SQLException) {
+            if (e.sqlState == "23505") throw AuthProblem(409, "ACCOUNT_EXISTS") else throw e
         }
-        return me(id)
     }
 
     fun logout(session: String) {
