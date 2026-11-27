@@ -1,22 +1,13 @@
 package com.example.nonnoapp.app.navigation
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -34,6 +25,7 @@ import com.example.nonnoapp.features.elder.audio.AndroidAudioController
 import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.data.CasaGuardadaStore
 import com.example.nonnoapp.features.elder.integration.IntegracionesAdulto
+import com.example.nonnoapp.features.elder.presentation.AdultoPerfilScreen
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorRoute
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorTheme
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorViewModel
@@ -69,6 +61,9 @@ fun ConnectedCommunityScreen(
     var busy by remember { mutableStateOf(false) }
     var profile by rememberSaveable(session.user.id) { mutableStateOf(false) }
     var name by rememberSaveable(session.user.id, session.user.fullName) { mutableStateOf(session.user.fullName) }
+    var email by rememberSaveable(session.user.id, session.user.email) {
+        mutableStateOf(session.user.email.orEmpty())
+    }
     var trustedProfile by rememberSaveable(session.user.id) { mutableStateOf(false) }
     val isVolunteer = session.user.role == "VOLUNTEER"
     val emergencyRemote = remember(app, session.user.id) { app.emergencyRemote(session.user.id) }
@@ -152,6 +147,7 @@ fun ConnectedCommunityScreen(
             }
         }
     }
+    val elderScreenState = rememberSaveableStateHolder()
     val volunteerScreenState = rememberSaveableStateHolder()
     CommunityAppearance(session.user.role) {
         if (trustedProfile && isVolunteer) {
@@ -160,10 +156,10 @@ fun ConnectedCommunityScreen(
             return@CommunityAppearance
         }
         Column(Modifier.fillMaxSize()) {
-            message?.takeUnless { isVolunteer && profile }?.let {
+            message?.takeUnless { profile }?.let {
                 Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
             }
-            if (busy && !(isVolunteer && profile)) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy && !profile) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (session.user.role == "ELDER") {
                 val runtime = remember(session.user.id) { app.adultRuntime(session.user.id) }
                 val model: AdultoMayorViewModel =
@@ -192,24 +188,89 @@ fun ConnectedCommunityScreen(
                     runtime.reanudar()
                     model.refrescar()
                 }
-                Box(Modifier.weight(1f)) {
-                    AdultoMayorRoute(
-                        model,
-                        name,
-                        casa = casa,
-                        onConfigurarCasa = if (casaLista) ({ editarCasa = true }) else null,
-                        integraciones =
-                            IntegracionesAdulto(
-                                onPerfil = { profile = true },
-                                onCalificar = {
-                                    rating = it
-                                    score = 5
-                                },
-                                onEmergencia = onEmergency,
-                                onSincronizar = { runtime.reanudar() },
-                                cambiosSolicitud = events,
-                            ),
+                if (profile) {
+                    fun cerrarPerfil() {
+                        message = null
+                        profile = false
+                    }
+                    AdultoPerfilScreen(
+                        nombre = name,
+                        correo = email,
+                        correoRequerido = session.user.email != null,
+                        ocupado = busy,
+                        error = message,
+                        casaLista = casaLista,
+                        onNombre = {
+                            name = it
+                            message = null
+                        },
+                        onCorreo = {
+                            email = it
+                            message = null
+                        },
+                        onVolver = ::cerrarPerfil,
+                        onCasa = {
+                            message = null
+                            editarCasa = true
+                        },
+                        onGuardar = {
+                            action {
+                                val actualizado = try {
+                                    app.api.updateProfile(
+                                        name.trim(),
+                                        email.trim().ifEmpty { null },
+                                        session.user.id,
+                                    )
+                                } catch (e: CommunityApiException) {
+                                    when (e.status) {
+                                        400 -> message = "Revisa el nombre y el correo electrónico."
+                                        409 -> message = "Otra cuenta ya usa este correo electrónico."
+                                        else -> throw e
+                                    }
+                                    return@action
+                                }
+                                app.sessions.updateAccount(actualizado)
+                                cerrarPerfil()
+                            }
+                        },
+                        onCerrarSesion = {
+                            action {
+                                try {
+                                    app.api.request("POST", "/v1/auth/logout", expectedOwner = session.user.id)
+                                } finally {
+                                    onLogout()
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
                     )
+                } else {
+                    elderScreenState.SaveableStateProvider(session.user.id) {
+                        Box(Modifier.weight(1f)) {
+                            AdultoMayorRoute(
+                                model,
+                                session.user.fullName,
+                                casa = casa,
+                                onConfigurarCasa = if (casaLista) ({ message = null; editarCasa = true }) else null,
+                                integraciones =
+                                    IntegracionesAdulto(
+                                        onPerfil = {
+                                            name = session.user.fullName
+                                            email = session.user.email.orEmpty()
+                                            message = null
+                                            profile = true
+                                        },
+                                        onCalificar = {
+                                            rating = it
+                                            score = 5
+                                        },
+                                        onEmergencia = onEmergency,
+                                        onSincronizar = { runtime.reanudar() },
+                                        cambiosSolicitud = events,
+                                    ),
+                            )
+                        }
+                    }
                 }
             } else {
                 val token =
@@ -317,100 +378,6 @@ fun ConnectedCommunityScreen(
                     casa = seleccion
                 },
             )
-        }
-        if (profile && !editarCasa && !isVolunteer) {
-            if (!isVolunteer) {
-                Dialog(
-                    onDismissRequest = { profile = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                        shape = RoundedCornerShape(28.dp),
-                        color = Color(0xFFF0F4F8),
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            Text(
-                                "Mi perfil",
-                                fontSize = 28.sp,
-                                lineHeight = 39.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color(0xFF102E5A),
-                            )
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it },
-                                label = { Text("Nombre") },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                            )
-                            Text(
-                                session.user.email.orEmpty(),
-                                fontSize = 20.sp,
-                                lineHeight = 28.sp,
-                                color = Color(0xFF102E5A),
-                            )
-                            Text(
-                                "Adulto mayor",
-                                fontSize = 20.sp,
-                                lineHeight = 28.sp,
-                                color = Color(0xFF102E5A),
-                            )
-                            OutlinedButton(
-                                onClick = { editarCasa = true },
-                                enabled = casaLista && !busy,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (casaLista && !busy) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant,
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    contentColor = MaterialTheme.colorScheme.primary,
-                                ),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (casa == null) R.string.adulto_casa_configurar
-                                        else R.string.adulto_casa_editar,
-                                    ),
-                                )
-                            }
-                            Column(
-                                Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                            ) {
-                                TextButton(
-                                    onClick = { profile = false },
-                                    enabled = !busy,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                ) { Text("Cerrar", fontSize = 22.sp) }
-                                Button(
-                                    enabled = !busy,
-                                    onClick = {
-                                        action {
-                                            app.api.request("PATCH", "/v1/me", mapOf("fullName" to name))
-                                            app.sessions.save(
-                                                session.copy(user = session.user.copy(fullName = name.trim())),
-                                            )
-                                            profile = false
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                ) { Text("Guardar", fontSize = 22.sp) }
-                            }
-                        }
-                    }
-                }
-            }
         }
         rating?.let { id ->
             AlertDialog(
