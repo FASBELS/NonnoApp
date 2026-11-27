@@ -1,18 +1,72 @@
 package com.example.nonnoapp.features.volunteer.presentation
 
 import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.*
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.nonnoapp.R
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val VolunteerControlShape = RoundedCornerShape(12.dp)
+internal val VolunteerFieldShape = RoundedCornerShape(4.dp)
+internal val VolunteerCardShape = RoundedCornerShape(18.dp)
+internal val VolunteerDisabledFill = Color(0xFFE4E6EB)
+
+@Composable
+internal fun volunteerOutline(enabled: Boolean = true) =
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 1f else .65f))
+
+@Composable
+internal fun volunteerButtonColors() =
+    ButtonDefaults.buttonColors(
+        disabledContainerColor = VolunteerDisabledFill,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+@Composable
+internal fun volunteerFieldColors() =
+    OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+internal fun VolunteerWaves() {
+    Image(
+        painterResource(R.drawable.volunteer_waves), null,
+        Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.FillBounds,
+    )
+}
+
+@Composable
+internal fun VolunteerBack(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    label: String? = null,
+) {
+    val icon = painterResource(R.drawable.volunteer_back)
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f)
+    if (label == null) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+            Icon(icon, contentDescription = "Volver", tint = tint)
+        }
+    } else {
+        TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Icon(icon, contentDescription = null, tint = tint)
+            Spacer(Modifier.width(16.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
 
 @Composable
 internal fun VolunteerAppearance(content: @Composable () -> Unit) {
@@ -50,15 +104,15 @@ internal fun VolunteerAppearance(content: @Composable () -> Unit) {
             base.copy(
                 titleLarge =
                     base.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 24.sp,
-                        letterSpacing = (-0.5).sp,
+                        lineHeight = 32.sp,
                     ),
                 titleMedium =
                     base.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        lineHeight = 30.sp,
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
                     ),
                 bodyLarge = base.bodyLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
                 bodyMedium = base.bodyMedium.copy(fontSize = 18.sp, lineHeight = 25.sp),

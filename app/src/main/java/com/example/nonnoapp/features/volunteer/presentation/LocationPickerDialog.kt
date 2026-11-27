@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -151,7 +152,7 @@ fun LocationPickerDialog(
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 backdrop()
                 val mapHeight = (maxHeight - 390.dp).coerceAtLeast(220.dp)
-                val controlHeight = if (homeLayout) Modifier.heightIn(min = 56.dp) else Modifier
+                val controlHeight = Modifier.heightIn(min = if (homeLayout) 56.dp else 48.dp)
                 val hintStyle = MaterialTheme.typography.bodySmall
                 val fieldLabel = "Dirección o lugar en Perú"
                 val scroll = if (homeLayout) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -160,7 +161,7 @@ fun LocationPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(if (homeLayout) 6.dp else 8.dp),
                 ) {
                     Column(
-                        Modifier.padding(horizontal = 16.dp, vertical = if (homeLayout) 6.dp else 0.dp),
+                        Modifier.padding(horizontal = 16.dp, vertical = if (homeLayout) 6.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(if (homeLayout) 8.dp else 4.dp),
                     ) {
                         if (homeLayout) {
@@ -190,16 +191,14 @@ fun LocationPickerDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().then(
                                 if (homeLayout) Modifier.semantics { contentDescription = fieldLabel }
-                                else Modifier,
+                                else Modifier.heightIn(min = 64.dp).semantics { contentDescription = fieldLabel },
                             ),
-                            label = if (homeLayout) null else ({ Text(fieldLabel) }),
-                            placeholder = {
-                                Text(if (homeLayout) fieldLabel
-                                else "Ej.: Plaza de Armas, Arequipa")
-                            },
+                            placeholder = { Text(fieldLabel) },
+                            shape = if (homeLayout) OutlinedTextFieldDefaults.shape else VolunteerFieldShape,
+                            colors = if (homeLayout) OutlinedTextFieldDefaults.colors() else volunteerFieldColors(),
                             textStyle = if (homeLayout) MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = 18.sp,
-                            ) else LocalTextStyle.current,
+                            ) else MaterialTheme.typography.bodyLarge,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { search() }),
                         )
@@ -318,7 +317,7 @@ fun LocationPickerDialog(
                     }
                     Column(
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (homeLayout) 8.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         LocationSearchButton(
                             enabled = true,

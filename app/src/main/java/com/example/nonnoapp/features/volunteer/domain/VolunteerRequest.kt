@@ -1,5 +1,7 @@
 package com.example.nonnoapp.features.volunteer.domain
 
+import java.time.Instant
+
 data class SearchArea(
     val latitude: Double,
     val longitude: Double,
@@ -16,4 +18,5 @@ data class VolunteerRequest(
     val description: String? = null,
     val distanceKm: Double? = null,
     val audioId: String? = null,
+    val createdAt: Instant? = null,
 )

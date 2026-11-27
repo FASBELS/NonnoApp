@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -35,17 +36,17 @@ internal fun VolunteerProfileScreen(
     Surface(modifier.fillMaxSize(), color = colors.surface) {
         Column {
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 4.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(onClick = onBack, enabled = !busy) { Text("← Volver") }
+                VolunteerBack(onBack, enabled = !busy)
                 Text("Mi perfil", style = MaterialTheme.typography.titleLarge)
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Row(
@@ -63,30 +64,33 @@ internal fun VolunteerProfileScreen(
                             displayName, style = MaterialTheme.typography.titleMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        Text("Voluntario", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        Text("Voluntario", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
                 Surface(
-                    shape = VolunteerControlShape,
+                    shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, colors.outlineVariant),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Text("Datos personales", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Datos personales", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = name, onValueChange = onNameChange,
                             label = { Text("Nombre") }, singleLine = true,
                             enabled = !busy, isError = !validName,
                             supportingText = if (!validName) ({ Text("Escribe un nombre de 1 a 120 caracteres.") }) else null,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            shape = VolunteerFieldShape, colors = volunteerFieldColors(),
+                            textStyle = MaterialTheme.typography.bodyLarge,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Correo electrónico", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                            Text(email, style = MaterialTheme.typography.bodyLarge)
+                            Text(email, style = MaterialTheme.typography.bodyMedium)
                         }
                         error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
                         Button(
                             onClick = onSave,
                             enabled = validName && !busy && name.trim() != displayName.trim(),
+                            colors = volunteerButtonColors(),
                             shape = VolunteerControlShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) { Text(if (busy) "Guardando…" else "Guardar cambios") }
@@ -94,7 +98,7 @@ internal fun VolunteerProfileScreen(
                 }
                 OutlinedButton(
                     onClick = onTrustedContacts, enabled = !busy,
-                    shape = VolunteerControlShape,
+                    shape = VolunteerControlShape, border = volunteerOutline(!busy),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text("Voluntario / Contacto") }
                 OutlinedButton(

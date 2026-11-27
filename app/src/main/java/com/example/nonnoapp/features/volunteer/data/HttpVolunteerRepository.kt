@@ -161,6 +161,9 @@ class HttpVolunteerRepository(
             getString("description"),
             audioId =
                 if (isNull("audioId")) null else optString("audioId").takeIf { it.isNotBlank() },
+            createdAt = optString("createdAt").takeIf { it.isNotBlank() }?.let {
+                runCatching { java.time.Instant.parse(it) }.getOrNull()
+            },
         )
     }
 }
