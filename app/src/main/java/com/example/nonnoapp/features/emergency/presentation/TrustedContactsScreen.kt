@@ -1,9 +1,12 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -13,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -23,6 +27,8 @@ import com.example.nonnoapp.features.emergency.data.TrustedContact
 import com.example.nonnoapp.features.emergency.telephony.EmergencyAlarmMode
 import com.example.nonnoapp.features.emergency.telephony.alarmMode
 import com.example.nonnoapp.features.emergency.telephony.saveAlarmMode
+import com.example.nonnoapp.features.volunteer.presentation.VolunteerFieldShape
+import com.example.nonnoapp.features.volunteer.presentation.volunteerButtonColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -126,19 +132,23 @@ internal fun TrustedContactsScreen(
                     enabled = !busy,
                     onPrimary = if (volunteer) null else ({ runAction { remote.setPrimary(contact.id) } }),
                     onRemove = { remove = contact.id },
+                    volunteer = volunteer,
                 )
             }
             if (volunteer) {
                 if (challenge == null) {
                     Text("Vincularme con un adulto mayor", style = MaterialTheme.typography.titleMedium)
-                    EmergencyNumberField(elderDni, { elderDni = it }, "DNI del adulto mayor", 8)
-                    EmergencyNumberField(ownDni, { ownDni = it }, "Mi DNI", 8)
+                    EmergencyNumberField(elderDni, { elderDni = it }, "DNI del adulto mayor", 8, volunteer = true)
+                    EmergencyNumberField(ownDni, { ownDni = it }, "Mi DNI", 8, volunteer = true)
                     OutlinedTextField(
                         phone, { phone = it.take(16) }, label = { Text("Mi celular") },
+                        shape = VolunteerFieldShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                     )
                     Button(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        colors = volunteerButtonColors(),
                         enabled = !busy && elderDni.length == 8 && ownDni.length == 8 && phone.isNotBlank(),
                         onClick = {
                             runAction {
@@ -152,8 +162,9 @@ internal fun TrustedContactsScreen(
                     ) { Text("Enviar código al adulto mayor") }
                 } else {
                     Text("Pídele el código al adulto mayor.", style = MaterialTheme.typography.titleMedium)
-                    EmergencyNumberField(code, { code = it }, "Código SMS", 6)
-                    Button(enabled = !busy && code.length == 6, onClick = {
+                    EmergencyNumberField(code, { code = it }, "Código SMS", 6, volunteer = true)
+                    Button(modifier = Modifier.heightIn(min = 48.dp), colors = volunteerButtonColors(),
+                        enabled = !busy && code.length == 6, onClick = {
                         runAction {
                             remote.verify(requireNotNull(challenge), code)
                             status = "Vínculo confirmado"
@@ -166,15 +177,35 @@ internal fun TrustedContactsScreen(
                     }
                 }
                 Text("Alarma al recibir un aviso", style = MaterialTheme.typography.titleMedium)
-                EmergencyAlarmMode.entries.forEach { option ->
-                    FilterChip(
-                        selected = mode == option,
-                        onClick = {
-                            mode = option
-                            saveAlarmMode(context, owner, option)
-                        },
-                        label = { Text(option.label) },
-                    )
+                Column {
+                    val colors = MaterialTheme.colorScheme
+                    EmergencyAlarmMode.entries.forEach { option ->
+                        val selected = mode == option
+                        Box(
+                            Modifier.heightIn(min = 44.dp).selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    mode = option
+                                    saveAlarmMode(context, owner, option)
+                                },
+                            ),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Surface(
+                                color = if (selected) colors.primaryContainer else colors.surface,
+                                contentColor = colors.primary,
+                                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outline),
+                                shape = CircleShape,
+                            ) {
+                                Text(
+                                    option.label,
+                                    Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
                 if (roster.identityRegistered && roster.contacts.isEmpty())
@@ -208,11 +239,13 @@ private fun TrustedContactCard(
     enabled: Boolean,
     onPrimary: (() -> Unit)?,
     onRemove: () -> Unit,
+    volunteer: Boolean,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = if (volunteer) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -234,10 +267,17 @@ private fun TrustedContactCard(
 }
 
 @Composable
-private fun EmergencyNumberField(value: String, update: (String) -> Unit, label: String, digits: Int) {
+private fun EmergencyNumberField(
+    value: String,
+    update: (String) -> Unit,
+    label: String,
+    digits: Int,
+    volunteer: Boolean = false,
+) {
     OutlinedTextField(
         value, { update(it.filter { char -> char in '0'..'9' }.take(digits)) },
         label = { Text(label) },
+        shape = if (volunteer) VolunteerFieldShape else OutlinedTextFieldDefaults.shape,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(), singleLine = true,
     )

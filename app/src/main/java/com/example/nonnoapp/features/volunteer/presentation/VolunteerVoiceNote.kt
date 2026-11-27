@@ -4,6 +4,8 @@ import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -143,37 +145,17 @@ internal fun VolunteerVoiceNote(audioId: String, download: suspend (String, File
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Nota de voz", style = MaterialTheme.typography.titleSmall)
+        Text("Nota de voz", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         val shownPosition = scrubPosition?.toInt() ?: position
-        Slider(
-            value = shownPosition.toFloat(),
-            onValueChange = { scrubPosition = it },
-            onValueChangeFinished = {
-                scrubPosition?.let { seek(it.toInt()) }
-                scrubPosition = null
-            },
-            enabled = duration > 0,
-            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-            modifier =
-                Modifier.fillMaxWidth().semantics {
-                    contentDescription = "Posición de la nota de voz"
-                },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatVoiceTime(shownPosition), style = MaterialTheme.typography.labelMedium)
-            Text(
-                if (duration > 0) formatVoiceTime(duration) else "–:––",
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
                 onClick = { seek(position - 10_000) },
                 enabled = duration > 0,
+                contentPadding = PaddingValues(horizontal = 4.dp),
                 modifier = Modifier.semantics { contentDescription = "Retroceder 10 segundos" },
             ) {
                 Text("−10 s")
@@ -205,6 +187,8 @@ internal fun VolunteerVoiceNote(audioId: String, download: suspend (String, File
                     }
                 },
                 shape = VolunteerControlShape,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
                 Text(
                     when {
@@ -217,11 +201,31 @@ internal fun VolunteerVoiceNote(audioId: String, download: suspend (String, File
             TextButton(
                 onClick = { seek(position + 10_000) },
                 enabled = duration > 0,
+                contentPadding = PaddingValues(horizontal = 4.dp),
                 modifier = Modifier.semantics { contentDescription = "Avanzar 10 segundos" },
             ) {
                 Text("+10 s")
             }
         }
+        Slider(
+            value = shownPosition.toFloat(),
+            onValueChange = { scrubPosition = it },
+            onValueChangeFinished = {
+                scrubPosition?.let { seek(it.toInt()) }
+                scrubPosition = null
+            },
+            enabled = duration > 0,
+            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = "Posición de la nota de voz"
+            },
+        )
+        val total = if (duration > 0) formatVoiceTime(duration) else "–:––"
+        Text(
+            "${formatVoiceTime(shownPosition)} / $total",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (loading) Text("Cargando nota de voz…", style = MaterialTheme.typography.bodySmall)
         if (error)
             Text(

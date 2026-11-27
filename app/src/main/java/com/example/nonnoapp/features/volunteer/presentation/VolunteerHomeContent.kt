@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -69,8 +70,11 @@ internal fun VolunteerHomeContent(
         val closeMap = { mappedRequestId = null }
         BackHandler(onBack = closeMap)
         Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                TextButton(onClick = closeMap) { Text("← Volver al detalle") }
+            Box(Modifier.fillMaxWidth().height(56.dp).clipToBounds()) {
+                VolunteerWaves()
+                Box(Modifier.align(Alignment.CenterStart).padding(start = 20.dp)) {
+                    VolunteerBack(closeMap, label = "Volver al detalle")
+                }
             }
             MapSurface(
                 content =
@@ -160,6 +164,7 @@ internal fun VolunteerHomeContent(
                     ) {
                         item {
                             Text("Ayuda cerca de ti", style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(12.dp))
                             Text(
                                 locationStatus ?: "Elige una solicitud para conocer más",
                                 style = MaterialTheme.typography.bodySmall,
@@ -187,7 +192,8 @@ internal fun VolunteerHomeContent(
                             item {
                                 OutlinedButton(
                                     onClick = onRefresh,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    shape = VolunteerControlShape, border = volunteerOutline(),
                                 ) {
                                     Text("Actualizar")
                                 }
@@ -223,49 +229,54 @@ internal fun VolunteerHomeContent(
                                 else Modifier,
                             ),
                     ) {
-                        VolunteerProfileHeader(displayName = displayName, onProfile = onProfile)
-                        Column(
-                            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
-                            horizontalAlignment = Alignment.Start,
-                        ) {
-                            Text(
-                                "Voluntariado",
-                                style =
-                                    MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                "Tu tiempo puede cambiar el día de alguien",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                        Surface(
-                            onClick = onChooseZone,
-                            enabled = !state.busy,
-                            shape = VolunteerControlShape,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        ) {
-                            Row(
-                                Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(SearchGlyph, contentDescription = null, tint = colors.primary)
-                                Column(Modifier.weight(1f)) {
+                        Box(Modifier.fillMaxWidth().clipToBounds()) {
+                            VolunteerWaves()
+                            Column(Modifier.fillMaxWidth()) {
+                                VolunteerProfileHeader(displayName = displayName, onProfile = onProfile)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                                    horizontalAlignment = Alignment.Start,
+                                ) {
                                     Text(
-                                        "¿Dónde quieres ayudar?",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        "Voluntariado",
+                                        style =
+                                            MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
+                                        color = colors.onSurface,
                                     )
                                     Text(
-                                        "Busca una dirección o elige en el mapa",
+                                        "Tu tiempo puede cambiar el día de alguien",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant,
                                     )
                                 }
-                                Text("›", fontSize = 28.sp, color = colors.onSurfaceVariant)
+                                Surface(
+                                    onClick = onChooseZone,
+                                    enabled = !state.busy,
+                                    shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, colors.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                                ) {
+                                    Row(
+                                        Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(SearchGlyph, contentDescription = null, tint = colors.primary)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "¿Dónde quieres ayudar?",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                "Busca una dirección o elige en el mapa",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.onSurface,
+                                            )
+                                        }
+                                        Text("›", fontSize = 28.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
@@ -334,32 +345,26 @@ internal fun RequestCard(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val (categoryBackground, categoryInk) =
-        when (request.category.lowercase()) {
-            "compras" -> colors.tertiaryContainer to colors.onTertiaryContainer
-            "compañía",
-            "compania" -> colors.secondaryContainer to colors.onSecondaryContainer
-            else -> colors.primaryContainer to colors.onPrimaryContainer
-        }
     OutlinedCard(
         onClick = onClick,
         enabled = enabled,
-        shape = VolunteerControlShape,
+        shape = VolunteerCardShape,
+        border = volunteerOutline(enabled),
         colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(16.dp).heightIn(min = 56.dp),
+            Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = categoryBackground,
+                shape = VolunteerControlShape,
+                color = colors.primaryContainer,
                 modifier = Modifier.size(46.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(HeartGlyph, null, tint = categoryInk)
+                    Icon(HeartGlyph, null, tint = colors.primary)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -385,11 +390,10 @@ internal fun RequestCard(
                 }
                 Text(
                     if (assigned) "Ver mi tarea" else "Ver solicitud",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.primary,
                 )
             }
-            Text("›", fontSize = 30.sp, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -416,20 +420,7 @@ internal fun RequestDetails(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = VolunteerControlShape,
-                color = colors.primaryContainer,
-                modifier = Modifier.size(46.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        HeartGlyph,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+            Icon(HeartGlyph, contentDescription = null, tint = colors.primary, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     request.category.replaceFirstChar { it.uppercase() },
@@ -439,11 +430,18 @@ internal fun RequestDetails(
                 Surface(color = statusBackground, contentColor = statusText, shape = CircleShape) {
                     Text(
                         friendlyStatus(request.status),
-                        Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
+        }
+        request.createdAt?.let { sent ->
+            Text(
+                "Enviada el " + requestDateFormat.format(sent),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -464,7 +462,7 @@ internal fun RequestDetails(
                     Text(message, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (audioId != null && downloadAudio != null) {
-                    if (message != null) HorizontalDivider(color = colors.outlineVariant)
+                    HorizontalDivider(color = colors.outlineVariant)
                     key(request.id, audioId) { VolunteerVoiceNote(audioId, downloadAudio) }
                 } else if (message == null) {
                     Text(
@@ -477,6 +475,7 @@ internal fun RequestDetails(
         if (assigned) {
             Text(
                 "El lugar de la solicitud está marcado en el mapa.",
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
         } else {
@@ -493,7 +492,7 @@ internal fun RequestDetails(
             ) {
                 Text("Quiero ayudar", fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Ahora no, ocultar para mí")
             }
         }
@@ -592,6 +591,7 @@ internal fun VolunteerBottomNavigation(
 ) {
     val colors = MaterialTheme.colorScheme
     NavigationBar(
+        modifier = Modifier.heightIn(min = 88.dp),
         containerColor = colors.surface,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets(0),
@@ -601,12 +601,14 @@ internal fun VolunteerBottomNavigation(
             onClick = { if (!busy) onExplore() },
             enabled = !busy,
             icon = { Icon(MapGlyph, null) },
-            label = { Text("Explorar") },
+            label = { Text("Explorar", style = MaterialTheme.typography.bodyMedium) },
             colors =
                 NavigationBarItemDefaults.colors(
                     indicatorColor = colors.primaryContainer,
                     selectedIconColor = colors.primary,
                     selectedTextColor = colors.primary,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    unselectedTextColor = colors.onSurfaceVariant,
                 ),
         )
         NavigationBarItem(
@@ -614,12 +616,14 @@ internal fun VolunteerBottomNavigation(
             onClick = { if (!busy) onTasks() },
             enabled = !busy,
             icon = { Icon(TasksGlyph, null) },
-            label = { Text("Mis tareas") },
+            label = { Text("Mis tareas", style = MaterialTheme.typography.bodyMedium) },
             colors =
                 NavigationBarItemDefaults.colors(
                     indicatorColor = colors.primaryContainer,
                     selectedIconColor = colors.primary,
                     selectedTextColor = colors.primary,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    unselectedTextColor = colors.onSurfaceVariant,
                 ),
         )
     }
