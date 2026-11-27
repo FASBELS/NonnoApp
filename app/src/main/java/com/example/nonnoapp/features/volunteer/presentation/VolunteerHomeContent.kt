@@ -1,5 +1,6 @@
 package com.example.nonnoapp.features.volunteer.presentation
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,10 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nonnoapp.R
 import com.example.nonnoapp.core.maps.MapContent
 import com.example.nonnoapp.core.maps.MapEvents
 import com.example.nonnoapp.core.maps.MapSurface
@@ -31,6 +35,7 @@ import com.example.nonnoapp.core.maps.MapSearchRadius
 import com.example.nonnoapp.features.volunteer.domain.SearchArea
 import com.example.nonnoapp.features.volunteer.domain.VolunteerRequest
 import java.io.File
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -444,6 +449,19 @@ internal fun RequestDetails(
                     )
                 }
             }
+        }
+        request.createdAt?.let { createdAt ->
+            val context = LocalContext.current
+            val sentAt = Date(createdAt.toEpochMilli())
+            Text(
+                stringResource(
+                    R.string.volunteer_request_sent_at,
+                    DateFormat.getMediumDateFormat(context).format(sentAt),
+                    DateFormat.getTimeFormat(context).format(sentAt),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),

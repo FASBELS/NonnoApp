@@ -38,4 +38,5 @@
     <string name="consent_error">Debes aceptar el tratamiento de datos para continuar</string>
 
     <string name="welcome_logo_description">NONNO, siempre cerca</string>
+    <string name="volunteer_request_sent_at">Enviada el %1$s a las %2$s</string>
 </resources>

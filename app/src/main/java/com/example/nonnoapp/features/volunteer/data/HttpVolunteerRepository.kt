@@ -11,6 +11,8 @@ import com.example.nonnoapp.features.volunteer.domain.VolunteerRepository
 import com.example.nonnoapp.features.volunteer.domain.VolunteerRequest
 import java.io.File
 import java.net.URLEncoder
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 
@@ -89,6 +91,7 @@ class HttpVolunteerRepository(
                             location.getDouble("latitude"),
                             location.getDouble("longitude"),
                             distanceKm = item.getDouble("approximateDistanceKm"),
+                            createdAt = item.requestCreatedAt(),
                         )
                     } else item.fullRequest()
             }
@@ -150,6 +153,15 @@ class HttpVolunteerRepository(
 
     private fun safeId(id: String) = java.util.UUID.fromString(id).toString()
 
+    private fun JSONObject.requestCreatedAt(): Instant? {
+        val value = optString("createdAt").takeIf { it.isNotBlank() } ?: return null
+        return try {
+            Instant.parse(value)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
     private fun JSONObject.fullRequest(): VolunteerRequest {
         val location = getJSONObject("location")
         return VolunteerRequest(
@@ -161,6 +173,7 @@ class HttpVolunteerRepository(
             getString("description"),
             audioId =
                 if (isNull("audioId")) null else optString("audioId").takeIf { it.isNotBlank() },
+            createdAt = requestCreatedAt(),
         )
     }
 }
