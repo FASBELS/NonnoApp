@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,9 +91,11 @@ internal fun LocationSearchButton(
             onClick = requestLocation,
             enabled = enabled && !locating,
             modifier = Modifier.fillMaxWidth().then(
-                if (pickerLayout) Modifier.heightIn(min = 56.dp) else Modifier,
+                Modifier.heightIn(min = if (pickerLayout) 56.dp else 48.dp),
             ),
             shape = VolunteerControlShape,
+            border = if (pickerLayout) ButtonDefaults.outlinedButtonBorder(enabled && !locating)
+                else volunteerOutline(enabled && !locating),
         ) {
             if (pickerLayout) Text(label, style = MaterialTheme.typography.labelLarge)
             else Text(label)

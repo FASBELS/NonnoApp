@@ -91,6 +91,12 @@ class SessionStore(context: Context) {
         .getOrNull()
 
     @Synchronized
+    fun updateAccount(account: Account) {
+        val active = state.value?.takeIf { it.user.id == account.id } ?: return
+        save(active.copy(user = account))
+    }
+
+    @Synchronized
     fun save(value: AccountSession) {
         val cipher =
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }

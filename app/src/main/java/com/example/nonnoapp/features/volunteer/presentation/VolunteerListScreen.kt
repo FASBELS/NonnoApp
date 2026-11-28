@@ -40,109 +40,124 @@ internal fun VolunteerListScreen(
     BackHandler { if (!state.busy) goBack() }
     LaunchedEffect(selected?.id, state.assigned) { listState.scrollToItem(0) }
     Surface(modifier.fillMaxSize(), color = colors.surface) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = goBack, enabled = !state.busy) { Text("← Volver") }
-            }
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f),
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Text(
-                        if (selected != null) "Detalle de la solicitud"
-                        else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (selected == null) {
-                        Text(
-                            if (state.assigned) "Las solicitudes que aceptaste"
-                            else
-                                "Hasta $radius km · " +
-                                    category
-                                        .replaceFirstChar { it.uppercase() }
-                                        .ifBlank { "Todas las categorías" },
-                            modifier = Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    if (state.busy)
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+        Box {
+            if (selected == null) VolunteerWaves()
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(72.dp).padding(start = 20.dp), contentAlignment = Alignment.CenterStart) {
+                    VolunteerBack(goBack, enabled = !state.busy, label = if (selected != null && !state.assigned) "Volver" else null)
                 }
-                if (selected != null) {
-                    state.error?.let { error -> item { Text(error, color = colors.error) } }
+                LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = if (selected == null) 20.dp else 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     item {
-                        RequestDetails(
-                            selected,
-                            state.assigned,
-                            state.busy,
-                            onAccept,
-                            onDismiss,
-                            downloadAudio,
+                        Text(
+                            if (selected != null) "Detalle de la solicitud"
+                            else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                         )
-                    }
-                    item {
-                        OutlinedButton(
-                            onClick = onShowRequestMap,
-                            enabled = !state.busy,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = VolunteerControlShape,
-                        ) {
-                            Text("Ver ubicación en el mapa")
-                        }
-                    }
-                } else {
-                    item {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            TextButton(onClick = onChooseZone, enabled = !state.busy) {
-                                Text("Cambiar zona")
-                            }
-                            TextButton(onClick = onRefresh, enabled = !state.busy) {
-                                Text("Actualizar")
-                            }
-                        }
-                    }
-                    val error = state.error
-                    if (error != null)
-                        item {
-                            Text(error, color = colors.error)
-                            OutlinedButton(
-                                onClick = onRefresh,
-                                enabled = !state.busy,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = VolunteerControlShape,
-                            ) {
-                                Text("Actualizar")
-                            }
-                        }
-                    if (state.items.isEmpty() && !state.busy && error == null)
-                        item {
+                        if (selected == null) {
                             Text(
-                                when {
-                                    state.assigned -> "Todavía no tienes tareas asignadas."
-                                    state.area == null ->
-                                        "Elige una zona para ver las solicitudes cercanas."
-                                    else ->
-                                        "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros."
-                                },
+                                if (state.assigned) "Las solicitudes que aceptaste"
+                                else
+                                    "Hasta $radius km · " +
+                                        category
+                                            .replaceFirstChar { it.uppercase() }
+                                            .ifBlank { "Todas las categorías" },
+                                modifier = Modifier.padding(top = 16.dp),
+                                style = if (state.assigned) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
                             )
                         }
-                    items(state.items, key = { it.id }) { request ->
-                        RequestCard(request, !state.busy, state.assigned) { onOpen(request) }
+                        if (state.busy)
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    }
+                    if (selected != null) {
+                        state.error?.let { error -> item { Text(error, color = colors.error) } }
+                        item {
+                            RequestDetails(
+                                selected,
+                                state.assigned,
+                                state.busy,
+                                onAccept,
+                                onDismiss,
+                                downloadAudio,
+                            )
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = onShowRequestMap,
+                                enabled = !state.busy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = VolunteerControlShape,
+                                border = volunteerOutline(!state.busy),
+                            ) {
+                                Text("Ver ubicación en el mapa")
+                            }
+                        }
+                    } else {
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onChooseZone, enabled = !state.busy,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = VolunteerControlShape, border = volunteerOutline(!state.busy),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                                ) {
+                                    Text("Cambiar zona")
+                                }
+                                OutlinedButton(
+                                    onClick = onRefresh, enabled = !state.busy,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = VolunteerControlShape, border = volunteerOutline(!state.busy),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                                ) {
+                                    Text("Actualizar")
+                                }
+                            }
+                        }
+                        val error = state.error
+                        if (error != null)
+                            item {
+                                Text(error, color = colors.error, style = MaterialTheme.typography.bodyLarge)
+                                Spacer(Modifier.height(16.dp))
+                                OutlinedButton(
+                                    onClick = onRefresh,
+                                    enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                                    shape = VolunteerCardShape, border = volunteerOutline(!state.busy),
+                                ) {
+                                    Text("Actualizar")
+                                }
+                            }
+                        if (state.items.isEmpty() && !state.busy && error == null)
+                            item {
+                                Text(
+                                    when {
+                                        state.assigned -> "Todavía no tienes tareas asignadas."
+                                        state.area == null ->
+                                            "Elige una zona para ver las solicitudes cercanas."
+                                        else ->
+                                            "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros."
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                        items(state.items, key = { it.id }) { request ->
+                            RequestCard(request, !state.busy, state.assigned) { onOpen(request) }
+                        }
                     }
                 }
+                VolunteerBottomNavigation(state.assigned, state.busy, onExplore, onTasks)
             }
-            VolunteerBottomNavigation(state.assigned, state.busy, onExplore, onTasks)
         }
     }
 }

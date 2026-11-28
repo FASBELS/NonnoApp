@@ -1,7 +1,6 @@
 package pe.nonno.backend.emergency
 
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
@@ -25,7 +24,11 @@ data class EmergencyContacts(
     val contacts: List<EmergencyContact>,
     val primaryId: UUID?,
     val settings: EmergencySettings?,
+    val pending: List<PendingContact> = emptyList(),
 )
+data class PendingContact(val id: UUID, val name: String, val expiresAt: String?)
+data class RevealedContactCode(val code: String, val expiresAt: String)
+
 data class EmergencySettings(val message: String, val address: String)
 data class AlertRequest(val id: UUID)
 data class EmergencyAlertStatus(val recipients: Int, val received: Int, val receivedIds: List<UUID>)
@@ -33,10 +36,8 @@ data class EmergencyAlertStatus(val recipients: Int, val received: Int, val rece
 class EmergencyService(
     private val connect: () -> Connection,
     secret: String,
-    private val sms: VerificationSms?,
     private val notifications: NotificationService,
 ) {
-    private val random = SecureRandom()
     private val key = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
 
     private fun digest(value: String): String =
@@ -103,7 +104,17 @@ class EmergencyService(
                 if (it.next()) EmergencySettings(it.getString(1), it.getString(2)) else null
             }
         } else null
-        EmergencyContacts(registered, people, primary, settings)
+        val pending = db.query(
+            """SELECT c.id,u.display_name,c.sent_at FROM emergency_challenges c
+            JOIN users u ON u.id=c.$otherColumn AND u.status='ACTIVE'
+            WHERE c.$ownColumn=? AND c.used_at IS NULL AND c.rejected_at IS NULL
+            AND c.attempts<5 AND c.created_at>now()-interval '7 days'
+            ORDER BY c.created_at DESC""", actor.id,
+        ) { rows -> buildList { while (rows.next()) add(PendingContact(
+            rows.getObject(1, UUID::class.java), rows.getString(2),
+            rows.getTimestamp(3)?.toInstant()?.plusSeconds(600)?.toString(),
+        )) } }
+        EmergencyContacts(registered, people, primary, settings, pending)
     }
 
     fun saveSettings(actor: Actor, input: EmergencySettings) {
@@ -126,10 +137,9 @@ class EmergencyService(
         val volunteerDni = dniKey(input.volunteerDni)
         val elderDni = dniKey(input.elderDni)
         val phone = normalizePhone(input.phone.trim())
-        val transport = sms ?: throw AuthProblem(503, "VERIFICATION_SMS_UNAVAILABLE")
         val id = UUID.randomUUID()
-        val code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000))
-        val recipient = transaction { db ->
+        val code = contactCode(id)
+        val requestedId = transaction { db ->
             val elder = db.query(
                 """SELECT u.id,u.phone_e164 FROM users u JOIN emergency_identities i ON i.user_id=u.id
                 WHERE i.dni_key=? AND u.role='ELDER' AND u.status='ACTIVE' AND u.phone_e164 IS NOT NULL""",
@@ -144,6 +154,13 @@ class EmergencyService(
             db.query("SELECT id FROM users WHERE id IN (?,?) ORDER BY id FOR UPDATE", elder.first, actor.id) {
                 while (it.next()) Unit
             }
+            val existing = db.query(
+                """SELECT id FROM emergency_challenges WHERE elder_id=? AND volunteer_id=?
+                AND used_at IS NULL AND rejected_at IS NULL AND attempts<5
+                AND created_at>now()-interval '7 days' ORDER BY created_at DESC LIMIT 1""",
+                elder.first, actor.id,
+            ) { if (it.next()) it.getObject(1, UUID::class.java) else null }
+            if (existing != null) return@transaction existing
             if (db.query(
                     """SELECT count(*), count(*) FILTER (WHERE created_at>now()-interval '1 minute')
                     FROM emergency_challenges WHERE (elder_id=? OR volunteer_id=?)
@@ -160,12 +177,61 @@ class EmergencyService(
                 VALUES (?,?,?,?)""",
                 id, elder.first, actor.id, digest("emergency-code:$id:$code"),
             )
-            elder.second to volunteer
+            id
         }
-        if (!transport.send(recipient.first, "NONNO: ${recipient.second} solicita ser tu contacto de emergencia. Si aceptas, comparte este código: $code. Vence en 10 minutos."))
-            throw AuthProblem(503, "VERIFICATION_SMS_UNAVAILABLE")
-        connect().use { it.update("UPDATE emergency_challenges SET sent_at=now() WHERE id=?", id) }
-        return LinkChallenge(id)
+        return LinkChallenge(requestedId)
+    }
+
+    private fun contactCode(id: UUID): String {
+        val bytes = Base64.getUrlDecoder().decode(digest("contact-display:$id"))
+        val number = java.nio.ByteBuffer.wrap(bytes).int.toLong() and 0xffffffffL
+        return String.format(Locale.ROOT, "%06d", number % 1_000_000)
+    }
+
+    fun reveal(actor: Actor, id: UUID): RevealedContactCode {
+        requireRole(actor, Role.ELDER)
+        return transaction { db ->
+            val sent = db.query(
+                """SELECT sent_at FROM emergency_challenges WHERE id=? AND elder_id=?
+                AND used_at IS NULL AND rejected_at IS NULL AND attempts<5
+                AND created_at>now()-interval '7 days' FOR UPDATE""", id, actor.id,
+            ) { if (!it.next()) throw AuthProblem(404, "CONTACT_REQUEST_NOT_FOUND")
+                it.getTimestamp(1)?.toInstant() }
+            if (sent != null && sent.plusSeconds(600).isBefore(java.time.Instant.now()))
+                throw AuthProblem(410, "CONTACT_CODE_EXPIRED")
+            val started = sent ?: db.query(
+                "UPDATE emergency_challenges SET sent_at=now() WHERE id=? RETURNING sent_at", id,
+            ) { it.next(); it.getTimestamp(1).toInstant() }
+            RevealedContactCode(contactCode(id), started.plusSeconds(600).toString())
+        }
+    }
+
+    fun reject(actor: Actor, id: UUID) {
+        connect().use { db ->
+            val column = if (actor.role == Role.ELDER) "elder_id" else "volunteer_id"
+            if (db.update("UPDATE emergency_challenges SET rejected_at=now() WHERE id=? AND $column=? AND used_at IS NULL AND rejected_at IS NULL", id, actor.id) == 0)
+                throw AuthProblem(404, "CONTACT_REQUEST_NOT_FOUND")
+        }
+    }
+
+    fun dispatchContact(): Boolean {
+        if (notifications.sender == null) return false
+        return transaction { db ->
+            val request = db.query(
+                """SELECT c.id,c.elder_id FROM emergency_challenges c
+                JOIN users e ON e.id=c.elder_id AND e.status='ACTIVE'
+                JOIN users v ON v.id=c.volunteer_id AND v.status='ACTIVE'
+                WHERE c.used_at IS NULL AND c.rejected_at IS NULL AND c.notified_at IS NULL
+                AND c.created_at>now()-interval '7 days' AND c.push_attempts<5 AND c.push_after<=now()
+                ORDER BY c.created_at LIMIT 1 FOR UPDATE OF c SKIP LOCKED""",
+            ) { if (it.next()) it.getObject(1, UUID::class.java) to it.getObject(2, UUID::class.java) else null }
+                ?: return@transaction false
+            val sent = notifications.sendContactRequest(db, request.second, request.first)
+            db.update("""UPDATE emergency_challenges SET push_attempts=push_attempts+1,
+                notified_at=CASE WHEN ? THEN now() ELSE NULL END,
+                push_after=now()+interval '1 minute' WHERE id=?""", sent, request.first)
+            true
+        }
     }
 
     fun verify(actor: Actor, input: LinkCode) {
@@ -175,7 +241,7 @@ class EmergencyService(
             val challenge = db.query(
                 """SELECT elder_id,code_key FROM emergency_challenges
                 WHERE id=? AND volunteer_id=? AND used_at IS NULL AND attempts<5
-                AND sent_at>now()-interval '10 minutes' FOR UPDATE""",
+                AND rejected_at IS NULL AND sent_at>now()-interval '10 minutes' FOR UPDATE""",
                 input.challengeId, actor.id,
             ) { r -> if (r.next()) r.getObject(1, UUID::class.java) to r.getString(2) else null }
                 ?: return@transaction false
@@ -185,6 +251,7 @@ class EmergencyService(
             )
             if (valid) {
                 db.update("UPDATE emergency_challenges SET used_at=now() WHERE id=?", input.challengeId)
+                db.update("UPDATE emergency_challenges SET used_at=now() WHERE elder_id=? AND volunteer_id=? AND used_at IS NULL", challenge.first, actor.id)
                 db.update("INSERT INTO emergency_links(elder_id,volunteer_id) VALUES (?,?) ON CONFLICT DO NOTHING",
                     challenge.first, actor.id)
             } else {

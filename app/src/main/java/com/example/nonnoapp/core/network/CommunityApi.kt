@@ -92,5 +92,19 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
     suspend fun register(body: Any): AccountSession =
         gson.fromJson(request("POST", "/v1/auth/register", body, false), AccountSession::class.java)
 
+    suspend fun updateProfile(fullName: String, email: String?, owner: String): Account =
+        gson.fromJson(
+            request(
+                "PATCH",
+                "/v1/me",
+                buildMap {
+                    put("fullName", fullName)
+                    if (email != null) put("email", email)
+                },
+                expectedOwner = owner,
+            ),
+            Account::class.java,
+        )
+
     suspend fun me() = gson.fromJson(request("GET", "/v1/me"), Account::class.java)
 }

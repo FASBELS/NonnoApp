@@ -58,7 +58,7 @@ internal fun VolunteerFilters(
         Surface(Modifier.fillMaxSize(), color = colors.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Tu zona de ayuda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -66,10 +66,10 @@ internal fun VolunteerFilters(
                 }
                 Text(
                     "El círculo muestra hasta dónde quieres ayudar.",
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                Box(Modifier.fillMaxWidth().weight(0.9f)) {
                     val cameraCenter = center ?: SearchArea(-12.0464, -77.0428)
                     MapSurface(
                         content = MapContent(
@@ -103,7 +103,13 @@ internal fun VolunteerFilters(
                         items(listOf(5, 10, 15)) { distance ->
                             FilterChip(
                                 selected = km == distance.toDouble(), onClick = { radius = distance.toString() },
-                                label = { Text("$distance km") },
+                                label = { Text("$distance km", style = MaterialTheme.typography.bodyMedium) },
+                                modifier = Modifier.heightIn(min = 40.dp),
+                                shape = VolunteerControlShape,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true, selected = km == distance.toDouble(),
+                                    borderColor = colors.outlineVariant, selectedBorderColor = colors.outline,
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colors.primary.copy(alpha = 0.10f),
                                     selectedLabelColor = colors.primary,
@@ -117,13 +123,16 @@ internal fun VolunteerFilters(
                         supportingText = { Text(if (km == null) "Ingresa una distancia entre 1 y 100 km." else "Radio desde el centro del círculo · de 1 a 100 km") },
                         isError = km == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        shape = VolunteerFieldShape, colors = volunteerFieldColors(),
+                        textStyle = MaterialTheme.typography.titleMedium,
                     )
                     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                         OutlinedTextField(
                             value = categories.firstOrNull { it.first == category }?.second ?: categories.first().second,
                             onValueChange = {}, readOnly = true, singleLine = true,
                             label = { Text("Tipo de ayuda") },
-                            shape = VolunteerControlShape,
+                            shape = VolunteerFieldShape, colors = volunteerFieldColors(),
+                            textStyle = MaterialTheme.typography.titleMedium,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
                         )
@@ -171,7 +180,9 @@ internal fun VolunteerFilters(
                 Button(
                     onClick = { km?.let { onApply(formatRadius(it), category, center) } },
                     enabled = km != null && center != null, shape = VolunteerControlShape,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = volunteerButtonColors(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                        .heightIn(min = 48.dp),
                 ) { Text("Ver ayudas a ${km?.let(::formatRadius) ?: "…"} km") }
             }
         }

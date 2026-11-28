@@ -74,7 +74,6 @@
     <string name="adulto_sync_temporal">Sin enviar · se reintentará con conexión</string>
     <string name="adulto_sync_validacion">Sin enviar · requiere revisión</string>
     <string name="adulto_confirmada">Tu solicitud fue enviada correctamente.</string>
-    <string name="adulto_ubicacion_lista">Ubicación del dispositivo añadida a la solicitud.</string>
     <string name="adulto_ubicacion_error">No pudimos obtener la ubicación. Activa la ubicación del dispositivo, revisa el permiso y vuelve a intentarlo.</string>
     <string name="adulto_ubicacion_error_con_casa">No pudimos obtener tu ubicación actual. Si estás en casa, puedes elegir Mi casa.</string>
     <string name="adulto_ubicacion_no_obtenida">No pudimos obtener tu ubicación. Revisa que la ubicación del teléfono esté activada y vuelve a intentarlo.</string>
@@ -97,7 +96,6 @@
     <string name="adulto_casa_error">No pudimos guardar la ubicación. Vuelve a intentarlo.</string>
     <string name="adulto_casa_error_carga">No pudimos leer la ubicación guardada de tu casa. Puedes volver a configurarla.</string>
     <string name="adulto_casa_consentimiento">Autorizo compartir la ubicación de mi casa para esta solicitud.</string>
-    <string name="adulto_casa_ubicacion_lista">La ubicación de tu casa está lista para esta solicitud.</string>
     <string name="adulto_permiso_ubicacion_denegado">Ubicación sin permiso. Para enviar la solicitud, permite que NONNO obtenga tu ubicación.</string>
     <string name="adulto_permiso_ubicacion_denegado_con_casa">Permite el acceso a tu ubicación actual o elige Mi casa si necesitas ayuda allí.</string>
     <string name="adulto_conceder_permiso_ubicacion">Conceder permiso de ubicación</string>

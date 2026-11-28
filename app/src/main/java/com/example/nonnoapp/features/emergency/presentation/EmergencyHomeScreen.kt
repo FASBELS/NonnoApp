@@ -130,6 +130,15 @@ internal fun EmergencyHomeScreen(
         state.alertState.alerta?.let { alert ->
             item("alert") { ActiveAlertCard(alert) { onRetry(alert.id) } }
         }
+        item("trusted-contacts") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                OutlinedButton(onClick = { onNavigate(EmergencySection.CONTACTS) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                    Text("Personas de confianza" + state.trusted.pending.orEmpty().size.takeIf { it > 0 }?.let { " · $it por confirmar" }.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
         item("primary-call") {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
                 Surface(

@@ -291,19 +291,7 @@ internal fun SolicitudFormScreen(
                     }
                     ErrorTexto(ui.errores.consentimiento)
                     ErrorTexto(ui.errores.referencia)
-                    if (localizando)
-                        Text(
-                            "Obteniendo ubicación…",
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    else if (form.enCasa && form.consentimiento)
-                        Text(
-                            stringResource(R.string.adulto_casa_ubicacion_lista),
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    else if (!form.enCasa && form.latitud != null && form.longitud != null)
-                        Text(stringResource(R.string.adulto_ubicacion_lista))
-                    else if (form.consentimiento) {
+                    if (!localizando && !form.enCasa && form.consentimiento && form.latitud == null) {
                         if (falloUbicacionActual) {
                             Text(
                                 stringResource(
@@ -348,14 +336,7 @@ internal fun SolicitudFormScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (localizando) {
-                    Text(
-                        "Obteniendo ubicación. Espera un momento para enviar.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
+                if (localizando) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (ui.grabando) {
                     Button(
                         onClick = onCancelar,

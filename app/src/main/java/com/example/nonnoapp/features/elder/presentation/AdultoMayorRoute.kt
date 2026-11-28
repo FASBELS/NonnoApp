@@ -466,9 +466,9 @@ internal fun InicioAdultoMayorScreen(
         val unaColumna = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f
         val separacion = 20.dp
         val margen = 24.dp
-        val separacionCabecera = 32.dp
+        val separacionCabecera = 0.dp
         val alturaAgenda = 54.dp
-        val alturaTitulo = 47.dp
+        val alturaTitulo = 40.dp
         val alturaOtraAyuda = 72.dp
         val alturaOpciones = 64.dp
         val espacioFijo =
@@ -482,7 +482,7 @@ internal fun InicioAdultoMayorScreen(
                 start = margen,
                 top = margen,
                 end = margen,
-                bottom = if (opciones == null || unaColumna) margen else 0.dp,
+                bottom = margen,
             ),
             verticalArrangement = Arrangement.spacedBy(separacion),
         ) {
@@ -503,7 +503,6 @@ internal fun InicioAdultoMayorScreen(
                         AgendaButton(agenda)
                     }
             }
-            if (opciones != null) item { opciones() }
             item {
                 Column(
                     Modifier.padding(top = separacionCabecera),
@@ -591,6 +590,7 @@ internal fun InicioAdultoMayorScreen(
                     Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
                 }
             }
+            if (opciones != null) item { opciones() }
         }
     }
 }
@@ -655,8 +655,6 @@ internal fun ContenidoDatos(form: Formulario, reproduciendo: Boolean, escuchar: 
         }
     }
     if (form.referencia.isNotBlank()) Dato(R.string.adulto_referencia, form.referencia.trim())
-    if (form.latitud != null && form.longitud != null)
-        Text(stringResource(R.string.adulto_ubicacion_lista))
 }
 
 @Composable
