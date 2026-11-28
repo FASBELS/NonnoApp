@@ -1,5 +1,4 @@
 package com.example.nonnoapp.features.emergency.presentation
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +11,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-
 @Composable
 internal fun EmergencySetupScreen(
     state: EmergencyUiState,
@@ -55,7 +53,7 @@ internal fun EmergencySetupScreen(
                     EmergencyActionRow(
                         if (peopleReady) EmergencySymbol.CHECK else EmergencySymbol.CONTACT,
                         "Personas de confianza",
-                        if (peopleReady) null else "Elige a quién avisar",
+                        if (state.trusted.pending.orEmpty().isNotEmpty()) "${state.trusted.pending.size} por confirmar" else if (peopleReady) null else "Elige a quién avisar",
                     ) { onNavigate(EmergencySection.CONTACTS) }
                     HorizontalDivider(color = EmergencyOutline)
                     EmergencyActionRow(

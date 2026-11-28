@@ -34,9 +34,15 @@ data class TrustedContacts(
     val contacts: List<TrustedContact> = emptyList(),
     val primaryId: String? = null,
     val settings: EmergencySettings? = null,
+    val pending: List<PendingContact> = emptyList(),
 ) {
     val primary: ContactoEmergencia? get() = contacts.firstOrNull { it.id == primaryId }?.local()
 }
+
+@Keep
+data class PendingContact(val id: String, val name: String, val expiresAt: String?)
+@Keep
+data class RevealedContactCode(val code: String, val expiresAt: String)
 
 @Keep
 data class EmergencySettings(val message: String, val address: String) {
@@ -117,6 +123,15 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
             request("POST", "/contacts/challenge", mapOf("elderDni" to elderDni, "volunteerDni" to volunteerDni, "phone" to phone)),
             RemoteChallenge::class.java,
         ).id
+
+    suspend fun reveal(id: String): RevealedContactCode = gson.fromJson(
+        request("POST", "/contacts/requests/${UUID.fromString(id)}/code"), RevealedContactCode::class.java,
+    )
+
+    suspend fun reject(id: String) {
+        request("DELETE", "/contacts/requests/${UUID.fromString(id)}")
+        refresh()
+    }
 
     suspend fun verify(id: String, code: String) {
         request("POST", "/contacts/verify", mapOf("challengeId" to id, "code" to code))

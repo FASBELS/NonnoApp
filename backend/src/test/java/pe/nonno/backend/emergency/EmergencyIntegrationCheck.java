@@ -72,23 +72,30 @@ public final class EmergencyIntegrationCheck {
             sent.add(token + "|" + id + "|" + kind);
             return 200;
         });
-        EmergencyService service = new EmergencyService(CONNECT, SECRET, (number, body) -> {
-            smsTo.set(number);
-            lastSms.set(body);
-            return true;
-        }, notifications);
+        EmergencyService service = new EmergencyService(CONNECT, SECRET, notifications);
         service.registerIdentity(elder, new EmergencyIdentity("99000101", ""));
         service.registerIdentity(volunteer, new EmergencyIdentity("99000102", "900000102"));
         check(service.roster(elder).getContacts().isEmpty(), "no trusted contact before verification");
         rejects(403, () -> service.challenge(elder, new LinkRequest("99000101", "99000102", "900000102")), "elder cannot request next-role link");
         rejects(400, () -> service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000199")), "wrong account phone rejected");
         LinkChallenge challenge = service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
-        check("+51900000101".equals(smsTo.get()), "verification SMS targets elder phone");
-        Matcher codeMatch = Pattern.compile("[0-9]{6}").matcher(lastSms.get());
-        check(codeMatch.find(), "SMS contains one-time code");
-        String code = codeMatch.group();
+        check(lastSms.get() == null, "contact request does not send SMS");
+        check(service.roster(elder).getPending().getFirst().getId().equals(challenge.getId()), "elder can retrieve pending request without notification");
+        check(service.roster(volunteer).getPending().getFirst().getId().equals(challenge.getId()), "volunteer can resume pending request");
+        check(service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102")).getId().equals(challenge.getId()), "repeat request reuses existing challenge");
+        rejects(403, () -> service.reveal(volunteer, challenge.getId()), "volunteer cannot reveal code");
+        rejects(400, () -> service.verify(volunteer, new LinkCode(challenge.getId(), "000000")), "code cannot be redeemed before elder reveals it");
+        String code = service.reveal(elder, challenge.getId()).getCode();
+        check(code.matches("[0-9]{6}"), "elder sees six-digit code");
+        check(service.reveal(elder, challenge.getId()).getCode().equals(code), "reopening request preserves code");
         String incorrect = "000000".equals(code) ? "999999" : "000000";
-        rejects(429, () -> service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102")), "challenge cooldown enforced");
+        notifications.register(elder.getId(), "simulated-elder-device-token-123");
+        check(service.dispatchContact(), "contact notification dispatched from persistent request");
+        check(sent.getLast().endsWith("|CONTACT_REQUEST:" + elder.getId()), "notification targets elder account only");
+        check(!sent.getLast().contains(code), "push does not contain secret code");
+        check(!service.dispatchContact(), "contact notification is not duplicated");
+        pushes.set(0);
+        sent.clear();
         rejects(400, () -> service.verify(unrelated, new LinkCode(challenge.getId(), code)), "another volunteer cannot redeem code");
         rejects(400, () -> service.verify(volunteer, new LinkCode(challenge.getId(), incorrect)), "wrong verification code rejected");
         service.verify(volunteer, new LinkCode(challenge.getId(), code));
@@ -142,9 +149,16 @@ public final class EmergencyIntegrationCheck {
             query.executeUpdate();
         }
         LinkChallenge limited = service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
-        Matcher limitedCode = Pattern.compile("[0-9]{6}").matcher(lastSms.get());
-        check(limitedCode.find(), "repeat challenge issues a code");
-        String validLimitedCode = limitedCode.group();
+        String validLimitedCode = service.reveal(elder, limited.getId()).getCode();
+        rejects(404, () -> service.reveal(new Actor(unrelated.getId(), Role.ELDER), limited.getId()), "another elder cannot reveal code");
+        try (Connection db = CONNECT.invoke(); PreparedStatement q = db.prepareStatement("UPDATE emergency_challenges SET sent_at=now()-interval '11 minutes' WHERE id=?")) {
+            q.setObject(1, limited.getId()); q.executeUpdate();
+        }
+        rejects(410, () -> service.reveal(elder, limited.getId()), "expired code cannot be revealed again");
+        rejects(400, () -> service.verify(volunteer, new LinkCode(limited.getId(), validLimitedCode)), "expired code cannot link accounts");
+        try (Connection db = CONNECT.invoke(); PreparedStatement q = db.prepareStatement("UPDATE emergency_challenges SET sent_at=now() WHERE id=?")) {
+            q.setObject(1, limited.getId()); q.executeUpdate();
+        }
         String wrongLimitedCode = "000000".equals(validLimitedCode) ? "999999" : "000000";
         for (int attempt = 1; attempt <= 5; attempt++) {
             rejects(400, () -> service.verify(volunteer, new LinkCode(limited.getId(), wrongLimitedCode)),
@@ -154,8 +168,15 @@ public final class EmergencyIntegrationCheck {
             "correct code rejected after attempt limit");
         ids.logout(JWT.decode(refreshed.getToken()).getId());
         rejects(401, () -> ids.refresh(new RefreshCredentials(elderSession.getRefreshToken())), "logout revokes refresh credential");
-        EmergencyService disabled = new EmergencyService(CONNECT, SECRET, null, new NotificationService(CONNECT, SECRET, null));
+        EmergencyService disabled = new EmergencyService(CONNECT, SECRET, new NotificationService(CONNECT, SECRET, null));
         rejects(503, () -> disabled.activate(elder, UUID.randomUUID()), "disabled push returns fallback signal");
-        rejects(503, () -> disabled.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102")), "disabled SMS provider refuses OTP");
+        try (Connection db = CONNECT.invoke(); Statement q = db.createStatement()) {
+            q.executeUpdate("UPDATE emergency_challenges SET created_at=now()-interval '2 minutes'");
+        }
+        LinkChallenge withoutPush = disabled.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
+        check(disabled.roster(elder).getPending().stream().anyMatch(x -> x.getId().equals(withoutPush.getId())), "pending request works without Firebase configuration");
+        disabled.reject(elder, withoutPush.getId());
+        rejects(404, () -> disabled.reveal(elder, withoutPush.getId()), "rejected request cannot expose code");
+        rejects(400, () -> disabled.verify(volunteer, new LinkCode(withoutPush.getId(), "000000")), "rejected request cannot link accounts");
     }
 }

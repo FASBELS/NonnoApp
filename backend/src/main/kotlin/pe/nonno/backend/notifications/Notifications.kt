@@ -116,6 +116,13 @@ class FcmSender private constructor(path: Path) : PushSender {
                 ),
                 "android" to mapOf("priority" to "HIGH", "ttl" to "25s"),
             )
+        } else if (kind.startsWith("CONTACT_REQUEST:")) {
+            mapOf(
+                "token" to token,
+                "data" to mapOf("kind" to "CONTACT_REQUEST", "challengeId" to requestId,
+                    "recipient" to kind.substringAfter(':')),
+                "android" to mapOf("priority" to "HIGH", "ttl" to "86400s"),
+            )
         } else {
             mapOf(
                 "token" to token,
@@ -191,6 +198,21 @@ class NotificationService(
         }
     }
 
+    fun sendContactRequest(db: Connection, recipient: UUID, challenge: UUID): Boolean {
+        val transport = sender ?: return false
+        var sent = false
+        db.prepareStatement("SELECT token_ciphertext FROM notification_devices WHERE user_id=? AND revoked_at IS NULL").use { q ->
+            q.setObject(1, recipient)
+            q.executeQuery().use { rows ->
+                while (rows.next()) {
+                    val code = runCatching { transport.send(decrypt(rows.getBytes(1)), challenge.toString(), "CONTACT_REQUEST:$recipient") }.getOrDefault(503)
+                    if (code in 200..299) sent = true
+                }
+            }
+        }
+        return sent
+    }
+
     fun register(user: UUID, token: String) {
         if (token.length !in 20..4096 || token.any { it.isWhitespace() })
             throw AuthProblem(400, "INVALID_DEVICE_TOKEN")
@@ -209,6 +231,12 @@ class NotificationService(
                     it.setString(3, hash)
                     it.executeUpdate()
                 }
+            db.prepareStatement("""UPDATE emergency_challenges SET push_after=now(),push_attempts=0
+                WHERE elder_id=? AND notified_at IS NULL AND rejected_at IS NULL AND used_at IS NULL
+                AND created_at>now()-interval '7 days' AND push_after<now()-interval '1 minute'""").use {
+                it.setObject(1, user)
+                it.executeUpdate()
+            }
         }
     }
 

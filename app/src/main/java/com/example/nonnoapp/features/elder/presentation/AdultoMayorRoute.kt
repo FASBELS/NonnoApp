@@ -466,9 +466,9 @@ internal fun InicioAdultoMayorScreen(
         val unaColumna = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f
         val separacion = 20.dp
         val margen = 24.dp
-        val separacionCabecera = 32.dp
+        val separacionCabecera = 0.dp
         val alturaAgenda = 54.dp
-        val alturaTitulo = 47.dp
+        val alturaTitulo = 40.dp
         val alturaOtraAyuda = 72.dp
         val alturaOpciones = 64.dp
         val espacioFijo =
