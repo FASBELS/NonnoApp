@@ -51,7 +51,6 @@ import pe.nonno.backend.notifications.FcmSender
 import pe.nonno.backend.notifications.NotificationService
 import pe.nonno.backend.notifications.notificationRoutes
 import pe.nonno.backend.emergency.EmergencyService
-import pe.nonno.backend.emergency.VerificationSms
 import pe.nonno.backend.emergency.emergencyRoutes
 import pe.nonno.backend.requests.PostgresRequestRepository
 import pe.nonno.backend.requests.RequestError
@@ -114,7 +113,6 @@ fun main(args: Array<String>) {
         val emergency = EmergencyService(
             { dataSource.connection },
             System.getenv("NONNO_EMERGENCY_KEY")?.takeIf { it.isNotBlank() } ?: config.jwt.secret,
-            VerificationSms.fromEnvironment(),
             notifications,
         )
         if (notifications.sender != null) {
@@ -123,7 +121,7 @@ fun main(args: Array<String>) {
                     scope.launch {
                         while (isActive) {
                             try {
-                                if (!emergency.dispatchOne()) delay(500)
+                                if (!emergency.dispatchOne() && !emergency.dispatchContact()) delay(500)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {

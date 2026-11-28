@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModel
@@ -32,9 +33,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.domain.OrigenAlerta
 
-enum class EmergencyEntry { ALERT, CALL, SERVICES }
+enum class EmergencyEntry { ALERT, CALL, SERVICES, CONTACTS }
 
-data class EmergencyEntryRequest(val id: String, val entry: EmergencyEntry)
+data class EmergencyEntryRequest(val id: String, val entry: EmergencyEntry, val contactId: String? = null)
 
 @Composable
 fun EmergencyScreen(
@@ -101,6 +102,10 @@ fun EmergencyScreen(
         if (entryRequest == null || handledEntry == entryRequest.id) return@LaunchedEffect
         handledEntry = entryRequest.id
         when (entryRequest.entry) {
+            EmergencyEntry.CONTACTS -> {
+                section = EmergencySection.CONTACTS
+                backStack = listOf(EmergencySection.HOME.name)
+            }
             EmergencyEntry.ALERT -> {
                 section = EmergencySection.HOME
                 backStack = emptyList()
@@ -113,6 +118,14 @@ fun EmergencyScreen(
                     pendingCall = entryRequest.entry
                     callPermission.launch(Manifest.permission.CALL_PHONE)
                 }
+            }
+        }
+    }
+    LaunchedEffect(container, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                try { container.remote.refresh() } catch (_: java.io.IOException) { }
+                kotlinx.coroutines.delay(15_000)
             }
         }
     }
@@ -240,6 +253,7 @@ fun EmergencyScreen(
                                     container.remote,
                                     owner,
                                     volunteer = false,
+                                    initialRequestId = entryRequest?.contactId,
                                     onBack = ::goBack,
                                     onLegacy = if (!state.trusted.identityRegistered && state.contacts.isNotEmpty())
                                         ({ navigate(EmergencySection.LEGACY_CONTACTS) }) else null,

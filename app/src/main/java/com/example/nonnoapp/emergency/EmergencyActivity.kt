@@ -24,7 +24,7 @@ class EmergencyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val entry = intent.action?.let(::entryFor) ?: run { finish(); return }
-        request = EmergencyEntryRequest(savedInstanceState?.getString("entry_id") ?: UUID.randomUUID().toString(), entry)
+        request = EmergencyEntryRequest(savedInstanceState?.getString("entry_id") ?: UUID.randomUUID().toString(), entry, intent.getStringExtra("contact_request"))
         val app = application as NonnoApplication
         val owner = app.sessions.remembered()?.user?.takeIf { it.role == "ELDER" }?.id
         if (owner == null) {
@@ -32,6 +32,7 @@ class EmergencyActivity : ComponentActivity() {
             finish()
             return
         }
+        if (intent.getStringExtra("contact_owner")?.let { it != owner } == true) { finish(); return }
         val container = EmergencyContainer.from(this, owner)
         enableEdgeToEdge()
         setContent {
@@ -55,8 +56,10 @@ class EmergencyActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val entry = intent.action?.let(::entryFor) ?: return
+        val owner = (application as NonnoApplication).sessions.remembered()?.user?.id
+        if (intent.getStringExtra("contact_owner")?.let { it != owner } == true) return
         setIntent(intent)
-        request = EmergencyEntryRequest(UUID.randomUUID().toString(), entry)
+        request = EmergencyEntryRequest(UUID.randomUUID().toString(), entry, intent.getStringExtra("contact_request"))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

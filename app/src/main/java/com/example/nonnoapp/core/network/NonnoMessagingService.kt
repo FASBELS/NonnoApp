@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 suspend fun registerPushIfConfigured(app: NonnoApplication) {
-    if (FirebaseApp.getApps(app).isEmpty() || app.sessions.current() == null) return
+    if (FirebaseApp.getApps(app).isEmpty()) return
+    val owner = app.sessions.current()?.user?.id ?: return
     val token =
         suspendCancellableCoroutine<String> { continuation ->
             FirebaseMessaging.getInstance()
@@ -32,20 +33,47 @@ suspend fun registerPushIfConfigured(app: NonnoApplication) {
                     if (continuation.isActive) continuation.resumeWithException(it)
                 }
         }
-    app.api.request("POST", "/v1/devices", mapOf("token" to token))
+    app.api.request("POST", "/v1/devices", mapOf("token" to token), expectedOwner = owner)
 }
 
 class NonnoMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val app = applicationContext as NonnoApplication
-        if (app.sessions.current() != null)
-            app.backgroundScope.launch {
-                runCatching { app.api.request("POST", "/v1/devices", mapOf("token" to token)) }
-            }
+        val owner = app.sessions.current()?.user?.id ?: return
+        app.backgroundScope.launch {
+            runCatching { app.api.request("POST", "/v1/devices", mapOf("token" to token), expectedOwner = owner) }
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         val app = applicationContext as NonnoApplication
+        if (message.data["kind"] == "CONTACT_REQUEST") {
+            val user = app.sessions.remembered()?.user ?: return
+            if (user.role != "ELDER" || message.data["recipient"] != user.id) return
+            val id = message.data["challengeId"]?.let { runCatching { java.util.UUID.fromString(it).toString() }.getOrNull() } ?: return
+            app.pushChanges.tryEmit(id)
+            val manager = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+                NotificationChannel("nonno_contacts", "Personas de confianza", NotificationManager.IMPORTANCE_HIGH),
+            )
+            if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+            val intent = android.content.Intent(this, com.example.nonnoapp.emergency.EmergencyActivity::class.java)
+                .setAction(com.example.nonnoapp.emergency.EmergencyActivity.actionFor(
+                    com.example.nonnoapp.features.emergency.presentation.EmergencyEntry.CONTACTS))
+                .putExtra("contact_request", id).putExtra("contact_owner", user.id)
+                .setData(android.net.Uri.parse("nonno://contact-request/$id"))
+            val pending = PendingIntent.getActivity(this, id.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val notice = NotificationCompat.Builder(this, "nonno_contacts")
+                .setSmallIcon(R.drawable.adulto_agenda).setContentTitle("NONNO · Nueva solicitud de contacto")
+                .setContentText("Una persona quiere ser tu contacto de confianza.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("Una persona quiere ser tu contacto de confianza. Abre Nonno para revisar quién es."))
+                .setContentIntent(pending).addAction(0, "Ver solicitud", pending)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH).build()
+            try { NotificationManagerCompat.from(this).notify(id.hashCode(), notice) } catch (_: SecurityException) {}
+            return
+        }
         if (message.data["kind"] == "EMERGENCY") {
             val user = app.sessions.remembered()?.user ?: return
             val alert = message.data["alertId"] ?: return

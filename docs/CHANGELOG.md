@@ -1,3 +1,46 @@
+## 2026-11-27 — Personas de confianza con FCM, ajustes de interfaces y configuración Firebase
+
+### Solicitudes de vinculación
+
+- Sustituido el envío del código de vinculación por SMS/Twilio por una solicitud persistente y un aviso mediante Firebase Cloud Messaging HTTP v1. El formulario del voluntario conserva el DNI del adulto mayor, el DNI propio y el celular; la acción ahora se llama «Solicitar código».
+- Añadida la sección «Por confirmar» en Personas de confianza, separada de los contactos vinculados. El adulto mayor puede entrar desde Inicio → Emergencia → Personas de confianza → Ver solicitud. Emergencia incorpora un acceso directo con la cantidad de pendientes y Preparar mi ayuda muestra el mismo indicador.
+- Incorporado el detalle de solicitud con el nombre del voluntario, explicación de la vinculación, «Mostrar código», contador de vencimiento y «Rechazar solicitud». El código se comparte voluntariamente y no aparece en la notificación.
+- La notificación de NONNO incluye «Ver solicitud» y abre directamente el detalle correspondiente. Se comprueban el rol y la cuenta destinataria; borrar el aviso no elimina la solicitud guardada en el servidor.
+- El voluntario puede retomar una solicitud pendiente, introducir el código de seis dígitos, confirmar el vínculo o cancelar la solicitud. Cancelar y rechazar usan fondo rojo y texto blanco. Si el código vence, se cancela la solicitud y se solicita uno nuevo.
+- Incorporados actualización de pendientes mientras la pantalla está activa, mensajes de fallo de conexión, reintento y acceso para activar las notificaciones. Si el permiso se deniega, se puede abrir la configuración de avisos de Android; al regresar se actualiza el estado del permiso.
+
+### Backend, protección del código y persistencia
+
+- Ampliado el listado de contactos con solicitudes pendientes para ambos roles. Añadidas las rutas autenticadas `POST /v1/emergency/contacts/requests/{id}/code` y `DELETE /v1/emergency/contacts/requests/{id}`; se conservan las rutas de creación y validación del desafío.
+- Solo el adulto mayor destinatario puede consultar el código y solo el voluntario solicitante puede validarlo. El DNI del adulto mayor debe estar registrado previamente en Personas de confianza; esta declaración no constituye una verificación con RENIEC.
+- El código dura diez minutos desde su primera visualización, admite cinco intentos de validación y tiene un solo uso. Reabrirlo no extiende su vigencia. Las solicitudes pendientes se conservan hasta siete días y pedir nuevamente una solicitud vigente reutiliza la existente, manteniendo los límites de frecuencia.
+- El código se deriva mediante HMAC y su verificador se almacena sin texto claro. Se rechazan solicitudes ajenas, rechazadas, vencidas o ya utilizadas antes de crear el vínculo.
+- Añadido despacho de avisos de contacto a los dispositivos del adulto mayor con reintentos persistidos. El registro de dispositivos puede reactivar avisos pendientes; los tokens siguen cifrados y el registro Android comprueba que la cuenta no haya cambiado durante la operación.
+- Añadida la migración `V11__contact_requests.sql` tanto para Flyway empaquetado como para Docker: rechazo de solicitudes, estado de entrega, intentos y programación de avisos. Invalida los desafíos SMS antiguos aún pendientes y conserva las cuentas y vínculos existentes.
+- Retirado el transporte Twilio del código de vinculación. El respaldo por SMS de las alertas de emergencia permanece como una función independiente. Sin FCM configurado o sin permiso de notificaciones, las solicitudes se pueden consultar manualmente en Personas de confianza.
+
+### Interfaces del adulto mayor y voluntario
+
+- Incorporados al historial los ajustes recientes del inicio y perfil del adulto mayor: Emergencias debajo de «Otro tipo de ayuda», retiro de textos de ubicación obtenida/en curso y conservación de los avisos de error.
+- El perfil del adulto mayor ocupa una pantalla completa con regreso, explicación de los datos modificables, edición de nombre y correo, configuración de Mi casa, guardado y cierre de sesión. El backend valida la actualización del correo y la sesión conserva los datos actualizados.
+- Ajustadas las interfaces del voluntario al diseño de referencia: espaciados, formas y bordes de campos y botones, cabecera, perfil, filtros, selección de ubicación, listados, detalle, tareas, reproducción de audio y estados vacíos. Incorporados recursos de flecha y ondas y la fecha de creación en el modelo de solicitudes del voluntario.
+- Compactado el espacio alrededor de «¿Qué necesitas?» en el inicio del adulto mayor: retirados los 32 dp adicionales sobre el título y reducida su altura mínima reservada de 47 a 40 dp.
+
+### Configuración y documentación
+
+- Corregido `app/build.gradle.kts` con `resValues = true`, necesario para los recursos Firebase definidos mediante `resValue` con AGP 9. La compilación sin propiedades Firebase no activaba esa rama de configuración y no exponía el fallo.
+- Documentado el uso de las cuatro propiedades `nonno.firebaseAppId`, `nonno.firebaseApiKey`, `nonno.firebaseProjectId` y `nonno.firebaseSenderId` en el `gradle.properties` del usuario. Se comprobó la correspondencia con el cliente Android de `google-services.json` y se corrigió localmente el App ID.
+- Añadida `docs/FCM_CONTACTOS.md` con preparación de Firebase, permiso de notificaciones, credencial privada del servidor, montaje Docker, comandos y recorrido de comprobación. Aclarado que este método genera recursos desde propiedades y no requiere añadir el plugin Google Services ni duplicar el plugin Android ya declarado mediante su alias.
+- Diferenciada la configuración Firebase de `NONNO_MAPS_API_KEY`, utilizada por Google Maps. La guía distingue el JSON Android de la cuenta de servicio privada y las rutas del equipo de las rutas dentro del contenedor; el comando de variable de entorno depende de si se utiliza PowerShell o CMD.
+- Añadido `app/google-services.json` a `.gitignore`; `.env`, `.secrets/` y la configuración local continúan excluidos. Las propiedades del usuario permanecen fuera del repositorio. La configuración del despliegue debe proporcionar la credencial del servidor y la URL pública de la API para pruebas compartidas.
+
+### Verificación y estado de entrega
+
+- Compilados Android y backend con `:app:assembleDebug` y `:backend:installDist`. Ejecutada `:backend:verifyEmergency` en PostgreSQL temporal independiente: pendientes recuperables, destinatario del aviso, ausencia del código en el aviso, permisos por rol y propietario, vencimiento, cinco intentos, rechazo, uso único y compatibilidad de las alertas existentes. El transporte de notificaciones de esta prueba fue simulado.
+- Aplicada V11 a la base local mediante Docker; migración finalizada correctamente y backend saludable. La base temporal de pruebas se retiró al terminar.
+- Instalado el APK del flujo de contactos en el celular, con comprobación de coincidencia SHA-256. Tras configurar Firebase, `:app:installDebug` volvió a finalizar correctamente y se verificó la generación de sus cuatro recursos Android. El usuario confirmó el funcionamiento del flujo en su prueba manual.
+- El último ajuste de espaciado del inicio compiló correctamente con `:app:assembleDebug`; esa compilación todavía no se reinstaló en el celular. El despliegue público y la comprobación en el entorno del equipo permanecen pendientes.
+
 ## 2026-11-20 — Correcciones de inicio de sesión y permiso de ubicación
 
 - En la solicitud del adulto mayor, si la ubicación actual no llega o falla, el formulario mantiene un aviso visible junto al botón para volver a intentarlo. El aviso explica que no se obtuvo la ubicación y, si existe, recuerda la alternativa de elegir Mi casa.

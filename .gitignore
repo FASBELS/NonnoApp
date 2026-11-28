@@ -24,6 +24,7 @@ local.properties
 keystore.properties
 AGENTS.md
 /.secrets/
+/app/google-services.json
 /backend/private-files/
 __pycache__/
 *.pyc

@@ -4,51 +4,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
-import java.net.URI
-import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
-import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pe.nonno.backend.identity.AuthProblem
 import pe.nonno.backend.identity.actor
-
-fun interface VerificationSms {
-    fun send(phone: String, text: String): Boolean
-
-    companion object {
-        fun fromEnvironment(): VerificationSms? {
-            val account = System.getenv("NONNO_TWILIO_ACCOUNT")?.takeIf {
-                it.matches(Regex("AC[a-fA-F0-9]{32}"))
-            } ?: return null
-            val token = System.getenv("NONNO_TWILIO_TOKEN")?.takeIf(String::isNotBlank) ?: return null
-            val service = System.getenv("NONNO_TWILIO_MESSAGING_SERVICE")?.takeIf {
-                it.matches(Regex("MG[a-fA-F0-9]{32}"))
-            } ?: return null
-            val authorization = Base64.getEncoder().encodeToString("$account:$token".toByteArray())
-            val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
-            val endpoint = URI("https://api.twilio.com/2010-04-01/Accounts/$account/Messages.json")
-            return VerificationSms { phone, text ->
-                val form = mapOf("To" to phone, "Body" to text, "MessagingServiceSid" to service)
-                    .entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, Charsets.UTF_8)}" }
-                runCatching {
-                    http.send(
-                        HttpRequest.newBuilder(endpoint)
-                            .timeout(Duration.ofSeconds(8))
-                            .header("Authorization", "Basic $authorization")
-                            .header("Content-Type", "application/x-www-form-urlencoded")
-                            .POST(HttpRequest.BodyPublishers.ofString(form))
-                            .build(), HttpResponse.BodyHandlers.discarding(),
-                    ).statusCode() in 200..299
-                }.getOrDefault(false)
-            }
-        }
-    }
-}
 
 fun Route.emergencyRoutes(service: EmergencyService) {
     route("/v1/emergency") {
@@ -72,6 +32,17 @@ fun Route.emergencyRoutes(service: EmergencyService) {
             val actor = call.actor()
             val input = call.receive<LinkRequest>()
             call.respond(withContext(Dispatchers.IO) { service.challenge(actor, input) })
+        }
+        post("/contacts/requests/{id}/code") {
+            val actor = call.actor()
+            val id = call.contactId()
+            call.respond(withContext(Dispatchers.IO) { service.reveal(actor, id) })
+        }
+        delete("/contacts/requests/{id}") {
+            val actor = call.actor()
+            val id = call.contactId()
+            withContext(Dispatchers.IO) { service.reject(actor, id) }
+            call.respond(HttpStatusCode.NoContent)
         }
         post("/contacts/verify") {
             val actor = call.actor()

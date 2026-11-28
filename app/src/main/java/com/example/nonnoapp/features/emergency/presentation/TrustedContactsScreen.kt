@@ -1,5 +1,15 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.features.emergency.data.RevealedContactCode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -41,6 +51,7 @@ internal fun TrustedContactsScreen(
     onBack: () -> Unit,
     onLegacy: (() -> Unit)? = null,
     onEnableCalls: (() -> Unit)? = null,
+    initialRequestId: String? = null,
 ) {
     val context = LocalContext.current
     val roster by remote.contacts.collectAsState()
@@ -52,8 +63,16 @@ internal fun TrustedContactsScreen(
     var challenge by rememberSaveable { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf(false) }
     var loaded by remember(remote) { mutableStateOf(false) }
     var mode by remember(owner) { mutableStateOf(alarmMode(context, owner)) }
+    var selectedRequest by rememberSaveable(initialRequestId) { mutableStateOf(initialRequestId) }
+    var revealed by remember { mutableStateOf<RevealedContactCode?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pending = roster.pending.orEmpty()
+    val selected = pending.firstOrNull { it.id == selectedRequest }
+    BackHandler(selectedRequest != null) { selectedRequest = null; revealed = null; status = null }
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun runAction(block: suspend () -> Unit) {
@@ -68,6 +87,8 @@ internal fun TrustedContactsScreen(
             } catch (e: CommunityApiException) {
                 status = when (e.status) {
                     400 -> if (challenge == null) "Revisa los DNI y el celular registrado." else "El código es incorrecto o venció."
+                    404 -> "Esta solicitud ya no está disponible. Vuelve a Personas de confianza."
+                    410 -> "El código venció. Cierra esta solicitud y pídele al voluntario que solicite otro."
                     409 -> "El vínculo ya existe o esos datos ya están registrados."
                     429 -> "Espera un minuto antes de pedir otro código."
                     503 -> "El envío de códigos no está disponible por ahora."
@@ -81,6 +102,24 @@ internal fun TrustedContactsScreen(
         }
     }
 
+    LaunchedEffect(remote, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                try { remote.refresh(); loadError = false } catch (_: IOException) { loadError = true }
+                delay(10_000)
+            }
+        }
+    }
+    LaunchedEffect(pending, loaded) {
+        if (loaded && challenge != null && pending.none { it.id == challenge }) {
+            challenge = null
+            code = ""
+        }
+    }
+    LaunchedEffect(selectedRequest) { revealed = null }
+    LaunchedEffect(revealed) {
+        while (revealed != null) { now = System.currentTimeMillis(); delay(1_000) }
+    }
     LaunchedEffect(remote) {
         try {
             remote.loadCache()
@@ -88,6 +127,7 @@ internal fun TrustedContactsScreen(
             remote.refresh()
         } catch (_: IOException) {
             loaded = true
+            loadError = true
         }
     }
     Column(
@@ -95,13 +135,19 @@ internal fun TrustedContactsScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()),
     ) {
-        EmergencyTopBar(if (volunteer) "Voluntario / Contacto" else "Personas de confianza", onBack)
+        EmergencyTopBar(if (selectedRequest != null && !volunteer) "Solicitud de contacto" else if (volunteer) "Voluntario / Contacto" else "Personas de confianza", {
+            if (selectedRequest != null) { selectedRequest = null; revealed = null; status = null } else onBack()
+        })
         Column(
             Modifier.fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) content@{
             if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!loaded) return@content
+            if (loadError) {
+                Text("No pudimos actualizar las solicitudes. Revisa tu conexi\u00f3n.", style = MaterialTheme.typography.bodyLarge)
+                OutlinedButton(enabled = !busy, onClick = { runAction { remote.refresh(); loadError = false } }) { Text("Reintentar") }
+            }
             status?.let {
                 Text(
                     it,
@@ -109,8 +155,60 @@ internal fun TrustedContactsScreen(
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            if (selectedRequest != null && !volunteer) {
+                if (selected == null) {
+                    Text("Esta solicitud ya no está pendiente. Puede haberse completado o cancelado.", style = MaterialTheme.typography.bodyLarge)
+                    Button(onClick = { selectedRequest = null; revealed = null }) { Text("Ver personas de confianza") }
+                } else {
+                    Text(selected.name, style = MaterialTheme.typography.headlineSmall)
+                    Text("Quiere ser tu persona de confianza.", style = MaterialTheme.typography.bodyLarge)
+                    Text("Comparte el código solo si reconoces a esta persona y quieres que reciba tus avisos de emergencia.", style = MaterialTheme.typography.bodyLarge)
+                    val visible = revealed
+                    if (visible == null) {
+                        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !busy,
+                            onClick = { runAction { revealed = remote.reveal(selected.id) } }) {
+                            Text("Mostrar código", fontSize = 20.sp)
+                        }
+                    } else {
+                        val seconds = ((java.time.Instant.parse(visible.expiresAt).toEpochMilli() - now) / 1000).coerceAtLeast(0)
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Tu código de vinculación", style = MaterialTheme.typography.titleLarge)
+                                if (seconds > 0) {
+                                    Text(visible.code.chunked(3).joinToString(" "), fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                                    Text("Vence en ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", fontSize = 18.sp)
+                                } else Text("El código venció", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                        if (seconds == 0L) Text("Cierra esta solicitud y pídele al voluntario que solicite otro código.", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !busy,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E), contentColor = Color.White),
+                        onClick = { runAction { remote.reject(selected.id); selectedRequest = null; revealed = null; status = "Solicitud rechazada" } }) {
+                        Text("Rechazar solicitud", fontSize = 20.sp)
+                    }
+                }
+                return@content
+            }
+            if (!volunteer) {
+                ContactNotificationPermission()
+                Text("Por confirmar (${pending.size})", style = MaterialTheme.typography.titleLarge)
+                if (pending.isEmpty()) Text("No tienes solicitudes pendientes.", style = MaterialTheme.typography.bodyLarge)
+                pending.forEach { request ->
+                    Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(request.name, style = MaterialTheme.typography.titleLarge)
+                            Text("Quiere ser tu persona de confianza.", style = MaterialTheme.typography.bodyLarge)
+                            Button(onClick = { selectedRequest = request.id; revealed = null; status = null },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Ver solicitud", fontSize = 20.sp) }
+                        }
+                    }
+                }
+                Text("Mis personas de confianza", style = MaterialTheme.typography.titleLarge)
+            }
             if (!roster.identityRegistered && !volunteer) {
-                Text("Registra tu DNI para recibir el código en tu celular.", style = MaterialTheme.typography.titleMedium)
+                Text("Registra tu DNI para que las personas que conoces puedan solicitar vincularse contigo.", style = MaterialTheme.typography.titleMedium)
                 EmergencyNumberField(ownDni, { ownDni = it }, "Mi DNI", 8)
                 OutlinedTextField(
                     phone, { phone = it.take(16) }, label = { Text("Celular si tu cuenta no tiene uno") },
@@ -136,6 +234,11 @@ internal fun TrustedContactsScreen(
                 )
             }
             if (volunteer) {
+                pending.filter { it.id != challenge }.forEach { request ->
+                    OutlinedButton(onClick = { challenge = request.id; code = "" }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text("Continuar solicitud: ${request.name}", fontSize = 18.sp)
+                    }
+                }
                 if (challenge == null) {
                     Text("Vincularme con un adulto mayor", style = MaterialTheme.typography.titleMedium)
                     EmergencyNumberField(elderDni, { elderDni = it }, "DNI del adulto mayor", 8, volunteer = true)
@@ -147,23 +250,25 @@ internal fun TrustedContactsScreen(
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                     )
                     Button(
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         colors = volunteerButtonColors(),
                         enabled = !busy && elderDni.length == 8 && ownDni.length == 8 && phone.isNotBlank(),
                         onClick = {
                             runAction {
                                 if (!roster.identityRegistered) remote.registerIdentity(ownDni, phone)
-                                challenge = remote.challenge(elderDni, ownDni, phone)
+                                val requested = remote.challenge(elderDni, ownDni, phone)
+                                remote.refresh()
+                                challenge = requested
                                 ownDni = ""
                                 elderDni = ""
                                 phone = ""
                             }
                         },
-                    ) { Text("Enviar código al adulto mayor") }
+                    ) { Text("Solicitar código", fontSize = 20.sp) }
                 } else {
-                    Text("Pídele el código al adulto mayor.", style = MaterialTheme.typography.titleMedium)
-                    EmergencyNumberField(code, { code = it }, "Código SMS", 6, volunteer = true)
-                    Button(modifier = Modifier.heightIn(min = 48.dp), colors = volunteerButtonColors(),
+                    Text("Pídele al adulto mayor que abra Nonno > Emergencia > Personas de confianza y comparta su código contigo.", style = MaterialTheme.typography.titleMedium)
+                    EmergencyNumberField(code, { code = it }, "Código de 6 dígitos", 6, volunteer = true)
+                    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = volunteerButtonColors(),
                         enabled = !busy && code.length == 6, onClick = {
                         runAction {
                             remote.verify(requireNotNull(challenge), code)
@@ -171,10 +276,13 @@ internal fun TrustedContactsScreen(
                             challenge = null
                             code = ""
                         }
-                    }) { Text("Confirmar vínculo") }
-                    TextButton(enabled = !busy, onClick = { challenge = null; code = "" }) {
-                        Text("Pedir otro código")
+                    }) { Text("Confirmar vínculo", fontSize = 20.sp) }
+                    Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E), contentColor = Color.White),
+                        onClick = { runAction { remote.reject(requireNotNull(challenge)); challenge = null; code = "" } }) {
+                        Text("Cancelar solicitud", fontSize = 20.sp)
                     }
+                    Text("Si el c\u00f3digo venci\u00f3, cancela la solicitud y solicita uno nuevo.", style = MaterialTheme.typography.bodyLarge)
                 }
                 Text("Alarma al recibir un aviso", style = MaterialTheme.typography.titleMedium)
                 Column {
@@ -281,4 +389,36 @@ private fun EmergencyNumberField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(), singleLine = true,
     )
+}
+
+@Composable
+private fun ContactNotificationPermission() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    var requested by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME)
+                allowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { allowed = it }
+    LaunchedEffect(Unit) {
+        try { com.example.nonnoapp.core.network.registerPushIfConfigured(context.applicationContext as NonnoApplication) }
+        catch (_: IOException) { }
+    }
+    if (!allowed) {
+        Text("Activa los avisos para saber cuando alguien quiera vincularse contigo. También puedes revisar las solicitudes aquí.", style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onClick = {
+            if (!requested && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requested = true
+                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Activar avisos", fontSize = 18.sp) }
+    }
 }
