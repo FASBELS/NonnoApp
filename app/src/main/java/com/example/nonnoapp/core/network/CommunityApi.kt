@@ -10,14 +10,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
-class CommunityApiException(val status: Int) :
+class CommunityApiException(val status: Int, path: String = "") :
     IOException(
         when (status) {
-            401 -> "Tu sesión venció o tus credenciales no son válidas."
-            403 -> "No tienes permiso para esta operación."
-            409 -> "La cuenta o la operación ya existe."
+            401 -> if (path == "/v1/auth/login") "El correo o la contraseña no coinciden. Revisa ambos e intenta iniciar sesión otra vez." else "Tu sesión terminó. Vuelve a iniciar sesión para continuar."
+            403 -> "Tu cuenta no puede realizar esta acción. Vuelve a la pantalla anterior y elige otra opción."
+            404 -> "Este elemento ya no está disponible. Actualiza la pantalla para ver la información más reciente."
+            409 -> when {
+                path == "/v1/auth/register" -> "Ya hay una cuenta con ese correo o teléfono. Inicia sesión con tu cuenta o usa otros datos para registrarte."
+                path == "/v1/me" -> "Ese correo ya está registrado en otra cuenta. Escribe un correo diferente."
+                path.contains("contact") -> "No se pudo guardar este contacto. Puede que ya esté en tu lista o que su estado haya cambiado. Actualiza la lista antes de intentarlo otra vez."
+                else -> "No se pudo completar la acción porque la información cambió o ya fue guardada. Actualiza la pantalla para revisar su estado."
+            }
             400 ->
-                "Revisa los datos ingresados. Contraseña: 8 a 128 caracteres; teléfono: +51 o nueve dígitos."
+                if (path == "/v1/auth/register") "Revisa los datos del registro: completa tu nombre, un correo válido, un teléfono válido y una contraseña de 8 a 128 caracteres." else "No se pudieron guardar los datos. Revisa los campos indicados y vuelve a intentarlo."
+            413 -> "El archivo es demasiado grande. Elige una foto o un archivo más pequeño e inténtalo otra vez."
+            429 -> "Has hecho varios intentos seguidos. Espera un momento y vuelve a intentarlo."
             else -> "No se pudo conectar con el servidor. Inténtalo nuevamente."
         },
     )
@@ -75,7 +83,7 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
             }
             requester.request(method, path, body?.let(gson::toJson), authenticated)
         } catch (error: HttpStatusException) {
-            throw CommunityApiException(error.status)
+            throw CommunityApiException(error.status, path)
         }
 
     suspend fun login(email: String, password: String): AccountSession =

@@ -28,9 +28,15 @@ internal fun VolunteerScreen(
     onExplore: () -> Unit,
     onTasks: () -> Unit,
     onProfile: () -> Unit,
+    onAlerts: () -> Unit,
+    emergencyAlertsPending: Boolean,
+    alertMarkers: List<com.example.nonnoapp.core.maps.MapMarker>,
+    onAlertMarker: (String) -> Unit,
     displayName: String,
     onLocationRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    tabRequest: Int = 0,
+    tasksRequested: Boolean = false,
 ) {
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
@@ -79,7 +85,13 @@ internal fun VolunteerScreen(
             onExplore = onExplore,
             onTasks = onTasks,
             onProfile = onProfile,
+            onAlerts = onAlerts,
+            hasPendingAlerts = emergencyAlertsPending,
+            alertMarkers = alertMarkers,
+            onAlertMarker = onAlertMarker,
             displayName = displayName,
+            tabRequest = tabRequest,
+            tasksRequested = tasksRequested,
         )
     }
 }

@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -49,6 +50,11 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 @RunWith(AndroidJUnit4::class)
 class EmergencyFlowTest {
@@ -185,9 +191,24 @@ class EmergencyFlowTest {
         for (mode in EmergencyAlarmMode.entries) {
             val owner = UUID.randomUUID().toString()
             val alert = UUID.randomUUID().toString()
-            saveAlarmMode(app, owner, mode)
+            val testApp = object : NonnoApplication() {
+                override val client = OkHttpClient.Builder().addInterceptor { chain ->
+                    assertEquals("/v1/emergency/inbox", chain.request().url.encodedPath)
+                    val body = """[{"id":"$alert","name":"Contacto de prueba","time":${System.currentTimeMillis()}}]"""
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                        .code(200).message("OK").body(body.toResponseBody("application/json".toMediaType())).build()
+                }.build()
+                override fun getSharedPreferences(name: String, mode: Int) =
+                    app.getSharedPreferences("notification-test-$owner-$name", mode)
+                fun attach() { attachBaseContext(app) }
+            }.apply { attach() }
+            testApp.sessions.save(AccountSession(
+                "notification-test", System.currentTimeMillis() + 60_000,
+                Account(owner, "VOLUNTEER", "Prueba", null, null),
+            ))
+            saveAlarmMode(testApp, owner, mode)
             try {
-                showEmergencyNotification(app, owner, alert, "Contacto de prueba")
+                showEmergencyNotification(testApp, owner, alert, "Contacto de prueba")
                 val posted = awaitNotification(manager, alert)
                 val channel = manager.getNotificationChannel(posted.channelId)
                 assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
@@ -196,6 +217,10 @@ class EmergencyFlowTest {
                 assertTrue(posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Contacto de prueba"))
             } finally {
                 manager.cancel(alert, 1)
+                testApp.backgroundScope.cancel()
+                testApp.sessions.clear()
+                testApp.getSharedPreferences("nonno_emergency_alarm", Context.MODE_PRIVATE).edit().clear().commit()
+                testApp.getSharedPreferences("received-alerts-$owner", Context.MODE_PRIVATE).edit().clear().commit()
             }
         }
     }

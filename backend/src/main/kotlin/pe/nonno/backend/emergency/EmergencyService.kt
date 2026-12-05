@@ -30,14 +30,69 @@ data class PendingContact(val id: UUID, val name: String, val expiresAt: String?
 data class RevealedContactCode(val code: String, val expiresAt: String)
 
 data class EmergencySettings(val message: String, val address: String)
-data class AlertRequest(val id: UUID)
+data class AlertRequest(val id: UUID, val latitude: Double? = null, val longitude: Double? = null)
 data class EmergencyAlertStatus(val recipients: Int, val received: Int, val receivedIds: List<UUID>)
+data class SentAlertContact(val name: String, val received: Boolean, val confirmed: Boolean)
+data class SentEmergencyAlert(val id: UUID, val time: Long, val contacts: List<SentAlertContact>)
+data class ReceivedEmergencyAlert(
+    val id: UUID, val elderId: UUID, val name: String, val time: Long,
+    val phone: String?, val message: String?, val address: String?,
+    val latitude: Double?, val longitude: Double?, val confirmed: Boolean,
+)
 
 class EmergencyService(
     private val connect: () -> Connection,
     secret: String,
     private val notifications: NotificationService,
 ) {
+    fun sentAlerts(actor: Actor): List<SentEmergencyAlert> {
+        requireRole(actor, Role.ELDER)
+        return connect().use { db ->
+            db.query(
+                """SELECT a.id,a.created_at,u.display_name,r.received_at,r.confirmed_at
+                FROM (SELECT id,created_at FROM emergency_alerts WHERE elder_id=?
+                    ORDER BY created_at DESC,id DESC LIMIT 100) a
+                LEFT JOIN emergency_alert_recipients r ON r.alert_id=a.id
+                LEFT JOIN users u ON u.id=r.volunteer_id
+                ORDER BY a.created_at DESC,a.id DESC,u.display_name""", actor.id,
+            ) { rows ->
+                val result = linkedMapOf<UUID, SentEmergencyAlert>()
+                while (rows.next()) {
+                    val id = rows.getObject(1, UUID::class.java)
+                    val alert = result.getOrPut(id) { SentEmergencyAlert(id, rows.getTimestamp(2).time, emptyList()) }
+                    rows.getString(3)?.let { name ->
+                        result[id] = alert.copy(contacts = alert.contacts + SentAlertContact(
+                            name, rows.getTimestamp(4) != null, rows.getTimestamp(5) != null,
+                        ))
+                    }
+                }
+                result.values.toList()
+            }
+        }
+    }
+    fun inbox(actor: Actor): List<ReceivedEmergencyAlert> {
+        requireRole(actor, Role.VOLUNTEER)
+        return connect().use { db ->
+            db.query(
+                """SELECT a.id,a.elder_id,u.display_name,a.created_at,u.phone_e164,s.message,s.address,
+                    a.latitude,a.longitude,(r.confirmed_at IS NOT NULL)
+                FROM emergency_alert_recipients r
+                JOIN emergency_alerts a ON a.id=r.alert_id
+                JOIN emergency_links l ON l.elder_id=a.elder_id AND l.volunteer_id=r.volunteer_id
+                JOIN users u ON u.id=a.elder_id AND u.status='ACTIVE'
+                LEFT JOIN emergency_settings s ON s.elder_id=a.elder_id
+                WHERE r.volunteer_id=? AND a.created_at>now()-interval '1 hour'
+                ORDER BY a.created_at DESC,a.id DESC LIMIT 100""", actor.id,
+            ) { rows -> buildList {
+                while (rows.next()) add(ReceivedEmergencyAlert(
+                    rows.getObject(1, UUID::class.java), rows.getObject(2, UUID::class.java),
+                    rows.getString(3), rows.getTimestamp(4).time, rows.getString(5),
+                    rows.getString(6), rows.getString(7), rows.getObject(8)?.let { rows.getDouble(8) },
+                    rows.getObject(9)?.let { rows.getDouble(9) }, rows.getBoolean(10),
+                ))
+            } }
+        }
+    }
     private val key = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
 
     private fun digest(value: String): String =
@@ -289,8 +344,10 @@ class EmergencyService(
         }
     }
 
-    fun activate(actor: Actor, alert: UUID): EmergencyAlertStatus {
+    fun activate(actor: Actor, alert: UUID, latitude: Double? = null, longitude: Double? = null): EmergencyAlertStatus {
         requireRole(actor, Role.ELDER)
+        if ((latitude == null) != (longitude == null) || latitude?.let { it !in -90.0..90.0 } == true || longitude?.let { it !in -180.0..180.0 } == true)
+            throw AuthProblem(400, "INVALID_ALERT_LOCATION")
         if (notifications.sender == null) throw AuthProblem(503, "EMERGENCY_PUSH_UNAVAILABLE")
         return transaction { db ->
             db.query("SELECT id FROM users WHERE id=? FOR UPDATE", actor.id) { it.next() }
@@ -306,7 +363,10 @@ class EmergencyService(
                     actor.id,
                 ) { it.next() }
             ) throw AuthProblem(429, "ALERT_ALREADY_ACTIVE")
-            db.update("INSERT INTO emergency_alerts(id,elder_id) VALUES (?,?)", alert, actor.id)
+            db.update(
+                "INSERT INTO emergency_alerts(id,elder_id,latitude,longitude) VALUES (?,?,?,?)",
+                alert, actor.id, latitude, longitude,
+            )
             db.update(
                 """INSERT INTO emergency_alert_recipients(alert_id,volunteer_id)
                 SELECT ?,l.volunteer_id FROM emergency_links l JOIN users u ON u.id=l.volunteer_id
@@ -343,6 +403,31 @@ class EmergencyService(
                 AND a.created_at>now()-interval '1 minute'""",
                 alert, actor.id,
             )
+        }
+    }
+
+    fun confirmOnTheWay(actor: Actor, alert: UUID) {
+        requireRole(actor, Role.VOLUNTEER)
+        transaction { db ->
+            val elder = db.query(
+                """SELECT a.elder_id,u.display_name,r.confirmed_at
+                FROM emergency_alert_recipients r JOIN emergency_alerts a ON a.id=r.alert_id
+                JOIN emergency_links l ON l.elder_id=a.elder_id AND l.volunteer_id=r.volunteer_id
+                JOIN users u ON u.id=r.volunteer_id AND u.status='ACTIVE'
+                WHERE r.alert_id=? AND r.volunteer_id=? AND a.created_at>now()-interval '1 hour' FOR UPDATE OF r""",
+                alert, actor.id,
+            ) { rows ->
+                if (!rows.next()) null else Triple(
+                    rows.getObject(1, UUID::class.java), rows.getString(2), rows.getTimestamp(3),
+                )
+            } ?: throw AuthProblem(404, "ALERT_NOT_FOUND")
+            if (elder.third == null) {
+                db.update(
+                    "UPDATE emergency_alert_recipients SET confirmed_at=now() WHERE alert_id=? AND volunteer_id=? AND confirmed_at IS NULL",
+                    alert, actor.id,
+                )
+                notifications.sendEmergencyConfirmation(db, elder.first, alert, elder.second)
+            }
         }
     }
 
@@ -388,13 +473,13 @@ class EmergencyService(
     }
 }
 
-private fun <T> Connection.query(sql: String, vararg values: Any, result: (ResultSet) -> T): T =
+private fun <T> Connection.query(sql: String, vararg values: Any?, result: (ResultSet) -> T): T =
     prepareStatement(sql).use { statement ->
         values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
         statement.executeQuery().use(result)
     }
 
-private fun Connection.update(sql: String, vararg values: Any): Int =
+private fun Connection.update(sql: String, vararg values: Any?): Int =
     prepareStatement(sql).use { statement ->
         values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
         statement.executeUpdate()

@@ -24,7 +24,7 @@ open class NonnoApplication : Application(), ProveedorSincronizacionAdulto {
         )
     val pushChanges = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 64)
     val sessions by lazy { SessionStore(this) }
-    val client by lazy {
+    open val client by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)

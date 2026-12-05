@@ -100,6 +100,10 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         startDestination = AppDestinations.WELCOME,
+        enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.slideInHorizontally { it / 12 } },
+        exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) },
+        popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+        popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.slideOutHorizontally { it / 12 } },
         modifier = modifier,
     ) {
         composable("community") {

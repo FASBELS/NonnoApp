@@ -60,13 +60,15 @@ class RecordatorioReceiver : BroadcastReceiver() {
     companion object {
         internal suspend fun entregar(context: Context, row: Recordatorio, vozAutomatica: Boolean) {
             if (RecordatoriosRepository.propietarioActivo(context) != row.propietarioId) return
+            // Keep the reminder pending when Android prevents us from displaying it.
+            // Opening the agenda after permissions return can then deliver it once.
+            if (!AvisosRecordatorio.permitidos(context)) return
             val dao = AgendaDatabase.obtener(context).recordatorios()
             if (
                 dao.reclamar(row.id, row.propietarioId, row.instante, System.currentTimeMillis()) !=
                     1
             )
                 return
-            if (!AvisosRecordatorio.permitidos(context)) return
             AvisosRecordatorio.mostrar(context, row)
 
             if (vozAutomatica)

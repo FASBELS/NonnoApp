@@ -1,5 +1,7 @@
 package com.example.nonnoapp.app.navigation
 
+import com.example.nonnoapp.core.ui.components.screenMotion
+
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -67,6 +69,13 @@ fun ConnectedCommunityScreen(
     var trustedProfile by rememberSaveable(session.user.id) { mutableStateOf(false) }
     val isVolunteer = session.user.role == "VOLUNTEER"
     val emergencyRemote = remember(app, session.user.id) { app.emergencyRemote(session.user.id) }
+    val emergencyInbox by emergencyRemote.inbox.collectAsState()
+    var openAlertsRequest by rememberSaveable(session.user.id) { mutableIntStateOf(0) }
+    var openAlertId by rememberSaveable(session.user.id) { mutableStateOf<String?>(null) }
+    var alertsWindowOpen by rememberSaveable(session.user.id) { mutableStateOf(false) }
+    var profileFromAlerts by rememberSaveable(session.user.id) { mutableStateOf(false) }
+    var volunteerTabRequest by rememberSaveable(session.user.id) { mutableIntStateOf(0) }
+    var volunteerTasksRequested by rememberSaveable(session.user.id) { mutableStateOf(false) }
     val almacenCasa = remember(app, session.user.id, isVolunteer) {
         if (isVolunteer) null else CasaGuardadaStore(app, session.user.id)
     }
@@ -141,7 +150,11 @@ fun ConnectedCommunityScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = e.message ?: "No se pudo completar la operación"
+                message = when (e) {
+                    is CommunityApiException -> e.message
+                    is java.io.IOException -> "No pudimos conectar con NONNO. Revisa tu conexión a internet y vuelve a intentarlo."
+                    else -> "No pudimos completar esta acción. Vuelve a intentarlo; si el problema continúa, regresa a la pantalla anterior."
+                }
             } finally {
                 busy = false
             }
@@ -155,11 +168,34 @@ fun ConnectedCommunityScreen(
             TrustedContactsScreen(emergencyRemote, session.user.id, volunteer = true, onBack = { trustedProfile = false })
             return@CommunityAppearance
         }
-        Column(Modifier.fillMaxSize()) {
-            message?.takeUnless { profile }?.let {
-                Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
-            }
-            if (busy && !profile) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Column(Modifier.fillMaxSize().screenMotion(profile)) {
+            if (isVolunteer) com.example.nonnoapp.features.emergency.presentation.ReceivedAlertsPanel(
+                app = app,
+                owner = session.user.id,
+                openRequest = openAlertsRequest,
+                openAlertId = openAlertId,
+                showWindow = alertsWindowOpen,
+                modifier = if (alertsWindowOpen && !profile) Modifier.weight(1f) else Modifier,
+                onCloseWindow = { alertsWindowOpen = false },
+                onExplore = {
+                    volunteerTasksRequested = false
+                    volunteerTabRequest++
+                    alertsWindowOpen = false
+                },
+                onTasks = {
+                    volunteerTasksRequested = true
+                    volunteerTabRequest++
+                    alertsWindowOpen = false
+                },
+                onLink = {
+                    profileFromAlerts = true
+                    alertsWindowOpen = false
+                    openAlertsRequest = 0
+                    openAlertId = null
+                    profile = true
+                },
+            )
+            com.example.nonnoapp.core.ui.components.SystemNotice(message) { message = null }
             if (session.user.role == "ELDER") {
                 val runtime = remember(session.user.id) { app.adultRuntime(session.user.id) }
                 val model: AdultoMayorViewModel =
@@ -198,7 +234,7 @@ fun ConnectedCommunityScreen(
                         correo = email,
                         correoRequerido = session.user.email != null,
                         ocupado = busy,
-                        error = message,
+                        error = null,
                         casaLista = casaLista,
                         onNombre = {
                             name = it
@@ -291,16 +327,30 @@ fun ConnectedCommunityScreen(
                         name = name,
                         email = session.user.email.orEmpty(),
                         busy = busy,
-                        error = message,
+                        error = null,
                         onTrustedContacts = { trustedProfile = true },
                         onNameChange = { name = it; message = null },
-                        onBack = { name = session.user.fullName; message = null; profile = false },
+                        onBack = {
+                            name = session.user.fullName
+                            message = null
+                            profile = false
+                            if (profileFromAlerts) {
+                                alertsWindowOpen = true
+                                openAlertsRequest++
+                                profileFromAlerts = false
+                            }
+                        },
                         onSave = {
                             action {
                                 app.api.request("PATCH", "/v1/me", mapOf("fullName" to name.trim()))
                                 app.sessions.save(session.copy(user = session.user.copy(fullName = name.trim())))
                                 message = null
                                 profile = false
+                                if (profileFromAlerts) {
+                                    alertsWindowOpen = true
+                                    openAlertsRequest++
+                                    profileFromAlerts = false
+                                }
                             }
                         },
                         onLogout = {
@@ -315,7 +365,7 @@ fun ConnectedCommunityScreen(
                         modifier = Modifier.weight(1f),
                     )
                 } else {
-                    volunteerScreenState.SaveableStateProvider(session.user.id) {
+                    if (!alertsWindowOpen) volunteerScreenState.SaveableStateProvider(session.user.id) {
                         VolunteerRoute(
                             repository = repository,
                             placeSearchRepository = places,
@@ -323,7 +373,16 @@ fun ConnectedCommunityScreen(
                             hasLocationConsent = repository::hasLocationConsent,
                             modifier = Modifier.weight(1f),
                             changes = events,
-                            onProfile = { name = session.user.fullName; message = null; profile = true },
+                            onProfile = { profileFromAlerts = false; name = session.user.fullName; message = null; profile = true },
+                            onAlerts = {
+                                openAlertId = null
+                                alertsWindowOpen = true
+                                openAlertsRequest++
+                            },
+                            tabRequest = volunteerTabRequest,
+                            tasksRequested = volunteerTasksRequested,
+                            emergencyAlerts = emergencyInbox,
+                            onAlertMarker = { id -> openAlertId = id; openAlertsRequest++ },
                             automaticLocationEnabled = !consent,
                             displayName = session.user.fullName,
                             onRequestLocationConsent = { consent = true },
@@ -360,7 +419,7 @@ fun ConnectedCommunityScreen(
                         Text("Autorizar")
                     }
                 },
-                dismissButton = { TextButton(onClick = { consent = false }) { Text("Ahora no") } },
+                dismissButton = { TextButton(onClick = { consent = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Ahora no") } },
             )
         if (editarCasa && casaLista && almacenCasa != null) {
             val buscador =

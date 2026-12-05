@@ -11,7 +11,7 @@ data class MapPoint(val latitude: Double, val longitude: Double) {
     }
 }
 
-data class MapMarker(val id: String, val title: String, val point: MapPoint)
+data class MapMarker(val id: String, val title: String, val point: MapPoint, val urgent: Boolean = false)
 
 data class MapCamera(val target: MapPoint, val zoom: Double, val recenterKey: Int = 0) {
     init {

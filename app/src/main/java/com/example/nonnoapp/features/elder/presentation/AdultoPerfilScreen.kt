@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -53,17 +54,7 @@ internal fun AdultoPerfilScreen(
                 Modifier.widthIn(max = 600.dp).fillMaxSize().imePadding()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
             ) {
-                OutlinedButton(
-                    onClick = onVolver,
-                    enabled = !ocupado,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = forma,
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
-                ) {
-                    Text("←", modifier = Modifier.clearAndSetSemantics {})
-                    Spacer(Modifier.width(8.dp))
-                    Text("Volver")
-                }
+                com.example.nonnoapp.core.ui.components.BackButton(onVolver, enabled = !ocupado)
                 Spacer(Modifier.height(24.dp))
                 Text(
                     "Mi perfil",
@@ -71,6 +62,7 @@ internal fun AdultoPerfilScreen(
                     style = MaterialTheme.typography.headlineLarge,
                 )
                 Spacer(Modifier.height(20.dp))
+                com.example.nonnoapp.core.ui.components.AccountPhotoEditor(controlShape = forma, controlMinHeight = 56.dp)
                 Text("Puedes cambiar tu nombre, correo y la ubicación de tu hogar.")
                 Spacer(Modifier.height(32.dp))
                 OutlinedTextField(
@@ -78,7 +70,7 @@ internal fun AdultoPerfilScreen(
                     onValueChange = onNombre,
                     label = { Text("Nombre") },
                     enabled = !ocupado,
-                    singleLine = true,
+                    singleLine = false, maxLines = 3,
                     modifier = campo,
                 )
                 Spacer(Modifier.height(20.dp))
@@ -88,11 +80,11 @@ internal fun AdultoPerfilScreen(
                     label = { Text("Correo electrónico") },
                     enabled = !ocupado,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    singleLine = true,
+                    singleLine = false, maxLines = 3,
                     modifier = campo,
                 )
                 Spacer(Modifier.height(20.dp))
-                OutlinedButton(
+                Button(
                     onClick = onCasa,
                     enabled = casaLista && !ocupado,
                     modifier = boton,
@@ -103,11 +95,7 @@ internal fun AdultoPerfilScreen(
                     Text(stringResource(R.string.adulto_casa_configurar))
                 }
                 if (error != null) {
-                    Text(
-                        error,
-                        Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    com.example.nonnoapp.core.ui.components.SystemNotice(error)
                 }
                 Spacer(Modifier.height(16.dp))
                 Button(
@@ -118,20 +106,19 @@ internal fun AdultoPerfilScreen(
                 ) {
                     Text("Guardar")
                 }
-                if (ocupado) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                if (ocupado) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
                 HorizontalDivider(Modifier.padding(top = 32.dp, bottom = 24.dp))
-                OutlinedButton(
+                Button(
                     onClick = onCerrarSesion,
                     enabled = !ocupado,
                     modifier = boton,
                     shape = forma,
-                    border = BorderStroke(1.dp, if (ocupado) MaterialTheme.colorScheme.outlineVariant else ApoyoColors.Destructivo),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0xFFFFF7F7),
-                        contentColor = ApoyoColors.Destructivo,
-                    ),
+                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                 ) {
-                    Text("Cerrar sesión")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(painterResource(R.drawable.ic_logout), contentDescription = null)
+                        Text("Cerrar sesión")
+                    }
                 }
             }
         }

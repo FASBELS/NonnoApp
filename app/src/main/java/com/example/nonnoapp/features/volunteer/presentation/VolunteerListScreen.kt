@@ -32,6 +32,7 @@ internal fun VolunteerListScreen(
     onRefresh: () -> Unit,
     onExplore: () -> Unit,
     onTasks: () -> Unit,
+    onAlerts: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -73,10 +74,10 @@ internal fun VolunteerListScreen(
                             )
                         }
                         if (state.busy)
-                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                            androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
                     }
                     if (selected != null) {
-                        state.error?.let { error -> item { Text(error, color = colors.error) } }
+                        state.error?.let { error -> item { com.example.nonnoapp.core.ui.components.SystemNotice(error) } }
                         item {
                             RequestDetails(
                                 selected,
@@ -127,7 +128,7 @@ internal fun VolunteerListScreen(
                         val error = state.error
                         if (error != null)
                             item {
-                                Text(error, color = colors.error, style = MaterialTheme.typography.bodyLarge)
+                                com.example.nonnoapp.core.ui.components.SystemNotice(error)
                                 Spacer(Modifier.height(16.dp))
                                 OutlinedButton(
                                     onClick = onRefresh,
@@ -156,7 +157,7 @@ internal fun VolunteerListScreen(
                         }
                     }
                 }
-                VolunteerBottomNavigation(state.assigned, state.busy, onExplore, onTasks)
+                VolunteerBottomNavigation(state.assigned, state.busy, onExplore, onTasks, onAlerts)
             }
         }
     }

@@ -89,6 +89,7 @@ class HttpVolunteerRepository(
                             location.getDouble("latitude"),
                             location.getDouble("longitude"),
                             distanceKm = item.getDouble("approximateDistanceKm"),
+                            createdAt = item.creationTime(),
                         )
                     } else item.fullRequest()
             }
@@ -150,6 +151,11 @@ class HttpVolunteerRepository(
 
     private fun safeId(id: String) = java.util.UUID.fromString(id).toString()
 
+    private fun JSONObject.creationTime(): java.time.Instant? =
+        optString("createdAt").takeIf { it.isNotBlank() && it != "null" }?.let {
+            runCatching { java.time.Instant.parse(it) }.getOrNull()
+        }
+
     private fun JSONObject.fullRequest(): VolunteerRequest {
         val location = getJSONObject("location")
         return VolunteerRequest(
@@ -159,6 +165,7 @@ class HttpVolunteerRepository(
             location.getDouble("longitude"),
             getString("status"),
             getString("description"),
+            createdAt = creationTime(),
             audioId =
                 if (isNull("audioId")) null else optString("audioId").takeIf { it.isNotBlank() },
         )

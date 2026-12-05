@@ -2,7 +2,7 @@
 
 ## Flujo híbrido y dos widgets
 
-Registrar este recorrido con la APK actual, dos teléfonos Android y un backend de pruebas con Twilio y FCM. Usar cuentas y teléfonos de prueba. Los resultados históricos de abajo corresponden a una APK anterior.
+Registrar este recorrido con la APK actual, dos teléfonos Android y un backend de pruebas con FCM. Usar cuentas y teléfonos de prueba. Los resultados históricos de abajo corresponden a una APK anterior.
 
 | Caso | Comprobación en los dos teléfonos | Resultado |
 |---|---|---|
@@ -17,7 +17,7 @@ Registrar este recorrido con la APK actual, dos teléfonos Android y un backend 
 
 Para E06, confirmar una llamada solo con un número de prueba. Para los servicios oficiales basta con revisar el número en el marcador.
 
-La verificación local del 23/11/2026 aplicó V1–V10 en PostgreSQL 17 y conservó una identidad al actualizar de V9 a V10. Pasaron 42 comprobaciones del backend con transportes simulados y siete pruebas instrumentadas en Android 16. El recorrido del adulto mayor también pasó con Wi-Fi y datos apagados. El backend local siguió disponible por ADB para cargar la cuenta y los datos de prueba. La entrega por SIM, FCM y Twilio se registra en la tabla de teléfonos físicos.
+La verificación local del 23/11/2026 aplicó V1–V10 en PostgreSQL 17 y conservó una identidad al actualizar de V9 a V10. Pasaron 42 comprobaciones del backend con transportes simulados y siete pruebas instrumentadas en Android 16. El recorrido del adulto mayor también pasó con Wi-Fi y datos apagados. El backend local siguió disponible por ADB para cargar la cuenta y los datos de prueba. La entrega por SIM y FCM se registra en la tabla de teléfonos físicos.
 
 ## Evidencia anterior
 

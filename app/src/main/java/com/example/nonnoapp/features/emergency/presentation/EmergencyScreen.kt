@@ -1,5 +1,7 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.screenMotion
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,6 +34,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.domain.OrigenAlerta
+import com.example.nonnoapp.features.elder.integration.UbicacionApoyo
+import kotlinx.coroutines.launch
 
 enum class EmergencyEntry { ALERT, CALL, SERVICES, CONTACTS }
 
@@ -88,8 +92,31 @@ fun EmergencyScreen(
         }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var handledEntry by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCall by rememberSaveable { mutableStateOf<EmergencyEntry?>(null) }
+    var pendingLocationAlert by remember { mutableStateOf<OrigenAlerta?>(null) }
+    fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val alertLocationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val origin = pendingLocationAlert
+        pendingLocationAlert = null
+        if (origin != null) scope.launch {
+            val location = if (grants.values.any { it } || hasLocationPermission()) UbicacionApoyo(context).obtener() else null
+            viewModel.activateAlert(origin, location)
+        }
+    }
+    fun activateWithLocation(origin: OrigenAlerta = OrigenAlerta.PANTALLA) {
+        if (!state.trusted.settings?.address.isNullOrBlank()) {
+            viewModel.activateAlert(origin)
+        } else if (hasLocationPermission()) {
+            scope.launch { viewModel.activateAlert(origin, UbicacionApoyo(context).obtener()) }
+        } else {
+            pendingLocationAlert = origin
+            alertLocationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+        }
+    }
     val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted || pendingCall == EmergencyEntry.CALL) {
             if (pendingCall != null) viewModel.dialPrimaryContact(direct = granted)
@@ -109,7 +136,7 @@ fun EmergencyScreen(
             EmergencyEntry.ALERT -> {
                 section = EmergencySection.HOME
                 backStack = emptyList()
-                viewModel.activateAlert(OrigenAlerta.WIDGET)
+                activateWithLocation(OrigenAlerta.WIDGET)
             }
             EmergencyEntry.CALL, EmergencyEntry.SERVICES -> {
                 if (entryRequest.entry == EmergencyEntry.SERVICES) navigate(EmergencySection.SERVICES)
@@ -210,14 +237,14 @@ fun EmergencyScreen(
                         }
                     }
                 }
-                Box(Modifier.weight(1f)) {
-                    if (!state.isLoaded) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                Box(Modifier.weight(1f).screenMotion(section)) {
+                    if (!state.isLoaded) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
                     else
                         when (section) {
                             EmergencySection.HOME ->
                                 EmergencyHomeScreen(
                                     state = state,
-                                    onActivate = { viewModel.activateAlert() },
+                                    onActivate = { activateWithLocation() },
                                     onActivateSms = viewModel::resumeSmsFallback,
                                     onRetry = { viewModel.retryFailed(it) },
                                     onDialPrimary = { viewModel.dialPrimaryContact() },
@@ -255,8 +282,7 @@ fun EmergencyScreen(
                                     volunteer = false,
                                     initialRequestId = entryRequest?.contactId,
                                     onBack = ::goBack,
-                                    onLegacy = if (!state.trusted.identityRegistered && state.contacts.isNotEmpty())
-                                        ({ navigate(EmergencySection.LEGACY_CONTACTS) }) else null,
+                                    onLegacy = { navigate(EmergencySection.LEGACY_CONTACTS) },
                                     onEnableCalls = if (!callGranted)
                                         ({ callPermission.launch(Manifest.permission.CALL_PHONE) }) else null,
                                 )
@@ -338,7 +364,7 @@ fun EmergencyScreen(
                             }
                         }
                 }
-                SnackbarHost(
+                com.example.nonnoapp.core.ui.components.SystemNoticeHost(
                     hostState = snackbarHostState,
                     modifier =
                         if (snackbarHostState.currentSnackbarData != null) Modifier.padding(16.dp)

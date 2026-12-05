@@ -51,6 +51,10 @@ data class EmergencySettings(val message: String, val address: String) {
 
 @Keep
 private data class RemoteStatus(val recipients: Int, val received: Int, val receivedIds: List<String>?)
+@Keep
+data class SentAlertContact(val name: String, val received: Boolean, val confirmed: Boolean)
+@Keep
+data class SentEmergencyAlert(val id: String, val time: Long, val contacts: List<SentAlertContact>)
 
 @Keep
 private data class RemoteChallenge(val id: String)
@@ -68,6 +72,8 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     private val sync = Mutex()
     private val state = MutableStateFlow(TrustedContacts())
     val contacts = state.asStateFlow()
+    private val inboxState = MutableStateFlow<List<ReceivedAlert>>(emptyList())
+    val inbox = inboxState.asStateFlow()
 
     internal fun checkSession() {
         if (app.sessions.remembered()?.user?.id != owner) throw CommunityApiException(401)
@@ -151,6 +157,23 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     suspend fun acknowledge(id: String) {
         request("POST", "/alerts/${UUID.fromString(id)}/received")
     }
+    suspend fun confirmOnTheWay(id: String) {
+        request("POST", "/alerts/${UUID.fromString(id)}/confirm")
+    }
+    suspend fun sentAlerts(): List<SentEmergencyAlert> = withContext(Dispatchers.IO) {
+        gson.fromJson(request("GET", "/sent-alerts"), Array<SentEmergencyAlert>::class.java).toList()
+    }
+    suspend fun refreshInbox(): List<ReceivedAlert> {
+        val incoming = gson.fromJson(request("GET", "/inbox"), Array<ReceivedAlert>::class.java).toList()
+        val cache = ReceivedAlerts(app, owner)
+        cache.merge(incoming)
+        inboxState.value = cache.alerts.value
+        return inboxState.value
+    }
+
+    fun updateInboxCache(rows: List<ReceivedAlert>) { inboxState.value = rows }
+
+    suspend fun receivedAlerts(): List<ReceivedAlert> = refreshInbox()
 
     suspend fun refreshForFallback() {
         try {
@@ -162,7 +185,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         }
     }
 
-    suspend fun activate(): OnlineAlertResult {
+    suspend fun activate(location: Pair<Double, Double>? = null): OnlineAlertResult {
         if (!hasInternet()) return OnlineAlertResult.UseSms()
         val id = UUID.randomUUID().toString()
         var receivedIds = emptySet<String>()
@@ -172,7 +195,14 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         }
         return try {
             val created = withTimeoutOrNull(5_000) {
-                gson.fromJson(request("POST", "/alerts", mapOf("id" to id)), RemoteStatus::class.java)
+                gson.fromJson(
+                    request("POST", "/alerts", mapOf(
+                        "id" to id,
+                        "latitude" to location?.first,
+                        "longitude" to location?.second,
+                    )),
+                    RemoteStatus::class.java,
+                )
             } ?: return OnlineAlertResult.UseSms()
             if (created.recipients == 0) return OnlineAlertResult.UseSms()
             val received = withTimeoutOrNull(25_000) {

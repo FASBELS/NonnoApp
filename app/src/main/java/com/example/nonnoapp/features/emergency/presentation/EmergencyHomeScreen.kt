@@ -196,7 +196,13 @@ internal fun EmergencyHomeScreen(
         AlertDialog(
             onDismissRequest = { confirmAlert = false },
             title = { Text("¿Enviar el aviso de ayuda?") },
-            text = { Text("NONNO avisará a tus contactos por internet o por SMS.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("NONNO avisará a tus contactos por internet o por SMS.")
+                    if (state.trusted.settings?.address.isNullOrBlank())
+                        Text("Como no hay un domicilio configurado, te pediremos permiso para compartir tu ubicación actual con tus contactos solo al enviar esta alerta.")
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -206,7 +212,7 @@ internal fun EmergencyHomeScreen(
                 ) { Text("Enviar aviso") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmAlert = false }) { Text("Cancelar") }
+                TextButton(onClick = { confirmAlert = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
             },
         )
     }
@@ -232,7 +238,7 @@ internal fun EmergencyHomeScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPermissionRationale = false }) { Text("Cancelar") }
+                TextButton(onClick = { showPermissionRationale = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
             },
         )
     }

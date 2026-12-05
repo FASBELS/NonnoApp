@@ -51,7 +51,7 @@ fun MapSurface(
             if (content.mode == MapMode.SELECT_LOCATION)
                 SelectionPin(Modifier.align(Alignment.Center))
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { com.example.nonnoapp.core.ui.components.SystemNotice(it) }
     }
 }
 

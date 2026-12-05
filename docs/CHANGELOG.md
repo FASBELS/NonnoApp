@@ -1,8 +1,58 @@
+## 2026-12-04 — Versión 1.2.5: edición de foto de perfil sin duplicación
+
+Autor: **iT0XHL**.
+
+- Nueva versión Android **1.2.5** (`versionCode 23`), conectada a la API HTTPS existente. Se conserva el certificado de las APK anteriores para permitir la actualización sin borrar datos.
+- La tarea estándar de compilación del backend admite sus comprobaciones ejecutables de integración sin exigir clases JUnit inexistentes; `verifyEmergency` conserva la validación real con PostgreSQL. El arnés Android de notificaciones simula la respuesta de la API para comprobar sonido y vibración sin depender del servidor público.
+
+- En ambos perfiles, el selector de cámara/galería ocupa el lugar de la foto actual: al editar o seleccionar otra imagen se conserva una sola foto circular visible.
+- Los controles de foto reutilizan la forma y altura de los botones de cada rol. Se conserva una sola acción «Cancelar», en rojo, que cierra la edición sin guardar. «Usar esta foto» permanece deshabilitado hasta seleccionar o tomar una foto nueva y terminar su preparación; la foto actual no habilita la confirmación.
+- Se mantiene el contrato existente `PUT /v1/me/photo`, su autorización y caché. Este ajuste de interfaz requiere actualizar únicamente la APK, sin migraciones ni despliegue de backend por este cambio.
+- Verificación: la prueba visual reprodujo dos imágenes antes de la corrección en adulto y voluntario. Después pasaron cuatro pruebas instrumentadas: edición/selección/cancelación con confirmación deshabilitada sin foto nueva en ambos roles y dos comprobaciones de decodificación de fotos. Las seis capturas se regeneraron después de unificar la acción roja «Cancelar».
+- Validación de la versión 1.2.5: **17 pruebas Android** y **88 comprobaciones de integración con PostgreSQL temporal** aprobadas. El entorno temporal se eliminó al terminar; las pruebas de integración no modificaron la base de AWS.
+- Compilaciones debug y release correctas; release usa `https://nonno-app.duckdns.org/` y supera Lint vital. La APK distribuida `nonno-1.2.5.apk` se alinea y firma con el certificado debug existente de las versiones anteriores; se comprueban firma, versión y SHA-256. Salud pública comprobada con HTTP 200 y respuesta `ready`.
+- Capturas de las pantallas reales en emulador, con datos e ilustraciones de prueba, guardadas en `C:\Users\user\Downloads\Nonno-perfil-2026-12-04\despues`.
+
+## 2026-11-28 — Encabezados de perfiles alineados
+
+- Adulto mayor y voluntario comparten la misma identidad visual: avatar de 40 dp, nombre en una línea y «Mi perfil» debajo, con espacio suficiente para que la foto no lo cubra.
+- «Mis Alertas» se conserva en la cabecera del voluntario. Se compactó el encabezado y se dejó más separación antes del mapa; el mensaje de zona vacía usa texto secundario más pequeño.
+- APK Android: `1.2.0` (`versionCode 18`).
+## 2026-11-28 — Versión 1.2.0: alertas de contactos
+
+- El acceso «Mis Alertas» actualiza su bandeja automáticamente cada 15 segundos y al recibir cambios push. Quitada la acción manual de actualizar; el regreso es una flecha.
+- La alerta más reciente se destaca durante cinco minutos y abre una sola vez por alerta, incluso si la notificación se descarta. Después pasa a una fila breve de historial; tocar la fila abre el detalle.
+- El voluntario puede confirmar «Voy en camino». El servidor guarda la confirmación una sola vez y envía al adulto mayor un aviso Firebase con quién la recibió y confirmó que va en camino.
+- Si el adulto tiene dirección configurada, se conserva como referencia. Si falta, Android solicita ubicación al enviar la alerta y transmite una ubicación puntual cuando el permiso y el proveedor la conceden; no se inicia seguimiento GPS continuo.
+- Ajustados el tamaño de la foto en el encabezado del voluntario y el espacio entre la búsqueda de ubicación y el mapa.
+- El backend añade V14 para guardar coordenadas opcionales y el momento de confirmación. La actualización del servidor es necesaria antes de usar ubicación nueva y confirmación.
+- Nueva versión Android: `1.2.0` (`versionCode 18`).
+## 2026-11-28 — Acciones de Mis Alertas
+
+- Quitado el botón «Ver dirección en mapas» del detalle de alerta. La acción de llamada ahora es un botón rojo sólido, igual que el estilo de emergencia.
+- Nueva versión Android: `1.1.15` (`versionCode 17`).
+
+## 2026-11-28 — Flujo de alertas de contactos
+
+- La alerta actual muestra el detalle destacado; las anteriores quedan en filas breves que abren su detalle al tocarlas. Se retiraron «Ya revisé la alerta» y «Ver mis contactos».
+- Al tocar una notificación se conserva el identificador y se abre esa alerta dentro de la app, incluso al iniciar desde cerrada. Cerrar el detalle no cambia el estado de la emergencia.
+- En el mapa se muestra la alerta más reciente por cada adulto mayor vinculado. Los marcadores de emergencia usan rojo y signo de admiración; alimentos/compras usan ámbar para distinguirlos.
+- El enlace desde Mis Alertas conduce al perfil; desde allí se continúa en «Voluntario / Contacto».
+- Nueva versión Android: `1.1.14` (`versionCode 16`).
+
+## 2026-11-28 — Mis Alertas y marcador urgente
+
+- Añadido el acceso «Mis Alertas» en la esquina superior derecha del voluntario, con estado vacío y enlace al flujo de contactos de confianza.
+- La bandeja muestra el mensaje, contacto, hora, dirección, llamada y estado de revisión sobre una superficie de emergencia roja. Los eventos push y la sincronización periódica actualizan la bandeja.
+- Las alertas con dirección aparecen en el mapa con un pin rojo con signo de admiración; tocarlo abre el detalle. La vista centra la zona del contacto.
+- El mapa usa la dirección guardada como referencia y la app aclara que no es GPS en vivo. No se añadió seguimiento de ubicación del adulto mayor.
+- Nueva versión Android: `1.1.13` (`versionCode 15`).
+
 ## 2026-11-27 — Personas de confianza con FCM, ajustes de interfaces y configuración Firebase
 
 ### Solicitudes de vinculación
 
-- Sustituido el envío del código de vinculación por SMS/Twilio por una solicitud persistente y un aviso mediante Firebase Cloud Messaging HTTP v1. El formulario del voluntario conserva el DNI del adulto mayor, el DNI propio y el celular; la acción ahora se llama «Solicitar código».
+- Sustituido el envío del código de vinculación por SMS por una solicitud persistente y un aviso mediante Firebase Cloud Messaging HTTP v1. El formulario del voluntario conserva el DNI del adulto mayor, el DNI propio y el celular; la acción ahora se llama «Solicitar código».
 - Añadida la sección «Por confirmar» en Personas de confianza, separada de los contactos vinculados. El adulto mayor puede entrar desde Inicio → Emergencia → Personas de confianza → Ver solicitud. Emergencia incorpora un acceso directo con la cantidad de pendientes y Preparar mi ayuda muestra el mismo indicador.
 - Incorporado el detalle de solicitud con el nombre del voluntario, explicación de la vinculación, «Mostrar código», contador de vencimiento y «Rechazar solicitud». El código se comparte voluntariamente y no aparece en la notificación.
 - La notificación de NONNO incluye «Ver solicitud» y abre directamente el detalle correspondiente. Se comprueban el rol y la cuenta destinataria; borrar el aviso no elimina la solicitud guardada en el servidor.
@@ -17,7 +67,7 @@
 - El código se deriva mediante HMAC y su verificador se almacena sin texto claro. Se rechazan solicitudes ajenas, rechazadas, vencidas o ya utilizadas antes de crear el vínculo.
 - Añadido despacho de avisos de contacto a los dispositivos del adulto mayor con reintentos persistidos. El registro de dispositivos puede reactivar avisos pendientes; los tokens siguen cifrados y el registro Android comprueba que la cuenta no haya cambiado durante la operación.
 - Añadida la migración `V11__contact_requests.sql` tanto para Flyway empaquetado como para Docker: rechazo de solicitudes, estado de entrega, intentos y programación de avisos. Invalida los desafíos SMS antiguos aún pendientes y conserva las cuentas y vínculos existentes.
-- Retirado el transporte Twilio del código de vinculación. El respaldo por SMS de las alertas de emergencia permanece como una función independiente. Sin FCM configurado o sin permiso de notificaciones, las solicitudes se pueden consultar manualmente en Personas de confianza.
+- Retirado el transporte de SMS del servidor del código de vinculación. El respaldo por SMS de las alertas de emergencia permanece como una función independiente. Sin FCM configurado o sin permiso de notificaciones, las solicitudes se pueden consultar manualmente en Personas de confianza.
 
 ### Interfaces del adulto mayor y voluntario
 

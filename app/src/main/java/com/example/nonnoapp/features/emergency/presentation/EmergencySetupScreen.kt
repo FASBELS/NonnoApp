@@ -82,11 +82,7 @@ internal fun EmergencySetupScreen(
                 Text(if (checking) "Comprobando…" else "Comprobar sin enviar mensajes")
             }
             checkMessage?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                com.example.nonnoapp.core.ui.components.SystemNotice(it)
             }
             TextButton(
                 onClick = { onNavigate(EmergencySection.HELP) },

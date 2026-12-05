@@ -1,0 +1,8 @@
+{$NONNO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy backend:8080
+	log {
+		output stdout
+		format json
+	}
+}

@@ -71,6 +71,7 @@ data class RegistrationForm(
     val phone: String,
     val password: String,
     val dataConsentAccepted: Boolean,
+    val photoBase64: String? = null,
 )
 
 @Composable
@@ -84,6 +85,7 @@ fun RegisterScreen(
         mutableStateOf(RegistrationRole.ELDER.name)
     }
 
+    var photoBase64 by remember { mutableStateOf<String?>(null) }
     var fullName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -361,6 +363,8 @@ fun RegisterScreen(
                     shape = fieldShape,
                 )
 
+                com.example.nonnoapp.core.ui.components.ProfilePhotoPicker(photoBase64, { photoBase64 = it }, required = true)
+                if (submitted && photoBase64 == null) Text("Selecciona y confirma una foto para crear tu cuenta.", color = MaterialTheme.colorScheme.error)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -404,7 +408,7 @@ fun RegisterScreen(
                                 validPhone &&
                                 validPassword &&
                                 validConfirmation &&
-                                consentAccepted
+                                consentAccepted && photoBase64 != null
                         ) {
                             onRegisterClick(
                                 RegistrationForm(
@@ -414,6 +418,7 @@ fun RegisterScreen(
                                     phone = normalizedPhone,
                                     password = password,
                                     dataConsentAccepted = consentAccepted,
+                                    photoBase64 = photoBase64,
                                 ),
                             )
                         }

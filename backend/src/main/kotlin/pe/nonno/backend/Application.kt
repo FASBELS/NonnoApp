@@ -115,9 +115,19 @@ fun main(args: Array<String>) {
             System.getenv("NONNO_EMERGENCY_KEY")?.takeIf { it.isNotBlank() } ?: config.jwt.secret,
             notifications,
         )
+        val requestRepository = PostgresRequestRepository(database)
+        notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        notificationScope!!.launch {
+            while (isActive) {
+                try { requestRepository.expirePending() }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { org.slf4j.LoggerFactory.getLogger("NonnoRequests").warn("Request expiry deferred") }
+                delay(15_000)
+            }
+        }
         if (notifications.sender != null) {
             notificationScope =
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope ->
+                notificationScope!!.also { scope ->
                     scope.launch {
                         while (isActive) {
                             try {
@@ -149,7 +159,7 @@ fun main(args: Array<String>) {
                 databaseReady = {
                     runCatching { dataSource.connection.use { it.isValid(2) } }.getOrDefault(false)
                 },
-                requestService = RequestService(PostgresRequestRepository(database)),
+                requestService = RequestService(requestRepository),
                 jwt = config.jwt,
                 volunteerService =
                     VolunteerService(JdbcVolunteerRepository { dataSource.connection }),

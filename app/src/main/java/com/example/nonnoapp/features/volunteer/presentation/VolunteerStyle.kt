@@ -19,13 +19,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val VolunteerControlShape = RoundedCornerShape(12.dp)
+val VolunteerControlShape = RoundedCornerShape(12.dp)
 internal val VolunteerFieldShape = RoundedCornerShape(4.dp)
-internal val VolunteerCardShape = RoundedCornerShape(18.dp)
+val VolunteerCardShape = RoundedCornerShape(18.dp)
 internal val VolunteerDisabledFill = Color(0xFFE4E6EB)
 
 @Composable
-internal fun volunteerOutline(enabled: Boolean = true) =
+fun volunteerOutline(enabled: Boolean = true) =
     BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 1f else .65f))
 
 @Composable
@@ -40,7 +40,7 @@ internal fun volunteerFieldColors() =
     OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-internal fun VolunteerWaves() {
+fun VolunteerWaves() {
     Image(
         painterResource(R.drawable.volunteer_waves), null,
         Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.FillBounds,
@@ -48,24 +48,12 @@ internal fun VolunteerWaves() {
 }
 
 @Composable
-internal fun VolunteerBack(
+fun VolunteerBack(
     onClick: () -> Unit,
     enabled: Boolean = true,
     label: String? = null,
 ) {
-    val icon = painterResource(R.drawable.volunteer_back)
-    val tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f)
-    if (label == null) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
-            Icon(icon, contentDescription = "Volver", tint = tint)
-        }
-    } else {
-        TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(icon, contentDescription = null, tint = tint)
-            Spacer(Modifier.width(16.dp))
-            Text(label, style = MaterialTheme.typography.bodySmall)
-        }
-    }
+    com.example.nonnoapp.core.ui.components.BackButton(onClick, enabled = enabled, label = label)
 }
 
 @Composable
@@ -82,6 +70,10 @@ internal fun VolunteerAppearance(content: @Composable () -> Unit) {
             onPrimary = Color.White,
             primaryContainer = Color(0xFFE3EEFE),
             onPrimaryContainer = Color(0xFF0A2C68),
+            error = Color(0xFFB3261E),
+            onError = Color.White,
+            errorContainer = Color(0xFFF9DEDC),
+            onErrorContainer = Color(0xFF410E0B),
             secondary = Color(0xFF38765D),
             secondaryContainer = Color(0xFFE3F0E7),
             onSecondaryContainer = Color(0xFF285740),

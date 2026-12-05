@@ -6,7 +6,7 @@
 
 ## 1. Resumen de la arquitectura propuesta
 
-La recomendación para el primer despliegue es una sola instancia Linux de Amazon EC2, ejecutando Docker Compose con los servicios que ya prepara `backend/deploy/compose.yaml`: Nginx, backend Ktor, proceso de migraciones y PostgreSQL. El volumen de archivos privados permanece persistente en EBS. La aplicación Android sigue siendo instalada en los teléfonos; AWS aloja la API y los datos compartidos, no la aplicación móvil ni su interfaz.
+La recomendación para el primer despliegue es una sola instancia Linux de Amazon EC2. La variante AWS preparada en `aws/` ejecuta Docker Compose con Caddy como proxy TLS/WebSocket (solo tráfico de API), backend Ktor, migraciones y PostgreSQL. No publica páginas ni una interfaz web: las personas usan la APK Android instalada en sus teléfonos. El volumen de archivos privados permanece persistente en EBS. `backend/deploy/compose.yaml` conserva Nginx para el despliegue VPS existente.
 
 Esta primera etapa reduce cambios de código y costos fijos. Tiene un único punto de falla y requiere operar PostgreSQL, actualizaciones y respaldos. Cuando haya usuarios, mediciones de carga y presupuesto recurrente, se puede separar PostgreSQL en RDS y mover los archivos privados a S3 mediante una implementación compatible con el control de acceso actual.
 
@@ -16,7 +16,7 @@ Android (Kotlin / Compose)
   ├─ WebSocket seguro (WSS) ─┤   api.dominio
   ├─ archivos privados ──────┤        │
   └─ emergencia SMS local    │        ▼
-                         Route 53/DNS → EC2: Nginx TLS
+                         DNS → EC2: Caddy TLS (proxy/API)
                                              │ red Docker privada
                                    ┌─────────┴─────────┐
                                    ▼                   ▼
@@ -108,8 +108,8 @@ La prueba base conocida del proyecto fue 30 GET secuenciales localmente (p95 106
 3. Disco EBS cifrado, capacidad inicial 20–30 GiB, alertar antes de 70% y 85%; no almacenar base y únicos backups en el mismo disco.
 4. Instalar Docker Engine/Compose, sincronizar el paquete generado por `scripts/package-vps.ps1` o compilar en CI y desplegarlo. No compilar Android ni Gradle dentro de la instancia de producción.
 5. Cargar entorno/secrets desde SSM Parameter Store SecureString o Secrets Manager. Limitar IAM Role EC2 a leer solo esos parámetros y escribir logs/backup al bucket requerido. No copiar claves en el repositorio ni imprimir entorno completo en logs.
-6. Adaptar configuración actual de `backend/deploy/compose.yaml`: Nginx proxy TLS y WebSocket; PostgreSQL sin `ports:` publicados; servicios solo en red Docker; health checks; reinicio; límites de memoria/CPU; rotación de logs; directorios persistentes y propietarios no-root. Verificar que certificados y `NONNO_CERT_DIR` se resuelvan correctamente.
-7. Publicar registros DNS y HTTPS. Para EC2 con Nginx, usar ACME/Let's Encrypt con renovación automática o evaluar certificado exportable ACM y su costo actual. Los certificados ACM no exportables gratuitos se instalan en servicios integrados (ALB/CloudFront/API Gateway), no directamente en el contenedor Nginx de EC2.
+6. Usar `aws/compose.yaml`: Caddy termina HTTPS automáticamente para el dominio y reenvía REST/WebSocket al backend privado. PostgreSQL y Ktor no publican puertos al host; los health checks, volúmenes persistentes y límites de memoria están definidos en Compose. Caddy no sirve interfaz ni archivos estáticos del producto.
+7. Crear DNS A del subdominio hacia la IPv4 de EC2, permitir solo 80/443 públicos y mantener la IPv4 estable durante el piloto. Caddy gestiona certificados TLS automáticamente. Si se registra dominio en Route 53, la tarifa anual se cobra aparte y los créditos promocionales no cubren el registro; valorar un dominio existente o subdominio compatible para una prueba de dos semanas.
 8. Ejecutar migraciones antes de API, health check `/health/live` y `/health/ready`, prueba REST, WSS, subida/descarga de archivo privado, FCM simulado/real y actualización Android con `-Pnonno.apiUrl=https://api.<dominio>/`.
 9. Habilitar snapshots/backups y restaurar en ambiente aislado antes de cargar datos reales.
 
@@ -118,7 +118,6 @@ La prueba base conocida del proyecto fue 30 GET secuenciales localmente (p95 106
 - Construir staging separado de producción (base, secretos y bucket distintos) y limitar cuentas de prueba.
 - Distribuir APK de prueba con endpoint HTTPS, firma de release segura y versiones identificables. No entregar una APK que apunte a localhost.
 - Habilitar FCM HTTP v1 solo cuando Firebase del proyecto, appId/senderId, SHA del paquete y cuenta de servicio estén verificados. La configuración de prueba local no basta para acreditar entregas reales.
-- Habilitar Twilio/SMS de servidor solo si la función realmente lo necesita, con límite de gasto, países/números autorizados, alertas y pruebas; sus cargos son externos a AWS.
 - Invitar un grupo piloto, medir por una semana, revisar errores de sincronización, latencia, consumo de DB/disco, tráfico, alertas duplicadas y soporte.
 
 ### Fase 3 — Separación y escala cuando los datos lo justifiquen
@@ -134,7 +133,7 @@ La prueba base conocida del proyecto fue 30 GET secuenciales localmente (p95 106
 - TLS obligatorio desde Android hasta Nginx/ALB. Configurar WSS, HSTS para hosts web si aplica, redirección 80→443 y certificados renovables.
 - Security Groups de mínimo privilegio: solo web público; SSH limitado o sin SSH público; PostgreSQL nunca público. Cifrado en reposo de EBS, snapshots, S3, RDS y parámetros.
 - IAM Identity Center/roles separados para desarrollo y operación; MFA, ninguna access key raíz; credenciales temporales; permisos mínimos y CloudTrail.
-- Secrets Manager o Parameter Store para JWT/HMAC/FCM/Twilio/DB. Rotación planeada; no cambiar claves de cifrado de tokens sin plan de re-cifrado/revocación.
+- Secrets Manager o Parameter Store para JWT/HMAC/FCM/DB. Rotación planeada; no cambiar claves de cifrado de tokens sin plan de re-cifrado/revocación.
 - PostgreSQL: usuario de aplicación distinto del administrador, contraseñas robustas, conexión solo privada, migraciones controladas, backups protegidos y prueba periódica de restore.
 - Archivos: bucket/volumen privado, validar MIME real y firma del contenido, tamaño máximo, checksum, nombre de objeto opaco, autorización por dueño/participante, protección contra path traversal, límites de tasa, registros sin bytes/tokens.
 - Ubicación: minimizar precisión y retención; solo consentimiento vigente; no escribir coordenadas ni DNI/PII en logs/telemetría; controlar acceso operativo.
@@ -172,13 +171,17 @@ La cifra real depende de región, tipo de instancia, horas encendida, IPv4 públ
 | ALB + ECS/Fargate + RDS + NAT + multi-AZ | alta disponibilidad y escalamiento | múltiples cargos horarios, NAT/IPv4/tráfico; puede agotar USD 100 rápidamente. No corresponde al primer piloto. |
 | S3 privado para medios/backups | persistencia desacoplada | almacenamiento suele ser bajo con pocos GB, pero requests, recuperación, transferencia y versiones también cuestan; establecer lifecycle y límites. |
 
+**Referencia para el piloto de 14 días:** una EC2 `t4g.medium` Linux en `us-east-1` (si la cuenta permite ese tipo) por 336 horas, más una IPv4 pública y 30 GiB gp3 rondan USD 14 antes de tráfico e impuestos. Es una ilustración, no una cotización: EC2 cambia por región y fecha. Para evitar el registro de un dominio pagado, el piloto usa un subdominio DuckDNS gratuito que apunta a la IPv4 de EC2 y permite TLS por validación HTTP.
+
 Antes de lanzar:
 
 1. Crear AWS Budget mensual de USD 15–20 para el piloto, avisos al 50/80/100%; presupuesto de forecast y alertas de anomalía. Un presupuesto alerta, no necesariamente corta recursos ni sustituye supervisión.
 2. Consultar Billing/credits cada semana, confirmar servicios elegibles y no activar accidentalmente funciones de pago. AWS documenta que el plan Free restringe servicios y que el periodo termina por tiempo o agotamiento; Paid expone todos los servicios y cobra lo que exceda créditos.
 3. Detener EC2 cuando no se use si la demo no necesita disponibilidad continua; recordar que volúmenes EBS, snapshots, dirección IP y otros recursos pueden seguir facturando.
 4. No desplegar NAT Gateway, ALB, RDS Multi-AZ, WAF, OpenSearch, EKS, CloudFront con tráfico alto ni endpoints privados sin cotizar el costo mensual.
-5. Revisar transferencias de salida y uso de mapas, SMS/Twilio, Firebase y dominio; no todos son cubiertos por créditos AWS.
+5. Revisar transferencias de salida y uso de mapas, SMS, Firebase y dominio; no todos son cubiertos por créditos AWS.
+
+El paquete del piloto, los pasos para crear el subdominio DuckDNS, instalación, APK y apagado están en [`aws/README.md`](aws/README.md). [`scripts/package-aws.ps1`](scripts/package-aws.ps1) genera un ZIP con el backend JVM compilado, migraciones y configuración Docker. La variante AWS expone solo API/HTTPS/WebSocket; la interfaz permanece en la APK Android.
 
 ## 9. Validación previa a usuarios reales
 

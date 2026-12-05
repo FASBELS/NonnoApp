@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.example.nonnoapp.R
 
 @Composable
 internal fun VolunteerProfileScreen(
@@ -43,10 +45,10 @@ internal fun VolunteerProfileScreen(
                 VolunteerBack(onBack, enabled = !busy)
                 Text("Mi perfil", style = MaterialTheme.typography.titleLarge)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Row(
@@ -54,11 +56,6 @@ internal fun VolunteerProfileScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(color = colors.primaryContainer, shape = CircleShape, modifier = Modifier.size(64.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(displayName.trim().take(1).uppercase().ifEmpty { "V" }, fontSize = 28.sp, color = colors.primary)
-                        }
-                    }
                     Column(Modifier.weight(1f)) {
                         Text(
                             displayName, style = MaterialTheme.typography.titleMedium,
@@ -67,6 +64,7 @@ internal fun VolunteerProfileScreen(
                         Text("Voluntario", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
+                com.example.nonnoapp.core.ui.components.AccountPhotoEditor(controlShape = VolunteerControlShape, controlMinHeight = 48.dp)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, colors.outlineVariant),
@@ -75,7 +73,7 @@ internal fun VolunteerProfileScreen(
                         Text("Datos personales", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = name, onValueChange = onNameChange,
-                            label = { Text("Nombre") }, singleLine = true,
+                            label = { Text("Nombre") }, singleLine = false, maxLines = 3,
                             enabled = !busy, isError = !validName,
                             supportingText = if (!validName) ({ Text("Escribe un nombre de 1 a 120 caracteres.") }) else null,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
@@ -86,7 +84,7 @@ internal fun VolunteerProfileScreen(
                             Text("Correo electrónico", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                             Text(email, style = MaterialTheme.typography.bodyMedium)
                         }
-                        error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
+                        error?.let { com.example.nonnoapp.core.ui.components.SystemNotice(it) }
                         Button(
                             onClick = onSave,
                             enabled = validName && !busy && name.trim() != displayName.trim(),
@@ -101,12 +99,17 @@ internal fun VolunteerProfileScreen(
                     shape = VolunteerControlShape, border = volunteerOutline(!busy),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text("Voluntario / Contacto") }
-                OutlinedButton(
+                Button(
                     onClick = onLogout, enabled = !busy,
-                    shape = VolunteerControlShape, border = BorderStroke(1.dp, colors.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                    shape = VolunteerControlShape,
+                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text("Cerrar sesión") }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(painterResource(R.drawable.ic_logout), contentDescription = null)
+                        Text("Cerrar sesión")
+                    }
+                }
             }
         }
     }

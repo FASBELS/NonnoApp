@@ -2,6 +2,8 @@ package pe.nonno.backend.notifications
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
@@ -103,9 +105,27 @@ class FcmSender private constructor(path: Path) : PushSender {
     }
 
     override fun send(token: String, requestId: String, kind: String): Int {
+        val confirmedRecipient = kind.takeIf { it.startsWith("EMERGENCY_CONFIRMED:") }
+            ?.substringAfter(':')?.substringBefore(':')
         val emergencyRecipient = kind.takeIf { it.startsWith("EMERGENCY:") }
             ?.substringAfter(':')?.substringBefore(':')
-        val message = if (emergencyRecipient != null) {
+        val message = if (confirmedRecipient != null) {
+            val volunteerName = kind.substringAfter(':').substringAfter(':')
+            mapOf(
+                "token" to token,
+                "data" to mapOf(
+                    "alertId" to requestId,
+                    "kind" to "EMERGENCY_CONFIRMED",
+                    "recipient" to confirmedRecipient,
+                    "volunteerName" to volunteerName,
+                ),
+                "notification" to mapOf(
+                    "title" to "Contacto de camino",
+                    "body" to "$volunteerName recibió tu alerta y confirmó que va en camino.",
+                ),
+                "android" to mapOf("priority" to "HIGH", "ttl" to "86400s"),
+            )
+        } else if (emergencyRecipient != null) {
             mapOf(
                 "token" to token,
                 "data" to mapOf(
@@ -129,7 +149,15 @@ class FcmSender private constructor(path: Path) : PushSender {
                 "data" to mapOf("requestId" to requestId, "kind" to kind),
                 "notification" to mapOf(
                     "title" to "NONNO",
-                    "body" to "Tienes una actualización de ayuda comunitaria.",
+                    "body" to when(kind) {
+                        "REQUEST_CREATED" -> "Publicamos tu solicitud. Si nadie la acepta en 2 horas, se cancelará automáticamente y te avisaremos."
+                        "REQUEST_ACCEPTED" -> "La solicitud de ayuda fue aceptada. Abre Nonno para ver los detalles y coordinar."
+                        "REQUEST_CANCELLED" -> "La solicitud fue cancelada. Abre Nonno para revisar su estado."
+                        "REQUEST_EXPIRED" -> "Tu solicitud se canceló porque no fue aceptada en 2 horas. Puedes crear otra."
+                        "REQUEST_FINISHED" -> "La ayuda se marcó como finalizada. Gracias por participar."
+                        "NEARBY_REQUEST" -> "Hay una nueva solicitud de ayuda cerca de tu zona. Ábrela para ver sus detalles."
+                        else -> "Hay novedades en tu solicitud. Abre Nonno para revisarlas."
+                    },
                 ),
             )
         }
@@ -186,7 +214,10 @@ class NotificationService(
         val transport = sender ?: return
         val devices = db.prepareStatement(
             """SELECT token_ciphertext FROM notification_devices
-            WHERE user_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 3""",
+            WHERE user_id=? AND revoked_at IS NULL
+              AND EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=notification_devices.session_id
+                  AND s.user_id=notification_devices.user_id AND s.revoked_at IS NULL AND s.expires_at>now())
+            ORDER BY last_seen_at DESC LIMIT 3""",
         ).use { statement ->
             statement.setObject(1, recipient)
             statement.executeQuery().use { rows ->
@@ -198,10 +229,29 @@ class NotificationService(
         }
     }
 
+    fun sendEmergencyConfirmation(db: Connection, recipient: UUID, alert: UUID, volunteerName: String) {
+        val transport = sender ?: return
+        val tokens = db.prepareStatement(
+            """SELECT token_ciphertext FROM notification_devices
+            WHERE user_id=? AND revoked_at IS NULL
+              AND EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=notification_devices.session_id
+                  AND s.user_id=notification_devices.user_id AND s.revoked_at IS NULL AND s.expires_at>now())
+            ORDER BY last_seen_at DESC LIMIT 3""",
+        ).use { statement ->
+            statement.setObject(1, recipient)
+            statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getBytes(1)) } }
+        }
+        tokens.forEach { token ->
+            runCatching { transport.send(decrypt(token), alert.toString(), "EMERGENCY_CONFIRMED:$recipient:$volunteerName") }
+        }
+    }
+
     fun sendContactRequest(db: Connection, recipient: UUID, challenge: UUID): Boolean {
         val transport = sender ?: return false
         var sent = false
-        db.prepareStatement("SELECT token_ciphertext FROM notification_devices WHERE user_id=? AND revoked_at IS NULL").use { q ->
+        db.prepareStatement("""SELECT token_ciphertext FROM notification_devices WHERE user_id=? AND revoked_at IS NULL
+            AND EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=notification_devices.session_id
+                AND s.user_id=notification_devices.user_id AND s.revoked_at IS NULL AND s.expires_at>now())""").use { q ->
             q.setObject(1, recipient)
             q.executeQuery().use { rows ->
                 while (rows.next()) {
@@ -213,7 +263,8 @@ class NotificationService(
         return sent
     }
 
-    fun register(user: UUID, token: String) {
+    @JvmOverloads
+    fun register(user: UUID, token: String, sessionId: UUID? = null) {
         if (token.length !in 20..4096 || token.any { it.isWhitespace() })
             throw AuthProblem(400, "INVALID_DEVICE_TOKEN")
         val hash =
@@ -221,15 +272,28 @@ class NotificationService(
                 "%02x".format(it)
             }
         connect().use { db ->
+            val session = sessionId ?: db.prepareStatement(
+                "SELECT id FROM auth_sessions WHERE user_id=? AND revoked_at IS NULL AND expires_at>now() ORDER BY created_at DESC,id LIMIT 1",
+            ).use {
+                it.setObject(1, user)
+                it.executeQuery().use { rows ->
+                    if (rows.next()) rows.getObject(1, UUID::class.java)
+                    else throw AuthProblem(401, "INVALID_SESSION")
+                }
+            }
             db.prepareStatement(
-                    """INSERT INTO notification_devices(user_id,token_ciphertext,token_sha256) VALUES (?,?,?)
-            ON CONFLICT(token_sha256) DO UPDATE SET user_id=excluded.user_id,token_ciphertext=excluded.token_ciphertext,last_seen_at=now(),revoked_at=NULL""",
+                    """INSERT INTO notification_devices(user_id,token_ciphertext,token_sha256,session_id)
+            SELECT ?,?,?,s.id FROM auth_sessions s WHERE s.id=? AND s.user_id=? AND s.revoked_at IS NULL AND s.expires_at>now()
+            ON CONFLICT(token_sha256) DO UPDATE SET user_id=excluded.user_id,token_ciphertext=excluded.token_ciphertext,
+                session_id=excluded.session_id,last_seen_at=now(),revoked_at=NULL""",
                 )
                 .use {
                     it.setObject(1, user)
                     it.setBytes(2, encrypt(token))
                     it.setString(3, hash)
-                    it.executeUpdate()
+                    it.setObject(4, session)
+                    it.setObject(5, user)
+                    if (it.executeUpdate() == 0) throw AuthProblem(401, "INVALID_SESSION")
                 }
             db.prepareStatement("""UPDATE emergency_challenges SET push_after=now(),push_attempts=0
                 WHERE elder_id=? AND notified_at IS NULL AND rejected_at IS NULL AND used_at IS NULL
@@ -240,13 +304,16 @@ class NotificationService(
         }
     }
 
-    fun revoke(user: UUID) {
+    @JvmOverloads
+    fun revoke(user: UUID, sessionId: UUID? = null) {
         connect().use { db ->
             db.prepareStatement(
-                    "UPDATE notification_devices SET revoked_at=now() WHERE user_id=? AND revoked_at IS NULL",
+                    "UPDATE notification_devices SET revoked_at=now() WHERE user_id=? AND revoked_at IS NULL" +
+                        if (sessionId != null) " AND session_id=?" else "",
                 )
                 .use {
                     it.setObject(1, user)
+                    if (sessionId != null) it.setObject(2, sessionId)
                     it.executeUpdate()
                 }
         }
@@ -304,6 +371,7 @@ class NotificationService(
                 }
                 val eligible =
                     """SELECT d.id,d.token_ciphertext FROM notification_devices d WHERE d.user_id=? AND d.revoked_at IS NULL
+                    AND EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=d.session_id AND s.user_id=d.user_id AND s.revoked_at IS NULL AND s.expires_at>now())
                     AND NOT EXISTS(SELECT 1 FROM notification_attempts a WHERE a.device_id=d.id AND a.job_id=? AND a.outcome IN ('SENT','REJECTED'))
                     AND (SELECT count(*) FROM notification_attempts a WHERE a.device_id=d.id AND a.job_id=?)<5"""
                 db.prepareStatement(eligible).use { q ->
@@ -394,11 +462,13 @@ class NotificationService(
 fun Route.notificationRoutes(service: NotificationService) {
     post("/v1/devices") {
         val body = call.receive<DeviceBody>()
-        withContext(Dispatchers.IO) { service.register(call.actor().id, body.token) }
+        val session = UUID.fromString(requireNotNull(call.principal<JWTPrincipal>()).payload.id)
+        withContext(Dispatchers.IO) { service.register(call.actor().id, body.token, session) }
         call.respond(HttpStatusCode.NoContent)
     }
     delete("/v1/devices") {
-        withContext(Dispatchers.IO) { service.revoke(call.actor().id) }
+        val session = UUID.fromString(requireNotNull(call.principal<JWTPrincipal>()).payload.id)
+        withContext(Dispatchers.IO) { service.revoke(call.actor().id, session) }
         call.respond(HttpStatusCode.NoContent)
     }
     get("/v1/notifications") {

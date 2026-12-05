@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.example.nonnoapp.NonnoApplication
 import com.example.nonnoapp.R
 import com.example.nonnoapp.features.emergency.telephony.showEmergencyNotification
+import com.example.nonnoapp.features.emergency.telephony.showEmergencyConfirmationNotification
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -81,6 +82,18 @@ class NonnoMessagingService : FirebaseMessagingService() {
                 showEmergencyNotification(app, user.id, alert, message.data["elderName"])
             return
         }
+        if (message.data["kind"] == "EMERGENCY_CONFIRMED") {
+            val user = app.sessions.remembered()?.user ?: return
+            if (user.role == "ELDER" && message.data["recipient"] == user.id) {
+                showEmergencyConfirmationNotification(
+                    app,
+                    user.id,
+                    message.data["alertId"] ?: return,
+                    message.data["volunteerName"],
+                )
+            }
+            return
+        }
         if (app.sessions.current() == null) return
         app.pushChanges.tryEmit(message.data["requestId"] ?: "*")
         if (
@@ -102,7 +115,15 @@ class NonnoMessagingService : FirebaseMessagingService() {
             NotificationCompat.Builder(this, "nonno_community")
                 .setSmallIcon(R.drawable.adulto_agenda)
                 .setContentTitle("NONNO")
-                .setContentText("Tienes una actualización de ayuda comunitaria.")
+                .setContentText(when(message.data["kind"]) {
+                    "REQUEST_CREATED" -> "Publicamos tu solicitud. Si nadie la acepta en 2 horas, se cancelará automáticamente y te avisaremos."
+                        "REQUEST_ACCEPTED" -> "La solicitud de ayuda fue aceptada. Abre Nonno para ver los detalles y coordinar."
+                    "REQUEST_CANCELLED" -> "La solicitud fue cancelada. Abre Nonno para revisar su estado."
+                    "REQUEST_EXPIRED" -> "Tu solicitud se canceló automáticamente porque no fue aceptada en 2 horas. Puedes crear otra."
+                    "REQUEST_FINISHED" -> "La ayuda se marcó como finalizada. Gracias por participar."
+                    "NEARBY_REQUEST" -> "Hay una nueva solicitud de ayuda cerca de tu zona. Ábrela para ver sus detalles."
+                    else -> "Hay novedades en tu solicitud. Abre Nonno para revisarlas."
+                })
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
         packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->

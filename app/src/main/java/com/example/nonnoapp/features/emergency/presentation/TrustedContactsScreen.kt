@@ -142,7 +142,7 @@ internal fun TrustedContactsScreen(
             Modifier.fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) content@{
-            if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!loaded || busy) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
             if (!loaded) return@content
             if (loadError) {
                 Text("No pudimos actualizar las solicitudes. Revisa tu conexi\u00f3n.", style = MaterialTheme.typography.bodyLarge)
@@ -184,7 +184,7 @@ internal fun TrustedContactsScreen(
                         if (seconds == 0L) Text("Cierra esta solicitud y pídele al voluntario que solicite otro código.", style = MaterialTheme.typography.bodyLarge)
                     }
                     Button(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !busy,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E), contentColor = Color.White),
+                        colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                         onClick = { runAction { remote.reject(selected.id); selectedRequest = null; revealed = null; status = "Solicitud rechazada" } }) {
                         Text("Rechazar solicitud", fontSize = 20.sp)
                     }
@@ -278,7 +278,7 @@ internal fun TrustedContactsScreen(
                         }
                     }) { Text("Confirmar vínculo", fontSize = 20.sp) }
                     Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E), contentColor = Color.White),
+                        colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                         onClick = { runAction { remote.reject(requireNotNull(challenge)); challenge = null; code = "" } }) {
                         Text("Cancelar solicitud", fontSize = 20.sp)
                     }
@@ -333,9 +333,9 @@ internal fun TrustedContactsScreen(
             title = { Text("¿Quitar el vínculo?") },
             text = { Text("Este vínculo dejará de recibir avisos de emergencia.") },
             confirmButton = {
-                Button(onClick = { remove = null; runAction { remote.unlink(id) } }) { Text("Quitar") }
+                Button(onClick = { remove = null; runAction { remote.unlink(id) } }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors()) { Text("Quitar") }
             },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { remove = null }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
         )
     }
 }

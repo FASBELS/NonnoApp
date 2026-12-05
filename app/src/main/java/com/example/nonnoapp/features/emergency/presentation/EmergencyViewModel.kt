@@ -176,7 +176,11 @@ class EmergencyViewModel(
     val resolution = _resolution.asStateFlow()
     private val _smsPermissionRequired = MutableStateFlow(false)
     val smsPermissionRequired = _smsPermissionRequired.asStateFlow()
-    private data class PendingSms(val origin: OrigenAlerta, val receivedIds: Set<String>)
+    private data class PendingSms(
+        val origin: OrigenAlerta,
+        val receivedIds: Set<String>,
+        val location: Pair<Double, Double>?,
+    )
     @Volatile private var pendingSms: PendingSms? = null
 
     val uiState: StateFlow<EmergencyUiState> =
@@ -355,14 +359,21 @@ class EmergencyViewModel(
         }
     }
 
-    fun activateAlert(origen: OrigenAlerta = OrigenAlerta.PANTALLA) = activate(origen, null)
+    fun activateAlert(
+        origen: OrigenAlerta = OrigenAlerta.PANTALLA,
+        location: Pair<Double, Double>? = null,
+    ) = activate(origen, null, location)
 
     fun resumeSmsFallback() {
         val pending = pendingSms ?: return
-        activate(pending.origin, pending.receivedIds)
+        activate(pending.origin, pending.receivedIds, pending.location)
     }
 
-    private fun activate(origen: OrigenAlerta, confirmedRecipients: Set<String>?) {
+    private fun activate(
+        origen: OrigenAlerta,
+        confirmedRecipients: Set<String>?,
+        location: Pair<Double, Double>? = null,
+    ) {
         if (_isActivating.value) return
         pendingSms = null
         _isActivating.value = true
@@ -379,7 +390,7 @@ class EmergencyViewModel(
                 }
                 container.remote.loadCache()
                 val receivedIds = confirmedRecipients ?: run {
-                    when (val delivery = container.remote.activate()) {
+                    when (val delivery = container.remote.activate(location)) {
                         OnlineAlertResult.Received -> {
                             _feedback.value = "El aviso llegó a los celulares de tus contactos."
                             return@operation
@@ -413,7 +424,7 @@ class EmergencyViewModel(
                                     EmergencySection.CONTACTS
                                 else EmergencySection.CONFIG
                         } else if (result.fallo is FalloValidacion.FaltaPermiso) {
-                            pendingSms = PendingSms(origen, receivedIds)
+                            pendingSms = PendingSms(origen, receivedIds, location)
                             _resolution.value = EmergencySection.HOME
                             _smsPermissionRequired.value = true
                         } else if (result.fallo is FalloValidacion.SinLinea) {

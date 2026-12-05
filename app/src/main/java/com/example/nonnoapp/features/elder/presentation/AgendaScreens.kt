@@ -158,7 +158,7 @@ internal fun RecordatoriosScreen(
                         "Tu cuenta todavía no tiene conectada la agenda. Solicita la integración del módulo de recordatorios.",
                     )
                 }
-            error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            error?.let { item { com.example.nonnoapp.core.ui.components.SystemNotice(it) } }
             if (rows.isEmpty() && disponible)
                 item {
                     Text(
@@ -518,13 +518,9 @@ internal fun RecordatorioEditorScreen(
             ) {
                 Text(if (ui.recordatorioGuardando) "Guardando…" else "Guardar recordatorio")
             }
-            TextButton(
-                onClick = volver,
-                enabled = !ui.recordatorioGuardando,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) {
-                Text("Volver")
-            }
+            com.example.nonnoapp.core.ui.components.BackButton(
+                volver, Modifier.fillMaxWidth(), enabled = !ui.recordatorioGuardando, label = "Volver",
+            )
         }
     }
 }
@@ -597,12 +593,9 @@ internal fun SolicitudGuardadaScreen(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                Button(
-                    onClick = inicio,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) {
-                    Text("Volver al inicio")
-                }
+                com.example.nonnoapp.core.ui.components.BackButton(
+                    inicio, Modifier.fillMaxWidth(), label = "Volver al inicio",
+                )
                 TextButton(
                     onClick = detalle,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

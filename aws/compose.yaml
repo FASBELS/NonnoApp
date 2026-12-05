@@ -1,0 +1,97 @@
+name: nonnoaws
+
+x-backend-environment: &backend-environment
+  NONNO_HOST: 0.0.0.0
+  NONNO_PORT: 8080
+  NONNO_DB_URL: jdbc:postgresql://postgres:5432/nonno
+  NONNO_DB_USER: nonno
+  NONNO_DB_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD in .env}
+  NONNO_JWT_SECRET: ${NONNO_JWT_SECRET:?Set NONNO_JWT_SECRET in .env}
+  NONNO_JWT_ISSUER: ${NONNO_JWT_ISSUER:-nonno}
+  NONNO_JWT_AUDIENCE: ${NONNO_JWT_AUDIENCE:-nonno-app}
+  NONNO_MIGRATION_LOCATION: filesystem:/opt/nonno/sql
+  NONNO_PRIVATE_FILES_DIR: /opt/nonno/private-files
+  NONNO_FCM_SERVICE_ACCOUNT: ${NONNO_FCM_SERVICE_ACCOUNT:-}
+  NONNO_PUSH_ENCRYPTION_KEY: ${NONNO_PUSH_ENCRYPTION_KEY:-}
+  NONNO_EMERGENCY_KEY: ${NONNO_EMERGENCY_KEY:-}
+  NONNO_GEOCODING_CACHE_DIR: /opt/nonno/geocoding-cache
+  NONNO_GEOCODING_PROVIDER_URL: ${NONNO_GEOCODING_PROVIDER_URL:-https://nominatim.openstreetmap.org/search}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nonno
+      POSTGRES_USER: nonno
+      POSTGRES_PASSWORD: ${NONNO_DB_PASSWORD:?Set NONNO_DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nonno -d nonno"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nonno-backend:aws
+    command: ["--migrate-only"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *backend-environment
+    volumes:
+      - ./sql:/opt/nonno/sql:ro
+
+  backend:
+    image: nonno-backend:aws
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment: *backend-environment
+    volumes:
+      - ./sql:/opt/nonno/sql:ro
+      - geocoding_cache:/opt/nonno/geocoding-cache
+      - private_files:/opt/nonno/private-files
+      - ./.secrets:/run/nonno-secrets:ro
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NONNO_DOMAIN: ${NONNO_DOMAIN:?Set NONNO_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+
+volumes:
+  postgres_data:
+    name: nonno_aws_postgres_data
+  geocoding_cache:
+    name: nonno_aws_geocoding_cache
+  private_files:
+    name: nonno_aws_private_files
+  caddy_data:
+    name: nonno_aws_caddy_data
+  caddy_config:
+    name: nonno_aws_caddy_config

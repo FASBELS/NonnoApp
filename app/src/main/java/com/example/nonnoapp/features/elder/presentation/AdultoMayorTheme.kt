@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.nonnoapp.R
 import com.example.nonnoapp.core.ui.theme.Typography
+import com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors
 import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
 import com.example.nonnoapp.features.elder.domain.ErrorCampo
 import com.example.nonnoapp.features.elder.domain.EstadoSincronizacion
@@ -39,7 +40,7 @@ internal fun coloresConfirmar() =
 
 @Composable
 internal fun coloresCancelar() =
-    ButtonDefaults.buttonColors(containerColor = ApoyoColors.Destructivo, contentColor = Color.White)
+    nonnoDestructiveButtonColors()
 
 @Composable
 fun AdultoMayorTheme(content: @Composable () -> Unit) {
@@ -109,6 +110,9 @@ fun AdultoMayorTheme(content: @Composable () -> Unit) {
                     ),
                 bodyLarge = TextStyle(fontSize = 22.sp, lineHeight = 30.sp),
                 bodyMedium = TextStyle(fontSize = 20.sp, lineHeight = 28.sp),
+                bodySmall = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
+                labelSmall = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
+                labelMedium = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
                 labelLarge =
                     TextStyle(
                         fontSize = 22.sp,

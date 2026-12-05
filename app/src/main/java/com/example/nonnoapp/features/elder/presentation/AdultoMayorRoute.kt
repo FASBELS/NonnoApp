@@ -1,5 +1,7 @@
 package com.example.nonnoapp.features.elder.presentation
 
+import com.example.nonnoapp.core.ui.components.screenMotion
+
 import android.Manifest
 import android.app.Activity
 import android.content.ContextWrapper
@@ -38,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.nonnoapp.R
+import com.example.nonnoapp.core.ui.components.AccountProfileIdentity
 import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
 import com.example.nonnoapp.features.elder.domain.EstadoSincronizacion
@@ -219,7 +222,10 @@ fun AdultoMayorRoute(
     }
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }
     AdultoMayorTheme {
-        Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.White) { padding
+        Scaffold(
+            snackbarHost = { com.example.nonnoapp.core.ui.components.SystemNoticeHost(snackbar) },
+            containerColor = Color.White,
+        ) { padding
             ->
             Box(
                 Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
@@ -247,25 +253,14 @@ fun AdultoMayorRoute(
                                     !ui.guardando && !ui.grabando,
                                 )
                             } else
-                                TextButton(
+                                com.example.nonnoapp.core.ui.components.BackButton(
                                     onClick = { volver() },
                                     enabled = !ui.guardando && !ui.recordatorioGuardando,
-                                    modifier =
-                                        Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
-                                            .semantics {
-                                                contentDescription = "Cerrar esta pantalla"
-                                            },
-                                ) {
-                                    Text(
-                                        "✕",
-                                        color = ApoyoColors.Principal,
-                                        style = MaterialTheme.typography.titleLarge,
-                                    )
-                                }
+                                )
                         }
                     }
                     Box(
-                        Modifier.weight(1f).fillMaxWidth(),
+                        Modifier.weight(1f).fillMaxWidth().screenMotion(ui.pantalla),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         when (ui.pantalla) {
@@ -597,24 +592,7 @@ internal fun InicioAdultoMayorScreen(
 
 @Composable
 private fun Saludo(nombre: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Surface(shape = CircleShape, color = Color(0xFFD4E7FA), modifier = Modifier.size(48.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    nombre.take(1),
-                    color = Color(0xFF102E5A),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-        }
-        Column {
-            Text(nombre, style = MaterialTheme.typography.titleLarge)
-        }
-    }
+    AccountProfileIdentity(nombre, modifier)
 }
 
 @Composable
@@ -682,13 +660,14 @@ private fun AgendaScreen(
     ) {
         item {
             Text(
-                "Solicitudes",
+                "Mis solicitudes",
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.adulto_agenda_ayuda))
         }
+        item { com.example.nonnoapp.features.emergency.presentation.SentAlertsSummary() }
         item {
             Surface(color = Color(0xFFEAF3FC), shape = RoundedCornerShape(18.dp)) {
                 Row(
@@ -720,7 +699,7 @@ private fun AgendaScreen(
         when {
             ui.cargando ->
                 item {
-                    CircularProgressIndicator()
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
                     Text(stringResource(R.string.adulto_cargando))
                 }
             ui.errorLectura ->
@@ -773,6 +752,9 @@ private fun AgendaScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             EstadoSolicitudLabel(solicitud)
+                            solicitud.serverId?.let { id ->
+                                com.example.nonnoapp.core.ui.components.RequestPeoplePhotos(id, solicitud.estadoServidor?.name)
+                            }
                             Text(
                                 DateFormat.getDateTimeInstance(
                                         DateFormat.MEDIUM,
@@ -835,6 +817,9 @@ private fun DetalleScreen(
             }
         else {
             item { EstadoSolicitudLabel(solicitud) }
+            solicitud.serverId?.let { id ->
+                item { com.example.nonnoapp.core.ui.components.RequestPeoplePhotos(id, solicitud.estadoServidor?.name) }
+            }
             item {
                 Text(
                     stringResource(

@@ -62,7 +62,7 @@ internal fun VolunteerFilters(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Tu zona de ayuda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    TextButton(onClick = onDismiss, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
                 }
                 Text(
                     "El círculo muestra hasta dónde quieres ayudar.",
@@ -139,7 +139,7 @@ internal fun VolunteerFilters(
                         ExposedDropdownMenu(
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
-                            shape = VolunteerControlShape,
+                            shape = RoundedCornerShape(20.dp),
                             containerColor = colors.surface,
                             tonalElevation = 0.dp,
                             shadowElevation = 8.dp,

@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.volunteer.presentation
 
+import com.example.nonnoapp.core.ui.components.screenMotion
+import com.example.nonnoapp.features.emergency.data.isActive
+
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
@@ -31,11 +34,21 @@ fun VolunteerRoute(
     modifier: Modifier = Modifier,
     changes: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
     onProfile: () -> Unit = {},
+    onAlerts: () -> Unit = {},
+    emergencyAlerts: List<com.example.nonnoapp.features.emergency.data.ReceivedAlert> = emptyList(),
+    onAlertMarker: (String) -> Unit = {},
     automaticLocationEnabled: Boolean = true,
     displayName: String = "Voluntario",
     onRequestLocationConsent: () -> Unit = {},
+    tabRequest: Int = 0,
+    tasksRequested: Boolean = false,
 ) {
     val context = LocalContext.current
+    val app = context.applicationContext as com.example.nonnoapp.NonnoApplication
+    val owner = app.sessions.remembered()?.user?.id.orEmpty()
+    val searchPreferences = remember(owner) {
+        context.getSharedPreferences("volunteer-search-$owner", android.content.Context.MODE_PRIVATE)
+    }
     val scope = rememberCoroutineScope()
     val model: VolunteerViewModel =
         viewModel(
@@ -64,8 +77,34 @@ fun VolunteerRoute(
             }
         }
     }
-    var radius by rememberSaveable { mutableStateOf("5") }
-    var category by rememberSaveable { mutableStateOf("") }
+    var radius by rememberSaveable(owner) { mutableStateOf(searchPreferences.getString("radius", "5") ?: "5") }
+    var category by rememberSaveable(owner) { mutableStateOf(searchPreferences.getString("category", "") ?: "") }
+    LaunchedEffect(model, owner) {
+        val latitude = searchPreferences.getString("latitude", null)?.toDoubleOrNull()
+        val longitude = searchPreferences.getString("longitude", null)?.toDoubleOrNull()
+        if (model.state.value.area == null && !model.state.value.assigned && latitude != null && longitude != null) {
+            model.searchArea(SearchArea(latitude, longitude), radius, category)
+        }
+    }
+    LaunchedEffect(state.area, owner) {
+        state.area?.let { area ->
+            searchPreferences.edit()
+                .putString("latitude", area.latitude.toString())
+                .putString("longitude", area.longitude.toString())
+                .putString("radius", area.radiusKm.toString())
+                .putString("category", area.category)
+                .apply()
+        }
+    }
+    var handledTabRequest by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tabRequest) {
+        if (tabRequest > handledTabRequest) {
+            handledTabRequest = tabRequest
+            if (tasksRequested) model.showAssigned()
+            else model.state.value.area?.let { model.searchArea(it, radius, category) }
+                ?: model.showDiscoveryWithoutArea()
+        }
+    }
     var myLocation by rememberSaveable(
         stateSaver = listSaver<SearchArea?, Double>(
             save = { point -> point?.let { listOf(it.latitude, it.longitude) } ?: emptyList() },
@@ -73,6 +112,34 @@ fun VolunteerRoute(
         ),
     ) { mutableStateOf<SearchArea?>(null) }
     var locationStatus by remember { mutableStateOf<String?>(null) }
+    var alertMarkers by remember { mutableStateOf<List<com.example.nonnoapp.core.maps.MapMarker>>(emptyList()) }
+    val resolvedAlertAddresses = remember { mutableMapOf<String, SearchArea?>() }
+    var alertClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) { alertClock = System.currentTimeMillis(); delay(1000) }
+    }
+    val activeEmergencyAlerts = emergencyAlerts.filter { it.isActive(alertClock) }
+    LaunchedEffect(activeEmergencyAlerts, placeSearchRepository) {
+        val latestByElder = activeEmergencyAlerts
+            .groupBy { it.elderId ?: it.id }
+            .values
+            .mapNotNull { it.maxByOrNull { alert -> alert.time } }
+            .sortedByDescending { it.time }
+        alertMarkers = latestByElder.mapNotNull { alert ->
+            val savedPoint = if (alert.latitude != null && alert.longitude != null) {
+                SearchArea(alert.latitude, alert.longitude)
+            } else null
+            val address = alert.address?.takeIf(String::isNotBlank)
+            if (savedPoint == null && address == null) return@mapNotNull null
+            try {
+                val point = savedPoint ?: resolvedAlertAddresses.getOrPut(requireNotNull(address)) {
+                    placeSearchRepository.search(requireNotNull(address)).firstOrNull()?.point
+                } ?: return@mapNotNull null
+                com.example.nonnoapp.core.maps.MapMarker("emergency:${alert.id}", "Alerta urgente", com.example.nonnoapp.core.maps.MapPoint(point.latitude, point.longitude), urgent = true)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+    }
     fun chooseArea(area: SearchArea) {
         locationStatus = null
         model.searchArea(area, radius, category)
@@ -126,7 +193,7 @@ fun VolunteerRoute(
         locationStatus = locationStatus,
         placeSearchRepository = placeSearchRepository,
         downloadAudio = downloadAudio,
-        modifier = modifier,
+        modifier = modifier.screenMotion(state.assigned to state.selected),
         onChooseArea = ::chooseArea,
         onApplyFilters = { km, filter, center ->
             radius = km
@@ -146,7 +213,13 @@ fun VolunteerRoute(
         onExplore = { explore() },
         onTasks = model::showAssigned,
         onProfile = onProfile,
+        onAlerts = onAlerts,
+        emergencyAlertsPending = emergencyAlerts.isNotEmpty(),
+        alertMarkers = alertMarkers,
+        onAlertMarker = onAlertMarker,
         displayName = displayName,
+        tabRequest = tabRequest,
+        tasksRequested = tasksRequested,
         onLocationRequest = {
             scope.launch {
                 try {

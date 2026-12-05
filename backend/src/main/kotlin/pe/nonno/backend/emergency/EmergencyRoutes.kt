@@ -62,10 +62,18 @@ fun Route.emergencyRoutes(service: EmergencyService) {
             withContext(Dispatchers.IO) { service.setPrimary(actor, id) }
             call.respond(HttpStatusCode.NoContent)
         }
+        get("/inbox") {
+            val actor = call.actor()
+            call.respond(withContext(Dispatchers.IO) { service.inbox(actor) })
+        }
+        get("/sent-alerts") {
+            val actor = call.actor()
+            call.respond(withContext(Dispatchers.IO) { service.sentAlerts(actor) })
+        }
         post("/alerts") {
             val actor = call.actor()
             val input = call.receive<AlertRequest>()
-            call.respond(withContext(Dispatchers.IO) { service.activate(actor, input.id) })
+            call.respond(withContext(Dispatchers.IO) { service.activate(actor, input.id, input.latitude, input.longitude) })
         }
         get("/alerts/{id}") {
             val actor = call.actor()
@@ -76,6 +84,12 @@ fun Route.emergencyRoutes(service: EmergencyService) {
             val actor = call.actor()
             val id = call.contactId()
             withContext(Dispatchers.IO) { service.receive(actor, id) }
+            call.respond(HttpStatusCode.NoContent)
+        }
+        post("/alerts/{id}/confirm") {
+            val actor = call.actor()
+            val id = call.contactId()
+            withContext(Dispatchers.IO) { service.confirmOnTheWay(actor, id) }
             call.respond(HttpStatusCode.NoContent)
         }
     }

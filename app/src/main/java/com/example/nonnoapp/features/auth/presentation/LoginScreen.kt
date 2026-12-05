@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.R
 import com.example.nonnoapp.core.ui.components.AuthBackground
 import com.example.nonnoapp.core.ui.components.AuthFieldIcon
@@ -192,12 +193,13 @@ fun LoginScreen(
             TextButton(onClick = onRegisterClick) {
                 Text(
                     text = stringResource(R.string.go_to_register),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp),
                     textAlign = TextAlign.Center,
                 )
             }
 
             TextButton(onClick = onBackClick) {
-                Text(stringResource(R.string.back_action))
+                Text(stringResource(R.string.back_action), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp))
             }
         }
     }

@@ -211,15 +211,7 @@ internal fun EmergencyTopBar(title: String, onBack: (() -> Unit)?) {
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp),
     ) {
         if (onBack != null) {
-            TextButton(
-                onClick = onBack,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = EmergencyTextSecondary),
-            ) {
-                EmergencyIcon(EmergencySymbol.BACK)
-                Spacer(Modifier.width(6.dp))
-                Text("Volver")
-            }
+            com.example.nonnoapp.core.ui.components.BackButton(onBack)
         }
         Text(title, style = MaterialTheme.typography.headlineLarge)
     }
@@ -338,8 +330,9 @@ internal fun rememberEmergencyExit(
                             onExit()
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors(),
                     ) {
-                        Text("Descartar cambios", color = EmergencyRed)
+                        Text("Descartar cambios")
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -187,6 +188,8 @@ internal fun VolunteerVoiceNote(audioId: String, download: suspend (String, File
                     }
                 },
                 shape = VolunteerControlShape,
+                colors = if (loading) com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors()
+                    else ButtonDefaults.buttonColors(),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {

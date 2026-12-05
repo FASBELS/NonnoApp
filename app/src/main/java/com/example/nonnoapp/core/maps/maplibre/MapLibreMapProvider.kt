@@ -39,6 +39,7 @@ import com.example.nonnoapp.core.maps.MapMode
 import com.example.nonnoapp.core.maps.MapPoint
 import com.example.nonnoapp.core.maps.MapProvider
 import com.example.nonnoapp.core.maps.requestMarkerBadge
+import com.example.nonnoapp.core.maps.emergencyMarkerBadge
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.Cache
@@ -236,21 +237,18 @@ object MapLibreMapProvider : MapProvider {
                             .strokeColor(Color.rgb(25, 111, 200)),
                     )
                 }
-                val badges =
-                    content.markers
-                        .map { it.title }
-                        .distinct()
-                        .associateWith { title ->
-                            IconFactory.getInstance(context)
-                                .fromBitmap(requestMarkerBadge(title, density))
-                        }
+                val badges = content.markers.distinctBy { it.title to it.urgent }
+                    .associate { marker ->
+                        (marker.title to marker.urgent) to IconFactory.getInstance(context)
+                            .fromBitmap(if (marker.urgent) emergencyMarkerBadge(density) else requestMarkerBadge(context, marker.title, density))
+                    }
                 content.markers.forEach { marker ->
                     loaded.addMarker(
                         MarkerOptions()
                             .position(LatLng(marker.point.latitude, marker.point.longitude))
-                            .title(marker.title)
+
                             .snippet(marker.id)
-                            .icon(badges.getValue(marker.title)),
+                            .icon(badges.getValue(marker.title to marker.urgent)),
                     )
                 }
                 content.currentLocation?.let { location ->

@@ -34,6 +34,7 @@ data class Registration(
     val phone: String = "",
     val password: String,
     val dataConsentAccepted: Boolean,
+    val photoBase64: String? = null,
 )
 
 data class Credentials(val email: String, val password: String)
@@ -56,6 +57,9 @@ data class SessionBody(
 )
 
 data class ProfileUpdate(val fullName: String, val email: String? = null)
+
+data class PhotoBody(val photoBase64: String)
+data class RequestPersonPhoto(val id: UUID, val name: String, val role: String, val photoBase64: String?)
 
 data class ConsentBody(val accepted: Boolean)
 
@@ -131,6 +135,7 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
                 (phone.isNotEmpty() && !phone.matches(Regex("\\+[1-9][0-9]{7,14}")))
         )
             throw AuthProblem(400, "INVALID_REGISTRATION")
+        val photo = decodePhoto(input.photoBase64 ?: throw AuthProblem(400, "PHOTO_REQUIRED"))
         val hash = Passwords.hash(input.password)
         return try {
             transaction { db ->
@@ -152,11 +157,76 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
                     it.setObject(1, id)
                     it.executeUpdate()
                 }
+                savePhoto(db, id, photo)
                 consent(db, id, "DATA_PROCESSING", true)
                 issue(db, UserProfile(id, role.name, name, email, phone.ifEmpty { null }))
             }
         } catch (e: SQLException) {
             if (e.sqlState == "23505") throw AuthProblem(409, "ACCOUNT_EXISTS") else throw e
+        }
+    }
+
+    private fun decodePhoto(encoded: String): ByteArray {
+        if (encoded.length > 1_400_000) throw AuthProblem(400, "PHOTO_TOO_LARGE")
+        val bytes = try { Base64.getDecoder().decode(encoded) } catch (_: IllegalArgumentException) {
+            throw AuthProblem(400, "INVALID_PHOTO")
+        }
+        if (bytes.isEmpty() || bytes.size > 1_048_576) throw AuthProblem(400, "INVALID_PHOTO")
+        // Decode dimensions before allocating the complete image.
+        try { javax.imageio.ImageIO.createImageInputStream(java.io.ByteArrayInputStream(bytes)).use { stream ->
+            val readers = javax.imageio.ImageIO.getImageReaders(stream)
+            if (!readers.hasNext()) throw AuthProblem(400, "INVALID_PHOTO")
+            val reader = readers.next()
+            try {
+                reader.input = stream
+                if (reader.formatName.lowercase() !in setOf("jpeg", "jpg", "png") ||
+                    reader.getWidth(0) !in 1..2048 || reader.getHeight(0) !in 1..2048)
+                    throw AuthProblem(400, "INVALID_PHOTO")
+                if (reader.read(0) == null) throw AuthProblem(400, "INVALID_PHOTO")
+            } finally { reader.dispose() }
+        } } catch (e: AuthProblem) { throw e } catch (_: Exception) { throw AuthProblem(400,"INVALID_PHOTO") }
+        return bytes
+    }
+
+    private fun savePhoto(db: Connection, id: UUID, bytes: ByteArray) {
+        db.prepareStatement("INSERT INTO account_photo_bytes(user_id,content) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET content=excluded.content,updated_at=now()").use {
+            it.setObject(1,id); it.setBytes(2,bytes); it.executeUpdate()
+        }
+    }
+
+    fun updatePhoto(id: UUID, body: PhotoBody) {
+        val bytes = decodePhoto(body.photoBase64)
+        transaction { savePhoto(it,id,bytes) }
+    }
+
+    fun requestPeople(actor: pe.nonno.backend.requests.Actor, requestId: UUID): List<RequestPersonPhoto> = connect().use { db ->
+        db.prepareStatement("""SELECT r.owner_id,r.volunteer_id FROM requests r WHERE r.id=? AND
+            (r.owner_id=? OR r.volunteer_id=? OR (?='VOLUNTEER' AND r.status='PENDIENTE'))""").use { statement ->
+            statement.setObject(1, requestId); statement.setObject(2, actor.id)
+            statement.setObject(3, actor.id); statement.setString(4, actor.role.name)
+            statement.executeQuery().use { rows ->
+                if (!rows.next()) throw AuthProblem(404, "REQUEST_NOT_FOUND")
+                val people = listOfNotNull(rows.getObject(1, UUID::class.java), rows.getObject(2, UUID::class.java))
+                people.mapNotNull { person ->
+                    db.prepareStatement("SELECT u.display_name,u.role,p.content FROM users u LEFT JOIN account_photo_bytes p ON p.user_id=u.id WHERE u.id=? AND u.status='ACTIVE'").use { query ->
+                        query.setObject(1, person)
+                        query.executeQuery().use { photo ->
+                            if (!photo.next()) null else RequestPersonPhoto(person, photo.getString(1), photo.getString(2),
+                                photo.getBytes(3)?.let { Base64.getEncoder().encodeToString(it) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun photo(id: UUID): PhotoBody = connect().use { db ->
+        db.prepareStatement("SELECT content FROM account_photo_bytes WHERE user_id=?").use {
+            it.setObject(1,id)
+            it.executeQuery().use { r ->
+                if (!r.next()) throw AuthProblem(404,"PHOTO_NOT_FOUND")
+                PhotoBody(Base64.getEncoder().encodeToString(r.getBytes(1)))
+            }
         }
     }
 
@@ -297,7 +367,7 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
     }
 
     fun logout(session: String) {
-        connect().use { db ->
+        transaction { db ->
             db.prepareStatement(
                     "UPDATE auth_sessions SET revoked_at=now() WHERE id=? AND revoked_at IS NULL",
                 )
@@ -305,6 +375,12 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
                     it.setObject(1, UUID.fromString(session))
                     it.executeUpdate()
                 }
+            db.prepareStatement(
+                "UPDATE notification_devices SET revoked_at=now() WHERE session_id=? AND revoked_at IS NULL",
+            ).use {
+                it.setObject(1, UUID.fromString(session))
+                it.executeUpdate()
+            }
         }
     }
 
@@ -376,6 +452,22 @@ fun Route.identityRoutes(service: IdentityService) {
         call.respond(withContext(Dispatchers.IO) { service.refresh(body) })
     }
     authenticate("nonno-jwt") {
+        get("/v1/requests/{id}/people") {
+            val actor = call.actor()
+            val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                ?: throw AuthProblem(400, "INVALID_ID")
+            call.respond(withContext(Dispatchers.IO) { service.requestPeople(actor, id) })
+        }
+        get("/v1/me/photo") {
+            val id = call.actor().id
+            call.respond(withContext(Dispatchers.IO) { service.photo(id) })
+        }
+        put("/v1/me/photo") {
+            val id = call.actor().id
+            val body = call.receive<PhotoBody>()
+            withContext(Dispatchers.IO) { service.updatePhoto(id,body) }
+            call.respond(HttpStatusCode.NoContent)
+        }
         get("/v1/me") { call.respond(withContext(Dispatchers.IO) { service.me(call.actor().id) }) }
         patch("/v1/me") {
             val body = call.receive<ProfileUpdate>()

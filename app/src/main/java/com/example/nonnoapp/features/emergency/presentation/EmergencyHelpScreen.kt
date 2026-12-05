@@ -84,11 +84,7 @@ internal fun EmergencyPreparationPanel(
             Text(if (checking) "Comprobando…" else "Comprobar configuración")
         }
         checkMessage?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            com.example.nonnoapp.core.ui.components.SystemNotice(it)
         }
         Text(
             "Esta comprobación no envía SMS. El envío real necesita señal y saldo o plan.",

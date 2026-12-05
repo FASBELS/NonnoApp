@@ -1,5 +1,7 @@
 package com.example.nonnoapp.features.volunteer.presentation
 
+import androidx.compose.material3.OutlinedButton
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,7 +78,7 @@ fun LocationPickerDialog(
     homeLayout: Boolean = false,
     backdrop: @Composable () -> Unit = {},
     cancelButton: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
-        TextButton(onClick = onClick) { Text("Cancelar") }
+        TextButton(onClick = onClick, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
     },
     onLocationRequest: () -> Unit = {},
 ) {
@@ -158,11 +160,11 @@ fun LocationPickerDialog(
                 val scroll = if (homeLayout) Modifier.verticalScroll(rememberScrollState()) else Modifier
                 Column(
                     Modifier.fillMaxSize().then(scroll),
-                    verticalArrangement = Arrangement.spacedBy(if (homeLayout) 6.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(
                         Modifier.padding(horizontal = 16.dp, vertical = if (homeLayout) 6.dp else 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (homeLayout) 8.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (homeLayout) {
                             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -225,10 +227,10 @@ fun LocationPickerDialog(
                     }
                     if (results.isNotEmpty())
                         LazyColumn(
-                            Modifier.fillMaxWidth().heightIn(max = 120.dp).padding(horizontal = 16.dp),
+                            Modifier.fillMaxWidth().heightIn(max = 210.dp).padding(horizontal = 16.dp),
                         ) {
                             items(results) { result ->
-                                TextButton(
+                                OutlinedButton(
                                     onClick = {
                                         centerOn(result.point)
                                         results = emptyList()
@@ -238,7 +240,7 @@ fun LocationPickerDialog(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(result.name)
+                                    Text(result.name, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }

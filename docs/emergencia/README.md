@@ -30,7 +30,6 @@ Los servicios oficiales abren el marcador para confirmar la llamada. El operador
 
 Flyway aplica las migraciones V9 y V10. El backend almacena los DNI como claves HMAC, los vínculos verificados, el contacto principal, la configuración y los acuses. Las copias de cada migración deben permanecer idénticas.
 
-Configurar `NONNO_EMERGENCY_KEY` con una clave persistente. Para verificar por SMS, usar `NONNO_TWILIO_ACCOUNT`, `NONNO_TWILIO_TOKEN` y `NONNO_TWILIO_MESSAGING_SERVICE`. Para la alarma remota se necesitan `NONNO_FCM_SERVICE_ACCOUNT` y las propiedades `nonno.firebase*` de la app.
 
 La copia local de contactos y el historial SMS están separados por cuenta. La app restaura la cuenta recordada y renueva el acceso cuando se conecta. La credencial de renovación vence a los 90 días o al revocar la sesión. Las instalaciones que conservan una sesión del sistema anterior adquieren la nueva credencial al iniciar sesión con el backend actualizado.
 
@@ -49,3 +48,5 @@ Las pruebas Android cubren la sesión guardada, el motor SMS con una SIM simulad
 Para la prueba de la interfaz con backend local, usar un usuario Android de pruebas con SMS denegado y cuentas de prueba ya vinculadas. Designar al voluntario como principal, guardar mensaje y domicilio, y mantener FCM deshabilitado en ese backend para comprobar el respaldo. La clase `EmergencyNavigationTest` recibe el correo del adulto mayor en `emergencyQaElder`, el correo del voluntario en `emergencyQaVolunteer` y su contraseña de prueba común en `emergencyQaPassword` como argumentos de instrumentación. El caso de voluntario usa un adulto mayor de prueba llamado `QA elder`.
 
 La APK queda en `app/build/outputs/apk/debug/app-debug.apk`. La prueba completa requiere dos Android con NONNO instalado, un backend de pruebas con FCM y un servicio SMS habilitado. Probar recepción con la pantalla bloqueada, sin internet en cada equipo y con los permisos denegados. Registrar los resultados físicos en la [matriz de dispositivos](MATRIZ_DISPOSITIVOS.md).
+
+La alarma remota usa Firebase Cloud Messaging HTTP v1: configura NONNO_FCM_SERVICE_ACCOUNT y las propiedades nonno.firebase* de Android. Mantén estable NONNO_EMERGENCY_KEY. El código de vinculación se consulta dentro de Personas de confianza.

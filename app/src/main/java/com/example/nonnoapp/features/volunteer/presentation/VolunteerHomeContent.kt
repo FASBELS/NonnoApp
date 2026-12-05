@@ -1,5 +1,12 @@
 package com.example.nonnoapp.features.volunteer.presentation
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,9 +60,16 @@ internal fun VolunteerHomeContent(
     onExplore: () -> Unit,
     onTasks: () -> Unit,
     onProfile: () -> Unit = {},
+    onAlerts: () -> Unit = {},
+    hasPendingAlerts: Boolean = false,
+    alertMarkers: List<com.example.nonnoapp.core.maps.MapMarker> = emptyList(),
+    onAlertMarker: (String) -> Unit = {},
     displayName: String = "Voluntario",
+    tabRequest: Int = 0,
+    tasksRequested: Boolean = false,
 ) {
     var listOpen by rememberSaveable { mutableStateOf(false) }
+    var handledTabRequest by rememberSaveable { mutableIntStateOf(0) }
     var mappedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
     var sheetRequestId by rememberSaveable { mutableStateOf<String?>(null) }
     val sheetState =
@@ -65,12 +79,20 @@ internal fun VolunteerHomeContent(
         )
     val sheetListState = rememberLazyListState()
     val selected = state.selected
+    LaunchedEffect(tabRequest) {
+        if (tabRequest > handledTabRequest) {
+            handledTabRequest = tabRequest
+            listOpen = tasksRequested
+            mappedRequestId = null
+            sheetRequestId = null
+        }
+    }
     if (selected != null && mappedRequestId == selected.id) {
         val closeMap = { mappedRequestId = null }
         BackHandler(onBack = closeMap)
         Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                TextButton(onClick = closeMap) { Text("← Volver al detalle") }
+                com.example.nonnoapp.core.ui.components.BackButton(closeMap)
             }
             MapSurface(
                 content =
@@ -95,6 +117,7 @@ internal fun VolunteerHomeContent(
                     listOpen = true
                     onTasks()
                 },
+                onAlerts = onAlerts,
             )
         }
         return
@@ -130,6 +153,7 @@ internal fun VolunteerHomeContent(
                 onExplore()
             },
             onTasks = onTasks,
+            onAlerts = onAlerts,
         )
         return
     }
@@ -153,7 +177,8 @@ internal fun VolunteerHomeContent(
                 containerColor = colors.background,
                 sheetContent = {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.97f),
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.97f)
+                            .testTag("volunteer_help_surface"),
                         state = sheetListState,
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -166,22 +191,8 @@ internal fun VolunteerHomeContent(
                                 color = colors.onSurfaceVariant,
                             )
                             if (state.busy)
-                                LinearProgressIndicator(
-                                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                                )
-                            state.error?.let {
-                                Surface(
-                                    color = colors.errorContainer,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                ) {
-                                    Text(
-                                        it,
-                                        Modifier.padding(12.dp),
-                                        color = colors.onErrorContainer,
-                                    )
-                                }
-                            }
+                                androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
+                            com.example.nonnoapp.core.ui.components.SystemNotice(state.error)
                         }
                         if (state.error != null && !state.busy)
                             item {
@@ -201,6 +212,8 @@ internal fun VolunteerHomeContent(
                             item {
                                 Text(
                                     "No hay solicitudes en esta zona. Prueba otra ubicación o cambia los filtros.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant,
                                 )
                             }
                         items(state.items, key = { it.id }) { request ->
@@ -212,7 +225,7 @@ internal fun VolunteerHomeContent(
                     }
                 },
             ) {
-                Column(Modifier.fillMaxSize().padding(bottom = peekHeight)) {
+                Column(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxWidth()
                             .heightIn(max = maxHeaderHeight)
@@ -268,6 +281,7 @@ internal fun VolunteerHomeContent(
                                 Text("›", fontSize = 28.sp, color = colors.onSurfaceVariant)
                             }
                         }
+                        Spacer(Modifier.height(18.dp))
                     }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         val currentPoint = myLocation?.toMapPoint()
@@ -275,7 +289,7 @@ internal fun VolunteerHomeContent(
                             content =
                                 MapContent(
                                     center.toMapCamera(),
-                                    visible.map { it.toMapMarker() },
+                                    visible.map { it.toMapMarker() } + alertMarkers,
                                     currentPoint,
                                     searchCenter =
                                         state.area?.toMapPoint()?.takeUnless { it == currentPoint },
@@ -284,7 +298,8 @@ internal fun VolunteerHomeContent(
                             events =
                                 MapEvents(
                                     onMarkerClick = { id ->
-                                        if (!state.busy)
+                                        if (id.startsWith("emergency:")) onAlertMarker(id.removePrefix("emergency:"))
+                                        else if (!state.busy)
                                             visible
                                                 .firstOrNull { it.id == id }
                                                 ?.let { request ->
@@ -322,6 +337,7 @@ internal fun VolunteerHomeContent(
                 listOpen = true
                 onTasks()
             },
+            onAlerts = onAlerts,
         )
     }
 }
@@ -348,6 +364,7 @@ internal fun RequestCard(
         colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
+        com.example.nonnoapp.core.ui.components.RequestPeoplePhotos(request.id, request.status, Modifier.padding(16.dp))
         Row(
             Modifier.padding(16.dp).heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -355,11 +372,11 @@ internal fun RequestCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = categoryBackground,
+                color = androidx.compose.ui.graphics.Color(com.example.nonnoapp.core.maps.categoryStyle(request.category).second).copy(alpha = .12f),
                 modifier = Modifier.size(46.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(HeartGlyph, null, tint = categoryInk)
+                    Icon(androidx.compose.ui.res.painterResource(com.example.nonnoapp.core.maps.categoryStyle(request.category).first), null, tint = androidx.compose.ui.graphics.Color(com.example.nonnoapp.core.maps.categoryStyle(request.category).second))
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -412,6 +429,7 @@ internal fun RequestDetails(
             else -> colors.primaryContainer to colors.onPrimaryContainer
         }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.example.nonnoapp.core.ui.components.RequestPeoplePhotos(request.id, request.status)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -493,7 +511,7 @@ internal fun RequestDetails(
             ) {
                 Text("Quiero ayudar", fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
                 Text("Ahora no, ocultar para mí")
             }
         }
@@ -583,21 +601,62 @@ private val HeartGlyph =
         close()
     }
 
+private val AlertsGlyph =
+    glyph("Mis alertas") {
+        moveTo(12f, 22f)
+        curveTo(13.1f, 22f, 14f, 21.1f, 14f, 20f)
+        lineTo(10f, 20f)
+        curveTo(10f, 21.1f, 10.9f, 22f, 12f, 22f)
+        close()
+        moveTo(18f, 16f)
+        lineTo(18f, 11f)
+        curveTo(18f, 7.93f, 16.36f, 5.36f, 13.5f, 4.68f)
+        lineTo(13.5f, 4f)
+        curveTo(13.5f, 3.17f, 12.83f, 2.5f, 12f, 2.5f)
+        curveTo(11.17f, 2.5f, 10.5f, 3.17f, 10.5f, 4f)
+        lineTo(10.5f, 4.68f)
+        curveTo(7.64f, 5.36f, 6f, 7.92f, 6f, 11f)
+        lineTo(6f, 16f)
+        lineTo(4f, 18f)
+        lineTo(20f, 18f)
+        close()
+    }
+
 @Composable
-internal fun VolunteerBottomNavigation(
+fun VolunteerBottomNavigation(
     assigned: Boolean,
     busy: Boolean,
     onExplore: () -> Unit,
     onTasks: () -> Unit,
+    onAlerts: () -> Unit,
+    alertsSelected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().drawBehind {
+        val height = 10.dp.toPx()
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = 0.18f)),
+                startY = 0f, endY = height,
+            ),
+            topLeft = Offset.Zero,
+            size = Size(size.width, size.height),
+            cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+        )
+    }.padding(top = 10.dp)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("volunteer_navigation_surface"),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = colors.surface,
+        shadowElevation = 0.dp,
+    ) {
     NavigationBar(
-        containerColor = colors.surface,
+        containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets(0),
     ) {
         NavigationBarItem(
-            selected = !assigned,
+            selected = !assigned && !alertsSelected,
             onClick = { if (!busy) onExplore() },
             enabled = !busy,
             icon = { Icon(MapGlyph, null) },
@@ -610,7 +669,7 @@ internal fun VolunteerBottomNavigation(
                 ),
         )
         NavigationBarItem(
-            selected = assigned,
+            selected = assigned && !alertsSelected,
             onClick = { if (!busy) onTasks() },
             enabled = !busy,
             icon = { Icon(TasksGlyph, null) },
@@ -622,5 +681,21 @@ internal fun VolunteerBottomNavigation(
                     selectedTextColor = colors.primary,
                 ),
         )
+        NavigationBarItem(
+            selected = alertsSelected,
+            onClick = { if (!busy) onAlerts() },
+            enabled = !busy,
+            icon = { Icon(AlertsGlyph, null) },
+            label = { Text("Mis alertas") },
+            colors = NavigationBarItemDefaults.colors(
+                indicatorColor = colors.errorContainer,
+                unselectedIconColor = colors.onSurfaceVariant,
+                unselectedTextColor = colors.onSurfaceVariant,
+                selectedIconColor = colors.error,
+                selectedTextColor = colors.error,
+            ),
+        )
+    }
+    }
     }
 }

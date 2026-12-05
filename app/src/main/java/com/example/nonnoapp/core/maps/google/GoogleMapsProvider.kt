@@ -32,6 +32,7 @@ import com.example.nonnoapp.core.maps.MapPoint
 import com.example.nonnoapp.core.maps.MapProvider
 import com.example.nonnoapp.core.maps.currentLocationDot
 import com.example.nonnoapp.core.maps.requestMarkerBadge
+import com.example.nonnoapp.core.maps.emergencyMarkerBadge
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -198,20 +199,19 @@ object GoogleMapsProvider : MapProvider {
                         .strokeWidth(2 * density),
                 )
             }
-            val badges =
-                content.markers
-                    .map { it.title }
-                    .distinct()
-                    .associateWith { title ->
-                        BitmapDescriptorFactory.fromBitmap(requestMarkerBadge(title, density))
-                    }
+            val badges = content.markers.distinctBy { it.title to it.urgent }
+                .associate { marker ->
+                    (marker.title to marker.urgent) to BitmapDescriptorFactory.fromBitmap(
+                        if (marker.urgent) emergencyMarkerBadge(density) else requestMarkerBadge(context, marker.title, density),
+                    )
+                }
             for (marker in content.markers) {
                 loaded
                     .addMarker(
                         MarkerOptions()
                             .position(marker.point.toLatLng())
-                            .title(marker.title)
-                            .icon(badges.getValue(marker.title))
+
+                            .icon(badges.getValue(marker.title to marker.urgent))
                             .anchor(0.5f, 1f),
                     )
                     ?.tag = marker.id

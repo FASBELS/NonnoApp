@@ -25,8 +25,22 @@ import com.example.nonnoapp.core.maps.maplibre.MapLibreMapProvider
 import com.example.nonnoapp.core.ui.theme.NonnoAppTheme
 
 class MainActivity : ComponentActivity() {
+    private fun openEmergency(source: android.content.Intent) {
+        val app = application as NonnoApplication
+        val user = app.sessions.remembered()?.user ?: return
+        if (user.role != "VOLUNTEER" || source.getStringExtra("emergency_owner") != user.id) return
+        val id = source.getStringExtra("emergency_alert") ?: return
+        com.example.nonnoapp.features.emergency.data.ReceivedAlerts(app, user.id).requestOpen(id)
+        app.pushChanges.tryEmit("emergency:$id")
+    }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openEmergency(intent)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openEmergency(intent)
         enableEdgeToEdge(
             statusBarStyle =
                 SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
@@ -41,7 +55,7 @@ class MainActivity : ComponentActivity() {
                     val snackbarHostState = remember { SnackbarHostState() }
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
-                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        snackbarHost = { com.example.nonnoapp.core.ui.components.SystemNoticeHost(hostState = snackbarHostState) },
                         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
                     ) { innerPadding ->
                         AppNavigation(

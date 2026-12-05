@@ -45,3 +45,8 @@ tasks.register<JavaExec>("verifyEmergency") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("pe.nonno.backend.emergency.EmergencyIntegrationCheck")
 }
+
+tasks.test {
+    // Integration checks are executable via verifyEmergency, not JUnit test classes.
+    failOnNoDiscoveredTests = false
+}

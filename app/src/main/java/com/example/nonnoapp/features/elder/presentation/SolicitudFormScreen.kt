@@ -80,6 +80,7 @@ internal fun SolicitudFormScreen(
                     modifier = Modifier.semantics { heading() },
                 )
             }
+            item { Text("Si nadie acepta tu solicitud en 2 horas, se cancelará automáticamente y recibirás un aviso.") }
             item {
                 Card(
                     Modifier.fillMaxWidth(),
@@ -336,7 +337,7 @@ internal fun SolicitudFormScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (localizando) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (localizando) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
                 if (ui.grabando) {
                     Button(
                         onClick = onCancelar,
@@ -357,13 +358,9 @@ internal fun SolicitudFormScreen(
                         Text(if (ui.guardando) "Guardando…" else "Enviar solicitud")
                     }
                 }
-                TextButton(
-                    onClick = volver,
-                    enabled = !ui.guardando,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                ) {
-                    Text("Volver")
-                }
+                com.example.nonnoapp.core.ui.components.BackButton(
+                    volver, Modifier.fillMaxWidth(), enabled = !ui.guardando, label = "Volver",
+                )
             }
         }
     }

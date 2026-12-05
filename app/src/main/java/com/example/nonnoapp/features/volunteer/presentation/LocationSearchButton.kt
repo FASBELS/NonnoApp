@@ -102,7 +102,7 @@ internal fun LocationSearchButton(
         }
     }
     message?.let {
-        Text(it)
+        com.example.nonnoapp.core.ui.components.SystemNotice(it)
         if (!pickerLayout || needsSettings) {
             TextButton(
                 onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },

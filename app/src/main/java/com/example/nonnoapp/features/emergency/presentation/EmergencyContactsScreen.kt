@@ -107,6 +107,8 @@ internal fun EmergencyContactsScreen(
         }
     }
 
+    val smsContext = androidx.compose.ui.platform.LocalContext.current
+    var smsError by remember { mutableStateOf<String?>(null) }
     val totalUniqueRecipients =
         remember(contacts, groups) {
             selectedEmergencyRecipients(contacts, groups).size
@@ -116,6 +118,25 @@ internal fun EmergencyContactsScreen(
         EmergencyTopBar(if (selectedTab == 0) "Personas de confianza" else "Grupos de aviso", onBack)
 
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+            Button(
+                enabled = totalUniqueRecipients > 0,
+                onClick = {
+                    val recipients = selectedEmergencyRecipients(contacts,groups)
+                    try {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO,
+                            android.net.Uri.parse("smsto:" + recipients.joinToString(";") { it.telefono }))
+                        intent.putExtra("sms_body","Soy tu contacto de confianza en NONNO. Necesito tu ayuda. Por favor, comunícate conmigo.")
+                        smsContext.startActivity(intent)
+                        smsError=null
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        smsError="Este teléfono no tiene una app para enviar SMS."
+                    }
+                },
+                modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),
+            ) { Text("Preparar SMS para mi grupo") }
+            Text("Revisa el mensaje y pulsa Enviar en tu app de mensajes. Tu operador puede cobrar por cada destinatario.",style=MaterialTheme.typography.bodyMedium)
+            smsError?.let { com.example.nonnoapp.core.ui.components.SystemNotice(it) }
+
             Text(
                 if (totalUniqueRecipients > 0)
                     "${if (totalUniqueRecipients == 1) "Recibirá" else "Recibirán"} tu mensaje: ${selectedEmergencyRecipients(contacts, groups).joinToString { it.nombre }}"
@@ -441,8 +462,8 @@ private fun ContactCard(
                 TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Text("Editar", fontSize = 16.sp, color = EmergencyTextSecondary)
                 }
-                TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f)) {
-                    Text("Eliminar", fontSize = 16.sp, color = EmergencyRed)
+                TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f), colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) {
+                    Text("Eliminar", fontSize = 16.sp)
                 }
             }
         }
@@ -464,13 +485,13 @@ private fun ContactCard(
                         onDelete()
                         showDeleteConfirm = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
+                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                 ) {
                     Text("Eliminar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancelar") }
+                TextButton(onClick = { showDeleteConfirm = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
             },
         )
     }
@@ -558,8 +579,8 @@ private fun GroupCard(
                 TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Text("Editar grupo", fontSize = 16.sp, color = EmergencyTextSecondary)
                 }
-                TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f)) {
-                    Text("Eliminar grupo", fontSize = 16.sp, color = EmergencyRed)
+                TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f), colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) {
+                    Text("Eliminar grupo", fontSize = 16.sp)
                 }
             }
         }
@@ -581,13 +602,13 @@ private fun GroupCard(
                         onDelete()
                         showDeleteConfirm = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
+                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                 ) {
                     Text("Eliminar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancelar") }
+                TextButton(onClick = { showDeleteConfirm = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
             },
         )
     }
@@ -690,7 +711,7 @@ private fun ContactFormDialog(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = exit, enabled = !saving, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
     )
 }
 
@@ -832,7 +853,7 @@ private fun GroupFormDialog(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = exit, enabled = !saving, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
     )
 }
 

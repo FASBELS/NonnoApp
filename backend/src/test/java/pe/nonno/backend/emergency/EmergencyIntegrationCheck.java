@@ -37,8 +37,16 @@ public final class EmergencyIntegrationCheck {
         }
     }
 
+    static String testPhoto() {
+        try {
+            var out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"jpg",out);
+            return Base64.getEncoder().encodeToString(out.toByteArray());
+        } catch(java.io.IOException e) { throw new RuntimeException(e); }
+    }
+
     static SessionBody register(IdentityService identities, Role role, String suffix, String phone) {
-        return identities.register(new Registration(role.name(), suffix, suffix + "@example.test", phone, "FakeTestPassword1123", true));
+        return identities.register(new Registration(role.name(), suffix, suffix + "@example.test", phone, "FakeTestPassword1123", true, testPhoto()));
     }
 
     public static void main(String[] args) throws Exception {
@@ -50,10 +58,22 @@ public final class EmergencyIntegrationCheck {
             .locations("classpath:db/migration")
             .load().migrate();
         String stamp = Long.toUnsignedString(System.nanoTime(), 36);
+        long numericStamp = Math.floorMod(System.nanoTime(), 10_000_000L);
+        String elderDni = String.format("1%07d", numericStamp);
+        String volunteerDni = String.format("1%07d", (numericStamp + 1) % 10_000_000L);
+        String elderPhone = String.format("9%08d", numericStamp);
+        String volunteerPhone = String.format("9%08d", (numericStamp + 1) % 100_000_000L);
+        String unrelatedPhone = String.format("9%08d", (numericStamp + 2) % 100_000_000L);
+        String wrongPhone = String.format("9%08d", (numericStamp + 3) % 100_000_000L);
         IdentityService ids = new IdentityService(CONNECT, new JwtSettings("nonno-test", "nonno-app", SECRET));
-        SessionBody elderSession = register(ids, Role.ELDER, "elder-" + stamp, "900000101");
+        SessionBody elderSession = register(ids, Role.ELDER, "elder-" + stamp, elderPhone);
         SessionBody volunteerSession = register(ids, Role.VOLUNTEER, "volunteer-" + stamp, "");
-        SessionBody unrelatedSession = register(ids, Role.VOLUNTEER, "unrelated-" + stamp, "900000103");
+        SessionBody unrelatedSession = register(ids, Role.VOLUNTEER, "unrelated-" + stamp, unrelatedPhone);
+        check(ids.photo(elderSession.getUser().getId()).getPhotoBase64().equals(testPhoto()), "registration stores photo bytes in PostgreSQL");
+        ids.updatePhoto(elderSession.getUser().getId(), new PhotoBody(testPhoto()));
+        rejects(400, () -> ids.updatePhoto(elderSession.getUser().getId(),new PhotoBody("invalid")), "invalid photo rejected");
+        check(ids.photo(elderSession.getUser().getId()).getPhotoBase64().equals(testPhoto()), "invalid update preserves previous photo");
+        rejects(400, () -> ids.register(new Registration("ELDER","Missing photo","missing-"+stamp+"@example.test","","FakeTestPassword1123",true,null)), "new registration requires photo");
         Actor elder = new Actor(elderSession.getUser().getId(), Role.ELDER);
         Actor volunteer = new Actor(volunteerSession.getUser().getId(), Role.VOLUNTEER);
         Actor unrelated = new Actor(unrelatedSession.getUser().getId(), Role.VOLUNTEER);
@@ -73,16 +93,16 @@ public final class EmergencyIntegrationCheck {
             return 200;
         });
         EmergencyService service = new EmergencyService(CONNECT, SECRET, notifications);
-        service.registerIdentity(elder, new EmergencyIdentity("99000101", ""));
-        service.registerIdentity(volunteer, new EmergencyIdentity("99000102", "900000102"));
+        service.registerIdentity(elder, new EmergencyIdentity(elderDni, ""));
+        service.registerIdentity(volunteer, new EmergencyIdentity(volunteerDni, volunteerPhone));
         check(service.roster(elder).getContacts().isEmpty(), "no trusted contact before verification");
-        rejects(403, () -> service.challenge(elder, new LinkRequest("99000101", "99000102", "900000102")), "elder cannot request next-role link");
-        rejects(400, () -> service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000199")), "wrong account phone rejected");
-        LinkChallenge challenge = service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
+        rejects(403, () -> service.challenge(elder, new LinkRequest(elderDni, volunteerDni, volunteerPhone)), "elder cannot request next-role link");
+        rejects(400, () -> service.challenge(volunteer, new LinkRequest(elderDni, volunteerDni, wrongPhone)), "wrong account phone rejected");
+        LinkChallenge challenge = service.challenge(volunteer, new LinkRequest(elderDni, volunteerDni, volunteerPhone));
         check(lastSms.get() == null, "contact request does not send SMS");
         check(service.roster(elder).getPending().getFirst().getId().equals(challenge.getId()), "elder can retrieve pending request without notification");
         check(service.roster(volunteer).getPending().getFirst().getId().equals(challenge.getId()), "volunteer can resume pending request");
-        check(service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102")).getId().equals(challenge.getId()), "repeat request reuses existing challenge");
+        check(service.challenge(volunteer, new LinkRequest(elderDni, volunteerDni, volunteerPhone)).getId().equals(challenge.getId()), "repeat request reuses existing challenge");
         rejects(403, () -> service.reveal(volunteer, challenge.getId()), "volunteer cannot reveal code");
         rejects(400, () -> service.verify(volunteer, new LinkCode(challenge.getId(), "000000")), "code cannot be redeemed before elder reveals it");
         String code = service.reveal(elder, challenge.getId()).getCode();
@@ -100,7 +120,7 @@ public final class EmergencyIntegrationCheck {
         rejects(400, () -> service.verify(volunteer, new LinkCode(challenge.getId(), incorrect)), "wrong verification code rejected");
         service.verify(volunteer, new LinkCode(challenge.getId(), code));
         rejects(400, () -> service.verify(volunteer, new LinkCode(challenge.getId(), code)), "used verification code rejected");
-        check(service.roster(elder).getContacts().getFirst().getPhone().equals("+51900000102"), "elder roster includes synced fallback phone");
+        check(service.roster(elder).getContacts().getFirst().getPhone().equals("+51" + volunteerPhone), "elder roster includes synced fallback phone");
         check(service.roster(volunteer).getContacts().getFirst().getPhone() == null, "volunteer roster does not expose elder phone");
         service.saveSettings(elder, new EmergencySettings("  Necesito ayuda.  ", "  Referencia de prueba  "));
         check(service.roster(elder).getSettings().getMessage().equals("Necesito ayuda."),
@@ -116,12 +136,21 @@ public final class EmergencyIntegrationCheck {
 
         String deviceToken = "simulated-device-token-123";
         notifications.register(volunteer.getId(), deviceToken);
+        notifications.register(elder.getId(), "simulated-elder-device-token-123");
         notifications.register(unrelated.getId(), "unrelated-device-token-123");
         UUID alert = UUID.randomUUID();
-        check(service.activate(elder, alert).getRecipients() == 1, "online alert targets verified volunteers");
-        check(service.activate(elder, alert).getRecipients() == 1, "same alert is idempotent");
-        rejects(429, () -> service.activate(elder, UUID.randomUUID()), "independent duplicate alert throttled");
-        rejects(403, () -> service.activate(volunteer, UUID.randomUUID()), "volunteer cannot send elder alert");
+        check(service.activate(elder, alert, -12.0464, -77.0428).getRecipients() == 1, "online alert targets verified volunteers");
+        check(service.sentAlerts(elder).stream().anyMatch(row -> row.getId().equals(alert)), "elder can retrieve sent alerts in requests");
+        rejects(403, () -> service.sentAlerts(volunteer), "volunteer cannot read elder sent alerts");
+        check(service.inbox(volunteer).stream().anyMatch(row -> row.getId().equals(alert)), "linked volunteer retrieves alert without a radius or location filter");
+        var inboxAlert = service.inbox(volunteer).stream().filter(row -> row.getId().equals(alert)).findFirst().orElseThrow();
+        check(inboxAlert.getLatitude() == -12.0464 && inboxAlert.getLongitude() == -77.0428,
+            "inbox exposes the emergency location captured when the elder sent the alert");
+        check(service.inbox(unrelated).isEmpty(), "unrelated volunteer cannot read emergency details");
+        rejects(403, () -> service.inbox(elder), "elder cannot read volunteer inbox");
+        check(service.activate(elder, alert, null, null).getRecipients() == 1, "same alert is idempotent");
+        rejects(429, () -> service.activate(elder, UUID.randomUUID(), null, null), "independent duplicate alert throttled");
+        rejects(403, () -> service.activate(volunteer, UUID.randomUUID(), null, null), "volunteer cannot send elder alert");
         check(service.dispatchOne(), "persisted alert dispatched");
         check(pushes.get() == 1 && sent.getFirst().startsWith(deviceToken + "|" + alert + "|EMERGENCY:" + volunteer.getId() + ":"),
             "push addresses only linked volunteer");
@@ -132,7 +161,20 @@ public final class EmergencyIntegrationCheck {
         check(service.status(elder, alert).getReceived() == 1, "linked account acknowledges reception");
         check(service.status(elder, alert).getReceivedIds().equals(List.of(volunteer.getId())),
             "SMS fallback can exclude confirmed recipients");
+        rejects(404, () -> service.confirmOnTheWay(unrelated, alert), "unlinked volunteer cannot confirm going to an emergency");
+        service.confirmOnTheWay(volunteer, alert);
+        check(service.sentAlerts(elder).stream().filter(row -> row.getId().equals(alert))
+            .flatMap(row -> row.getContacts().stream()).anyMatch(SentAlertContact::getConfirmed),
+            "requests list reports human confirmation separately from delivery");
+        check(service.inbox(volunteer).stream().filter(row -> row.getId().equals(alert)).findFirst().orElseThrow().getConfirmed(),
+            "volunteer confirmation is persisted in the alert inbox");
+        check(sent.stream().anyMatch(item -> item.startsWith("simulated-elder-device-token-123|" + alert + "|EMERGENCY_CONFIRMED:" + elder.getId() + ":")),
+            "confirmation push tells the elder that the trusted contact is on the way");
+        int pushesAfterConfirmation = pushes.get();
+        service.confirmOnTheWay(volunteer, alert);
+        check(pushes.get() == pushesAfterConfirmation, "repeated confirmation does not send duplicate notifications");
         service.unlink(elder, volunteer.getId());
+        check(service.inbox(volunteer).isEmpty(), "unlink removes access to emergency details");
         check(service.roster(elder).getContacts().isEmpty() && service.roster(elder).getPrimaryId() == null,
             "revocation clears linked roster and primary");
         try (Connection db = CONNECT.invoke(); PreparedStatement query = db.prepareStatement(
@@ -148,7 +190,7 @@ public final class EmergencyIntegrationCheck {
             query.setObject(1, challenge.getId());
             query.executeUpdate();
         }
-        LinkChallenge limited = service.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
+        LinkChallenge limited = service.challenge(volunteer, new LinkRequest(elderDni, volunteerDni, volunteerPhone));
         String validLimitedCode = service.reveal(elder, limited.getId()).getCode();
         rejects(404, () -> service.reveal(new Actor(unrelated.getId(), Role.ELDER), limited.getId()), "another elder cannot reveal code");
         try (Connection db = CONNECT.invoke(); PreparedStatement q = db.prepareStatement("UPDATE emergency_challenges SET sent_at=now()-interval '11 minutes' WHERE id=?")) {
@@ -168,15 +210,73 @@ public final class EmergencyIntegrationCheck {
             "correct code rejected after attempt limit");
         ids.logout(JWT.decode(refreshed.getToken()).getId());
         rejects(401, () -> ids.refresh(new RefreshCredentials(elderSession.getRefreshToken())), "logout revokes refresh credential");
+        var database = LocalTestDatabase.connect();
+        var requestRepository = new PostgresRequestRepository(database);
+        var requests = new RequestService(requestRepository);
+        var pendingRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"ALIMENTOS","Necesito ayuda con alimentos",-12.0,-77.0,"",false,null)).getRequest();
+        var freshRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"SERVICIOS","Ayuda reciente de prueba",-12.0,-77.0,"",false,null)).getRequest();
+        var acceptedRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"MEDICINAS","Ayuda aceptada de prueba",-12.0,-77.0,"",false,null)).getRequest();
+        requests.accept(volunteer,acceptedRequest.getId());
+        check(ids.requestPeople(elder, acceptedRequest.getId()).size()==2,"elder sees both participants after help acceptance");
+        check(ids.requestPeople(volunteer, acceptedRequest.getId()).size()==2,"assigned volunteer sees the correct elder and volunteer");
+        check(ids.requestPeople(elder, freshRequest.getId()).getFirst().getPhotoBase64()!=null,"request participant photo comes from PostgreSQL");
+        rejects(404, () -> ids.requestPeople(unrelated,acceptedRequest.getId()),"unassigned volunteer cannot read photos of accepted help");
+        try(Connection db=CONNECT.invoke(); PreparedStatement q=db.prepareStatement("UPDATE requests SET created_at=now()-interval '3 hours', updated_at=now()-interval '3 hours' WHERE id IN (?,?)")) {
+            q.setObject(1,pendingRequest.getId()); q.setObject(2,acceptedRequest.getId()); q.executeUpdate();
+        }
+        check(requestRepository.expirePending()==1,"only old pending requests expire");
+        check(requestRepository.expirePending()==0,"expiration is idempotent");
+        check(requests.get(elder,pendingRequest.getId()).getStatus()==RequestStatus.CANCELADA,"expired request is cancelled");
+        check(requests.get(elder,freshRequest.getId()).getStatus()==RequestStatus.PENDIENTE,"recent request remains pending");
+        check(requests.get(elder,acceptedRequest.getId()).getStatus()==RequestStatus.ACEPTADA,"accepted request never expires");
+        try(Connection db=CONNECT.invoke(); PreparedStatement q=db.prepareStatement("SELECT count(*) FROM notification_jobs WHERE request_id=? AND kind IN ('NEARBY_REQUEST','REQUEST_CREATED') AND status='PENDING'")) {
+            q.setObject(1,pendingRequest.getId());
+            try(ResultSet r=q.executeQuery()) { r.next(); check(r.getInt(1)==0,"expired request cannot send a stale invitation"); }
+        }
+        try(Connection db=CONNECT.invoke(); PreparedStatement q=db.prepareStatement("SELECT count(*) FROM notification_jobs WHERE request_id=? AND kind='REQUEST_EXPIRED'")) {
+            q.setObject(1,pendingRequest.getId());
+            try(ResultSet r=q.executeQuery()) { r.next(); check(r.getInt(1)==1,"expiration enqueues one clear notification"); }
+        }
         EmergencyService disabled = new EmergencyService(CONNECT, SECRET, new NotificationService(CONNECT, SECRET, null));
-        rejects(503, () -> disabled.activate(elder, UUID.randomUUID()), "disabled push returns fallback signal");
+        rejects(503, () -> disabled.activate(elder, UUID.randomUUID(), null, null), "disabled push returns fallback signal");
         try (Connection db = CONNECT.invoke(); Statement q = db.createStatement()) {
             q.executeUpdate("UPDATE emergency_challenges SET created_at=now()-interval '2 minutes'");
         }
-        LinkChallenge withoutPush = disabled.challenge(volunteer, new LinkRequest("99000101", "99000102", "900000102"));
+        LinkChallenge withoutPush = disabled.challenge(volunteer, new LinkRequest(elderDni, volunteerDni, volunteerPhone));
         check(disabled.roster(elder).getPending().stream().anyMatch(x -> x.getId().equals(withoutPush.getId())), "pending request works without Firebase configuration");
         disabled.reject(elder, withoutPush.getId());
         rejects(404, () -> disabled.reveal(elder, withoutPush.getId()), "rejected request cannot expose code");
         rejects(400, () -> disabled.verify(volunteer, new LinkCode(withoutPush.getId(), "000000")), "rejected request cannot link accounts");
+        SessionBody phoneA = register(ids, Role.ELDER, "push-owner-" + stamp, "");
+        SessionBody phoneB = ids.login(new Credentials(phoneA.getUser().getEmail(), "FakeTestPassword1123"));
+        UUID sessionA = UUID.fromString(JWT.decode(phoneA.getToken()).getId());
+        UUID sessionB = UUID.fromString(JWT.decode(phoneB.getToken()).getId());
+        String deviceA = "session-phone-a-" + stamp;
+        String deviceB = "session-phone-b-" + stamp;
+        List<String> sessionDeliveries = new ArrayList<>();
+        NotificationService scopedPush = new NotificationService(CONNECT, SECRET, (token,id,kind) -> { sessionDeliveries.add(token); return 200; });
+        scopedPush.register(phoneA.getUser().getId(), deviceA, sessionA);
+        scopedPush.register(phoneA.getUser().getId(), deviceB, sessionB);
+        ids.logout(sessionA.toString());
+        try (Connection db = CONNECT.invoke()) {
+            scopedPush.sendContactRequest(db, phoneA.getUser().getId(), UUID.randomUUID());
+        }
+        check(!sessionDeliveries.contains(deviceA), "logged out phone no longer receives contact notifications");
+        check(sessionDeliveries.contains(deviceB), "logout preserves notifications on another active phone");
+        rejects(401, () -> scopedPush.register(phoneA.getUser().getId(), deviceA, sessionA), "revoked session cannot register device again");
+        rejects(401, () -> scopedPush.register(unrelated.getId(), deviceA, sessionB), "device cannot bind another account session");
+        scopedPush.register(phoneA.getUser().getId(), deviceA, sessionB);
+        ids.logout(sessionA.toString());
+        sessionDeliveries.clear();
+        try (Connection db = CONNECT.invoke()) {
+            scopedPush.sendEmergency(db, phoneA.getUser().getId(), UUID.randomUUID(), "QA elder");
+        }
+        check(sessionDeliveries.contains(deviceA) && sessionDeliveries.contains(deviceB), "new device session survives repeated logout of its previous session");
+        scopedPush.revoke(phoneA.getUser().getId(), sessionB);
+        sessionDeliveries.clear();
+        try (Connection db = CONNECT.invoke()) {
+            scopedPush.sendContactRequest(db, phoneA.getUser().getId(), UUID.randomUUID());
+        }
+        check(sessionDeliveries.isEmpty(), "revoking current session devices stops its notifications");
     }
 }
