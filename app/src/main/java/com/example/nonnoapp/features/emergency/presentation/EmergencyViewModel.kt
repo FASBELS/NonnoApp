@@ -6,7 +6,6 @@ import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.data.OnlineAlertResult
 import com.example.nonnoapp.features.emergency.data.EmergencySettings
 import com.example.nonnoapp.features.emergency.data.TrustedContacts
-import com.example.nonnoapp.features.emergency.domain.AlertaLocal
 import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
 import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
 import com.example.nonnoapp.features.emergency.domain.EstadoAlerta
@@ -30,7 +29,6 @@ data class EmergencyUiState(
     val groups: List<GrupoContacto> = emptyList(),
     val primaryContact: ContactoEmergencia? = null,
     val configuration: ConfiguracionAlerta? = null,
-    val history: List<AlertaLocal> = emptyList(),
     val alertState: EstadoAlerta = EstadoAlerta(),
     val lineState: EstadoLineas = EstadoLineas(),
     val feedback: String? = null,
@@ -50,7 +48,6 @@ enum class EmergencySection {
     CONTACTS,
     ADD_CONTACT,
     CONFIG,
-    HISTORY,
     ALERT_DETAIL,
     HELP,
     SERVICES,
@@ -189,14 +186,12 @@ class EmergencyViewModel(
                 repo.groups,
                 repo.primaryContact,
                 repo.configuration,
-                repo.history,
-            ) { contacts, groups, primary, config, history ->
+            ) { contacts, groups, primary, config ->
                 EmergencyUiState(
                     contacts = contacts,
                     groups = groups,
                     primaryContact = primary,
                     configuration = config,
-                    history = history,
                     isLoaded = true,
                     officialNumbers = callHelper.officialNumbers,
                 )
