@@ -96,7 +96,7 @@ fun AdultoMayorRoute(
         localizando = true
         ubicacionJob = scope.launch {
             try {
-                val lugar = UbicacionApoyo(context).obtener()
+                val lugar = UbicacionApoyo(context).obtenerParaSolicitud()
                 val actual = viewModel.ui.value.formulario
                 if (viewModel.borradorId == borrador && actual.consentimiento && !actual.enCasa) {
                     if (lugar == null) {
