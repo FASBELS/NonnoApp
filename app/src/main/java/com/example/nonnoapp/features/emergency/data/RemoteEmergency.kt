@@ -52,11 +52,6 @@ data class EmergencySettings(val message: String, val address: String) {
 @Keep
 private data class RemoteStatus(val recipients: Int, val received: Int, val receivedIds: List<String>?)
 @Keep
-data class SentAlertContact(val name: String, val received: Boolean, val confirmed: Boolean)
-@Keep
-data class SentEmergencyAlert(val id: String, val time: Long, val contacts: List<SentAlertContact>)
-
-@Keep
 private data class RemoteChallenge(val id: String)
 
 sealed interface OnlineAlertResult {
@@ -159,9 +154,6 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     }
     suspend fun confirmOnTheWay(id: String) {
         request("POST", "/alerts/${UUID.fromString(id)}/confirm")
-    }
-    suspend fun sentAlerts(): List<SentEmergencyAlert> = withContext(Dispatchers.IO) {
-        gson.fromJson(request("GET", "/sent-alerts"), Array<SentEmergencyAlert>::class.java).toList()
     }
     suspend fun refreshInbox(): List<ReceivedAlert> {
         val incoming = gson.fromJson(request("GET", "/inbox"), Array<ReceivedAlert>::class.java).toList()

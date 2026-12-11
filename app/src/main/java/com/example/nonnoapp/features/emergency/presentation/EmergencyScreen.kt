@@ -342,13 +342,6 @@ fun EmergencyScreen(
                                     )
                                 }
 
-                            EmergencySection.HISTORY ->
-                                EmergencyHistoryScreen(
-                                    history = state.history,
-                                    onRetry = { viewModel.retryFailed(it) },
-                                    onBack = ::goBack,
-                                )
-
                             EmergencySection.HELP ->
                                 EmergencyHelpScreen(
                                     state = state,

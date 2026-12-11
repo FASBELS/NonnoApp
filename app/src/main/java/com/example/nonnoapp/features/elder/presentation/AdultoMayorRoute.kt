@@ -667,7 +667,6 @@ private fun AgendaScreen(
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.adulto_agenda_ayuda))
         }
-        item { com.example.nonnoapp.features.emergency.presentation.SentAlertsSummary() }
         item {
             Surface(color = Color(0xFFEAF3FC), shape = RoundedCornerShape(18.dp)) {
                 Row(

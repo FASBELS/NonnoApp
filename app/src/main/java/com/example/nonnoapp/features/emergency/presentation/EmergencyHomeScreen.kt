@@ -127,7 +127,7 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-        state.alertState.alerta?.let { alert ->
+        state.alertState.alerta?.takeIf { it.enProceso }?.let { alert ->
             item("alert") { ActiveAlertCard(alert) { onRetry(alert.id) } }
         }
         item("trusted-contacts") {
@@ -176,18 +176,6 @@ internal fun EmergencyHomeScreen(
                     EmergencyIcon(EmergencySymbol.PHONE, tint = EmergencyBlue)
                     Spacer(Modifier.width(10.dp))
                     Text("Servicios de emergencia")
-                }
-            }
-        }
-        item("history") {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-                TextButton(
-                    onClick = { onNavigate(EmergencySection.HISTORY) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    EmergencyIcon(EmergencySymbol.HISTORY, tint = EmergencyBlue)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Avisos anteriores")
                 }
             }
         }

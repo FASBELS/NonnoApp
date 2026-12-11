@@ -1,3 +1,9 @@
+## 2026-12-11 — Mis solicitudes sin historial de avisos de emergencia
+
+- «Mis solicitudes» muestra únicamente las solicitudes activas y su historial; se retira el bloque «Avisos a mis contactos» y su consulta periódica al servidor.
+- Se eliminan las pantallas de historial de avisos enviados y el acceso «Avisos anteriores». En Emergencia se muestra el estado SMS únicamente mientras el envío está en proceso.
+- Se conserva el envío de emergencia, sus permisos y el estado interno del transporte SMS. Este cambio no borra los registros internos del transporte ni los datos del servidor.
+
 ## 2026-12-04 — Versión 1.2.5: edición de foto de perfil sin duplicación
 
 Autor: **iT0XHL**.
