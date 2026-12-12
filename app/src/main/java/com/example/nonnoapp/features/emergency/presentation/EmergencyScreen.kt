@@ -103,7 +103,7 @@ fun EmergencyScreen(
         val origin = pendingLocationAlert
         pendingLocationAlert = null
         if (origin != null) scope.launch {
-            val location = if (grants.values.any { it } || hasLocationPermission()) UbicacionApoyo(context).obtener() else null
+            val location = if (grants.values.any { it } || hasLocationPermission()) UbicacionApoyo(context).obtenerParaEmergencia() else null
             viewModel.activateAlert(origin, location)
         }
     }
@@ -111,7 +111,7 @@ fun EmergencyScreen(
         if (!state.trusted.settings?.address.isNullOrBlank()) {
             viewModel.activateAlert(origin)
         } else if (hasLocationPermission()) {
-            scope.launch { viewModel.activateAlert(origin, UbicacionApoyo(context).obtener()) }
+            scope.launch { viewModel.activateAlert(origin, UbicacionApoyo(context).obtenerParaEmergencia()) }
         } else {
             pendingLocationAlert = origin
             alertLocationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
@@ -138,8 +138,12 @@ fun EmergencyScreen(
                 backStack = emptyList()
                 activateWithLocation(OrigenAlerta.WIDGET)
             }
-            EmergencyEntry.CALL, EmergencyEntry.SERVICES -> {
-                if (entryRequest.entry == EmergencyEntry.SERVICES) navigate(EmergencySection.SERVICES)
+            EmergencyEntry.SERVICES -> {
+                // Solo abre la lista de servicios de emergencia; no llama a nadie.
+                section = EmergencySection.SERVICES
+                backStack = emptyList()
+            }
+            EmergencyEntry.CALL -> {
                 if (callGranted) viewModel.dialPrimaryContact(direct = true)
                 else {
                     pendingCall = entryRequest.entry
@@ -224,9 +228,14 @@ fun EmergencyScreen(
         Box(modifier = modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 errorMessage?.let { message ->
-                    androidx.compose.material3.Surface(color = EmergencyRedSurface) {
+                    androidx.compose.material3.Surface(
+                        color = EmergencyRedSurface,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                    ) {
                         Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             EmergencyFormError(message)
                             androidx.compose.material3.TextButton(

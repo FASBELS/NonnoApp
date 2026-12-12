@@ -207,13 +207,16 @@ internal fun EmergencyIcon(
 
 @Composable
 internal fun EmergencyTopBar(title: String, onBack: (() -> Unit)?) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp),
+    // Título y "Volver" en la misma fila, nivelados arriba.
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).padding(top = 24.dp, bottom = 12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
         if (onBack != null) {
-            com.example.nonnoapp.core.ui.components.BackButton(onBack)
+            com.example.nonnoapp.core.ui.components.BackButton(onBack, alignEnd = false)
         }
-        Text(title, style = MaterialTheme.typography.headlineLarge)
     }
 }
 

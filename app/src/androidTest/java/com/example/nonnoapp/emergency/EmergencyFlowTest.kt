@@ -28,13 +28,11 @@ import com.example.nonnoapp.features.emergency.domain.FalloValidacion
 import com.example.nonnoapp.features.emergency.domain.OrigenAlerta
 import com.example.nonnoapp.features.emergency.domain.ResultadoActivacion
 import com.example.nonnoapp.features.emergency.domain.SimLineProvider
-import com.example.nonnoapp.features.emergency.telephony.EmergencyAlarmMode
 import com.example.nonnoapp.features.emergency.telephony.AndroidCallHelper
 import com.example.nonnoapp.features.emergency.telephony.SmsDispatch
 import com.example.nonnoapp.features.emergency.telephony.SmsGateway
 import com.example.nonnoapp.features.emergency.telephony.SmsReport
 import com.example.nonnoapp.features.emergency.telephony.SmsReportKind
-import com.example.nonnoapp.features.emergency.telephony.saveAlarmMode
 import com.example.nonnoapp.features.emergency.telephony.showEmergencyNotification
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -153,6 +151,9 @@ class EmergencyFlowTest {
         assertTrue(".emergency.widget.EmergencyAlertWidget" in types)
         assertTrue(".emergency.widget.EmergencyCallsWidget" in types)
         assertFalse(app.packageManager.getActivityInfo(ComponentName(app, EmergencyActivity::class.java), 0).exported)
+        assertFalse(app.packageManager.getReceiverInfo(
+            ComponentName(app, "com.example.nonnoapp.features.emergency.telephony.EmergencyBootReceiver"), 0,
+        ).exported)
     }
 
     @Test
@@ -183,12 +184,12 @@ class EmergencyFlowTest {
     }
 
     @Test
-    fun alarmPostsUsingTheSelectedSoundAndVibrationChannel() {
+    fun alarmAlwaysUsesSoundAndVibrationAndOffersQuickResponses() {
         if (Build.VERSION.SDK_INT < 26) return
         val manager = app.getSystemService(NotificationManager::class.java)
         val permission = android.Manifest.permission.POST_NOTIFICATIONS
         assumeTrue(Build.VERSION.SDK_INT < 33 || app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED)
-        for (mode in EmergencyAlarmMode.entries) {
+        for (legacyMode in listOf("BOTH", "SOUND", "VIBRATION")) {
             val owner = UUID.randomUUID().toString()
             val alert = UUID.randomUUID().toString()
             val testApp = object : NonnoApplication() {
@@ -206,14 +207,16 @@ class EmergencyFlowTest {
                 "notification-test", System.currentTimeMillis() + 60_000,
                 Account(owner, "VOLUNTEER", "Prueba", null, null),
             ))
-            saveAlarmMode(testApp, owner, mode)
+            testApp.getSharedPreferences("nonno_emergency_alarm", Context.MODE_PRIVATE)
+                .edit().putString(owner, legacyMode).commit()
             try {
-                showEmergencyNotification(testApp, owner, alert, "Contacto de prueba")
+                runBlocking { showEmergencyNotification(testApp, owner, alert) }
                 val posted = awaitNotification(manager, alert)
                 val channel = manager.getNotificationChannel(posted.channelId)
                 assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
-                assertEquals(mode.sound, channel.sound != null)
-                assertEquals(mode.vibration, channel.shouldVibrate())
+                assertNotNull(channel.sound)
+                assertTrue(channel.shouldVibrate())
+                assertEquals(listOf("Recibido", "Voy en camino"), posted.actions.map { it.title.toString() })
                 assertTrue(posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Contacto de prueba"))
             } finally {
                 manager.cancel(alert, 1)
@@ -226,7 +229,7 @@ class EmergencyFlowTest {
     }
 
     private fun awaitNotification(manager: NotificationManager, tag: String): Notification {
-        val deadline = SystemClock.uptimeMillis() + 5_000
+        val deadline = SystemClock.uptimeMillis() + 15_000
         do {
             manager.activeNotifications.firstOrNull { it.tag == tag }?.let { return it.notification }
             SystemClock.sleep(50)

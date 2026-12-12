@@ -143,12 +143,14 @@ fun ReceivedAlertsPanel(
     fun confirmOnTheWay(alertId: String) {
         if (alerts.none { it.id == alertId && it.isActive() }) return
         if (confirmingId != null || alerts.firstOrNull { it.id == alertId }?.confirmed == true) return
+        com.example.nonnoapp.features.emergency.telephony.silenceEmergencyAlarm(app, alertId)
         scope.launch {
             confirmingId = alertId
             try {
                 remote.confirmOnTheWay(alertId)
                 store.markConfirmed(alertId)
                 remote.updateInboxCache(store.alerts.value)
+                com.example.nonnoapp.features.emergency.telephony.showEmergencyResponseNotification(app, owner, alertId, confirmed = true)
                 syncError = "Avisamos a tu contacto que recibiste la alerta y vas en camino."
             } catch (e: CancellationException) {
                 throw e
@@ -178,7 +180,7 @@ fun ReceivedAlertsPanel(
             alerts = alerts, contacts = contacts.contacts, activeAlert = activeAlert,
             modifier = modifier,
             onBack = onCloseWindow,
-            onOpen = { selected = it; store.markPresented(it) }, onConfirm = ::confirmOnTheWay,
+            onOpen = { selected = it; store.markPresented(it); com.example.nonnoapp.features.emergency.telephony.silenceEmergencyAlarm(app, it) }, onConfirm = ::confirmOnTheWay,
             confirmingId = confirmingId, onFeedback = { syncError = it },
             onExplore = onExplore,
             onTasks = onTasks,
@@ -253,10 +255,15 @@ private fun MyContactsAlertsScreen(
         Box {
             VolunteerWaves()
             Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxWidth().height(72.dp).padding(start = 20.dp),
-                contentAlignment = androidx.compose.ui.Alignment.CenterStart,
-            ) { VolunteerBack(onBack) }
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 20.dp, end = 12.dp, top = 16.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Mis alertas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f))
+                com.example.nonnoapp.core.ui.components.BackButton(onBack, alignEnd = false)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -264,10 +271,8 @@ private fun MyContactsAlertsScreen(
             ) {
                 item {
                     Column {
-                        Text("Mis alertas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
                             "Alertas de las personas mayores vinculadas contigo. Se actualizan automáticamente.",
-                            modifier = Modifier.padding(top = 16.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                         )

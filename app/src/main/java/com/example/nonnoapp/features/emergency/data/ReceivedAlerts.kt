@@ -12,9 +12,11 @@ data class ReceivedAlert(
 )
 
 const val EMERGENCY_ALERT_LIFETIME_MILLIS = 60 * 60 * 1000L
+private const val EMERGENCY_CLOCK_SKEW_MILLIS = 60_000L
 
 fun ReceivedAlert.isActive(now: Long = System.currentTimeMillis()): Boolean =
-    time <= now && now - time < EMERGENCY_ALERT_LIFETIME_MILLIS
+    // A small clock difference must not discard a push before the phone can display it.
+    time <= now + EMERGENCY_CLOCK_SKEW_MILLIS && now - time < EMERGENCY_ALERT_LIFETIME_MILLIS
 
 class ReceivedAlerts(context: Context, owner: String) {
     private val prefs = context.getSharedPreferences("received-alerts-$owner", Context.MODE_PRIVATE)

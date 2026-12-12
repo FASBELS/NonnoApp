@@ -30,7 +30,13 @@ class AndroidSmsGateway(context: Context, private val owner: String) : SmsGatewa
         } else SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
 
     override fun divideMessage(message: String, subscriptionId: Int): List<String> =
-        manager(subscriptionId).divideMessage(message)
+        try {
+            manager(subscriptionId).divideMessage(message)
+        } catch (_: SecurityException) {
+            // En Android reciente divideMessage pide READ_PHONE_STATE. Sin él, se parte a mano:
+            // 67 caracteres por parte (UCS-2, admite tildes y ñ) para que el SMS siempre salga.
+            splitForSms(message)
+        }
 
     override suspend fun send(dispatch: SmsDispatch) =
         withContext(Dispatchers.IO) {
@@ -83,3 +89,6 @@ class AndroidSmsGateway(context: Context, private val owner: String) : SmsGatewa
         return PendingIntent.getBroadcast(context, 0, intent, flags)
     }
 }
+
+internal fun splitForSms(message: String, size: Int = 67): List<String> =
+    if (message.isEmpty()) emptyList() else message.chunked(size)

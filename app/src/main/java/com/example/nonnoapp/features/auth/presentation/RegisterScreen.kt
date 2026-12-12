@@ -445,11 +445,13 @@ fun RegisterScreen(
                     Text(
                         text = stringResource(R.string.go_to_login),
                         textAlign = TextAlign.Center,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
 
                 TextButton(onClick = onBackClick) {
-                    Text(stringResource(R.string.back_action))
+                    Text(stringResource(R.string.back_action), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

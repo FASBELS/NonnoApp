@@ -90,14 +90,34 @@ class VolunteerViewModel(private val repository: VolunteerRepository) : ViewMode
         mutable.value = mutable.value.copy(items = items)
     }
 
+    /** Actualiza en vivo "Mis tareas" y el detalle abierto, sin mostrar errores. */
+    suspend fun refreshLive() {
+        val current = mutable.value
+        if (current.busy) return
+        try {
+            val selected = current.selected
+            if (selected != null) {
+                if (!current.assigned) return
+                val fresh = repository.detail(selected.id)
+                if (mutable.value === current) mutable.value = current.copy(selected = fresh)
+            } else if (current.assigned) {
+                val items = repository.assigned()
+                if (mutable.value === current) mutable.value = current.copy(items = items)
+            } else refreshDiscovery()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {}
+    }
+
     suspend fun refreshDiscovery() {
         val current = mutable.value
         val area = current.area ?: return
-        if (current.assigned || current.selected != null || current.busy || current.error != null)
+        if (current.assigned || current.selected != null || current.busy)
             return
         try {
             val items = repository.refreshNearby(area)
-            if (mutable.value === current) mutable.value = current.copy(items = items)
+            // Un error anterior ya no bloquea las actualizaciones: al recuperar la conexión se limpia.
+            if (mutable.value === current) mutable.value = current.copy(items = items, error = null)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: VolunteerException) {

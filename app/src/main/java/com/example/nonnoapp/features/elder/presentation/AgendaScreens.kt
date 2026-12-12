@@ -518,9 +518,6 @@ internal fun RecordatorioEditorScreen(
             ) {
                 Text(if (ui.recordatorioGuardando) "Guardando…" else "Guardar recordatorio")
             }
-            com.example.nonnoapp.core.ui.components.BackButton(
-                volver, Modifier.fillMaxWidth(), enabled = !ui.recordatorioGuardando, label = "Volver",
-            )
         }
     }
 }
@@ -593,9 +590,6 @@ internal fun SolicitudGuardadaScreen(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                com.example.nonnoapp.core.ui.components.BackButton(
-                    inicio, Modifier.fillMaxWidth(), label = "Volver al inicio",
-                )
                 TextButton(
                     onClick = detalle,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

@@ -4,6 +4,9 @@ import com.example.nonnoapp.core.ui.components.screenMotion
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,7 +35,6 @@ import com.example.nonnoapp.features.elder.presentation.AdultoMayorRoute
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorTheme
 import com.example.nonnoapp.features.elder.presentation.AdultoMayorViewModel
 import com.example.nonnoapp.features.elder.presentation.EditarCasaDialog
-import com.example.nonnoapp.features.elder.presentation.coloresCancelar
 import com.example.nonnoapp.features.volunteer.data.GatewayPlaceSearchRepository
 import com.example.nonnoapp.features.volunteer.data.HttpVolunteerRepository
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerAppearance
@@ -54,7 +56,7 @@ fun ConnectedCommunityScreen(
     val scope = rememberCoroutineScope()
     val notificationPermission =
         androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+            androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
         ) {}
     val events = remember(session.token) { MutableSharedFlow<String>(extraBufferCapacity = 64) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -106,17 +108,23 @@ fun ConnectedCommunityScreen(
         if (consent) prompts.edit().putBoolean(locationPromptKey, true).apply()
     }
     LaunchedEffect(session.token) { app.api.requestEvents(session).collect { events.emit(it) } }
-    LaunchedEffect(session.token) { app.pushChanges.collect { events.emit(it) } }
     LaunchedEffect(session.token) {
-        if (
-            com.google.firebase.FirebaseApp.getApps(app).isNotEmpty() &&
-                android.os.Build.VERSION.SDK_INT >= 33 &&
-                androidx.core.content.ContextCompat.checkSelfPermission(
-                    app,
-                    android.Manifest.permission.POST_NOTIFICATIONS,
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        )
-            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        app.pushChanges.collect { change ->
+            if (isVolunteer && change.startsWith("emergency:")) {
+                trustedProfile = false
+                profile = false
+            }
+            events.emit(change)
+        }
+    }
+    LaunchedEffect(session.token) {
+        fun missing(permission: String) = androidx.core.content.ContextCompat.checkSelfPermission(app, permission) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val pending = buildList {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && missing(android.Manifest.permission.POST_NOTIFICATIONS))
+                add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (pending.isNotEmpty()) notificationPermission.launch(pending.toTypedArray())
         try {
             com.example.nonnoapp.core.network.registerPushIfConfigured(app)
         } catch (e: CancellationException) {
@@ -447,17 +455,35 @@ fun ConnectedCommunityScreen(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        Text("Puntuación: $score de 5")
-                        Slider(
-                            score.toFloat(),
-                            { score = it.toInt() },
-                            valueRange = 1f..5f,
-                            steps = 3,
+                        Text(
+                            "$score de 5 · " + listOf("Sin estrellas", "Muy mala", "Mala", "Regular", "Buena", "Excelente")[score.coerceIn(0, 5)],
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
+                        Text(
+                            "Toca una estrella para calificar. Tócala de nuevo para quitarla.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            (1..5).forEach { n ->
+                                com.example.nonnoapp.core.ui.components.BorderedStar(
+                                    n <= score,
+                                    44,
+                                    Modifier
+                                        .clickable(enabled = !busy) { score = if (score == n) n - 1 else n }
+                                        .semantics { contentDescription = "$n de 5 estrellas" }
+                                        .padding(4.dp),
+                                )
+                            }
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         enabled = !busy,
                         onClick = {
                             action {
@@ -468,6 +494,7 @@ fun ConnectedCommunityScreen(
                                 )
                                 rating = null
                                 message = "Calificación guardada"
+                                com.example.nonnoapp.core.ui.components.RatingRefresh.version.intValue++
                             }
                         },
                     ) {
@@ -475,7 +502,7 @@ fun ConnectedCommunityScreen(
                     }
                 },
                 dismissButton = {
-                    Button(onClick = { rating = null }, colors = coloresCancelar()) {
+                    TextButton(onClick = { rating = null }) {
                         Text("Cancelar")
                     }
                 },

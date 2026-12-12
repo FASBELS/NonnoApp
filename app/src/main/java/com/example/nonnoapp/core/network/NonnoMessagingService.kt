@@ -11,7 +11,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.nonnoapp.NonnoApplication
 import com.example.nonnoapp.R
-import com.example.nonnoapp.features.emergency.telephony.showEmergencyNotification
+import com.example.nonnoapp.features.emergency.telephony.enqueueIncomingEmergency
+import com.example.nonnoapp.features.emergency.telephony.enqueueEmergencyRecovery
 import com.example.nonnoapp.features.emergency.telephony.showEmergencyConfirmationNotification
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -19,7 +20,6 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 suspend fun registerPushIfConfigured(app: NonnoApplication) {
@@ -40,10 +40,11 @@ suspend fun registerPushIfConfigured(app: NonnoApplication) {
 class NonnoMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val app = applicationContext as NonnoApplication
-        val owner = app.sessions.current()?.user?.id ?: return
-        app.backgroundScope.launch {
-            runCatching { app.api.request("POST", "/v1/devices", mapOf("token" to token), expectedOwner = owner) }
-        }
+        enqueueEmergencyRecovery(app)
+    }
+
+    override fun onDeletedMessages() {
+        enqueueEmergencyRecovery(applicationContext as NonnoApplication)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -79,7 +80,7 @@ class NonnoMessagingService : FirebaseMessagingService() {
             val user = app.sessions.remembered()?.user ?: return
             val alert = message.data["alertId"] ?: return
             if (user.role == "VOLUNTEER" && message.data["recipient"] == user.id)
-                showEmergencyNotification(app, user.id, alert, message.data["elderName"])
+                enqueueIncomingEmergency(app, user.id, alert, message.priority == RemoteMessage.PRIORITY_HIGH)
             return
         }
         if (message.data["kind"] == "EMERGENCY_CONFIRMED") {

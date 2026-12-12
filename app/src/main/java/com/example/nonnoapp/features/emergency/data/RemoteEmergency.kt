@@ -52,6 +52,10 @@ data class EmergencySettings(val message: String, val address: String) {
 @Keep
 private data class RemoteStatus(val recipients: Int, val received: Int, val receivedIds: List<String>?)
 @Keep
+data class SentAlertContact(val name: String, val received: Boolean, val confirmed: Boolean)
+@Keep
+data class SentEmergencyAlert(val id: String, val time: Long, val contacts: List<SentAlertContact>)
+@Keep
 private data class RemoteChallenge(val id: String)
 
 sealed interface OnlineAlertResult {
@@ -69,6 +73,22 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     val contacts = state.asStateFlow()
     private val inboxState = MutableStateFlow<List<ReceivedAlert>>(emptyList())
     val inbox = inboxState.asStateFlow()
+    private val sentSync = Mutex()
+    private val sentCache = app.getSharedPreferences("last-sent-alert-$owner", android.content.Context.MODE_PRIVATE)
+    private val latestSentState = MutableStateFlow(runCatching {
+        gson.fromJson(sentCache.getString("alert", null), SentEmergencyAlert::class.java)
+    }.getOrNull())
+    val latestSent = latestSentState.asStateFlow()
+
+    suspend fun refreshLatestSent() = withContext(Dispatchers.IO) {
+        sentSync.withLock {
+            val latest = gson.fromJson(request("GET", "/sent-alerts"), Array<SentEmergencyAlert>::class.java)
+                .maxByOrNull { it.time }
+            checkSession()
+            sentCache.edit().putString("alert", gson.toJson(latest)).apply()
+            latestSentState.value = latest
+        }
+    }
 
     internal fun checkSession() {
         if (app.sessions.remembered()?.user?.id != owner) throw CommunityApiException(401)
@@ -169,7 +189,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
 
     suspend fun refreshForFallback() {
         try {
-            withTimeoutOrNull(2_000) { refresh() }
+            withTimeoutOrNull(700) { refresh() }
         } catch (e: CommunityApiException) {
             if (e.status in listOf(401, 403)) throw e
         } catch (_: IOException) {
@@ -178,7 +198,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     }
 
     suspend fun activate(location: Pair<Double, Double>? = null): OnlineAlertResult {
-        if (!hasInternet()) return OnlineAlertResult.UseSms()
+        if (!hasFastInternet()) return OnlineAlertResult.UseSms()
         val id = UUID.randomUUID().toString()
         var receivedIds = emptySet<String>()
         fun record(status: RemoteStatus): Boolean {
@@ -186,7 +206,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
             return status.recipients > 0 && status.received >= status.recipients
         }
         return try {
-            val created = withTimeoutOrNull(5_000) {
+            val created = withTimeoutOrNull(2_000) {
                 gson.fromJson(
                     request("POST", "/alerts", mapOf(
                         "id" to id,
@@ -197,10 +217,11 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
                 )
             } ?: return OnlineAlertResult.UseSms()
             if (created.recipients == 0) return OnlineAlertResult.UseSms()
-            val received = withTimeoutOrNull(25_000) {
+            // Si en 3 s no llegó a todos por internet, se manda SMS al resto sin esperar más.
+            val received = withTimeoutOrNull(3_000) {
                 var done = record(created)
                 while (!done) {
-                    delay(1_500)
+                    delay(1_000)
                     done = record(gson.fromJson(request("GET", "/alerts/$id"), RemoteStatus::class.java))
                 }
                 true
@@ -221,6 +242,24 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         val network = app.getSystemService(ConnectivityManager::class.java) ?: return false
         return network.getNetworkCapabilities(network.activeNetwork)
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
+    /**
+     * Internet usable para una alerta: validado y, si es datos móviles, más rápido que 3G/H+.
+     * Con señal débil (2G, 3G, H, H+) la alerta va directo por SMS para no perder segundos.
+     */
+    internal fun hasFastInternet(): Boolean {
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return true
+        val down = caps.linkDownstreamBandwidthKbps
+        return down <= 0 || down >= WEAK_CELLULAR_KBPS
+    }
+
+    private companion object {
+        // Estimaciones de Android: H+ ≈ 13 000 kbps, 4G ≈ 30 000 kbps.
+        const val WEAK_CELLULAR_KBPS = 20_000
     }
 
     private suspend fun request(method: String, path: String, body: Any? = null): String {

@@ -36,8 +36,8 @@ android {
         applicationId = "com.example.nonnoapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 23
-        versionName = "1.2.5"
+        versionCode = 29
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
@@ -78,8 +78,8 @@ android {
                 "\"${providers.gradleProperty("nonno.apiUrl").orElse("").get()}\"",
             )
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Scoped library optimization produced an invalid Kotlin class hierarchy at startup.
+                enable = false
             }
         }
     }

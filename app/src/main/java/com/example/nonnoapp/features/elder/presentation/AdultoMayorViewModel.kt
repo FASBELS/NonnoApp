@@ -256,6 +256,15 @@ class AdultoMayorViewModel(
         }
     }
 
+    /** Actualización periódica en segundo plano: no muestra mensajes si falla. */
+    suspend fun refrescarSilencioso() {
+        try {
+            repository.refrescar()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {}
+    }
+
     fun cambioRemoto(id: String) {
         if (id == "*" || solicitudes.value.any { it.id == id || it.serverId == id }) {
             refrescar()
@@ -428,7 +437,14 @@ class AdultoMayorViewModel(
         }
     }
 
+    /** Abre el detalle desde "Solicitud enviada": al volver se regresa al menú principal. */
+    fun detalleDesdeGuardada(id: String) {
+        detalle(id)
+        savedState["detalleDesdeInicio"] = true
+    }
+
     fun detalle(id: String) {
+        savedState["detalleDesdeInicio"] = false
         savedState["seleccion"] = id
         mutable.update { it.copy(seleccionId = id) }
         navegar(Pantalla.DETALLE)
@@ -444,7 +460,8 @@ class AdultoMayorViewModel(
                 mutable.update { it.copy(confirmacion = Confirmacion.SALIR) }
             }
             Pantalla.REVISION -> navegar(Pantalla.FORMULARIO)
-            Pantalla.DETALLE -> navegar(Pantalla.SOLICITUDES)
+            Pantalla.DETALLE ->
+                navegar(if (savedState.get<Boolean>("detalleDesdeInicio") == true) Pantalla.INICIO else Pantalla.SOLICITUDES)
             Pantalla.RECORDATORIOS,
             Pantalla.SOLICITUDES -> navegar(Pantalla.AGENDA)
             Pantalla.EDITAR_RECORDATORIO ->

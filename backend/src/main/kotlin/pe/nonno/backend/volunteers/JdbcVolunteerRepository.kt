@@ -194,6 +194,18 @@ class JdbcVolunteerRepository(private val connect: () -> Connection) : Volunteer
             }
         }
 
+    override fun ratingGiven(elderId: UUID, requestId: UUID): RatingBody? =
+        connect().use { db ->
+            db.prepareStatement(
+                    "SELECT request_id, score, comment, created_at FROM ratings WHERE request_id = ? AND elder_id = ?",
+                )
+                .use { s ->
+                    s.setObject(1, requestId)
+                    s.setObject(2, elderId)
+                    s.executeQuery().use { r -> if (r.next()) r.rating() else null }
+                }
+        }
+
     override fun ratings(volunteerId: UUID, limit: Int, offset: Int): List<RatingBody> =
         connect().use { db ->
             db.prepareStatement(

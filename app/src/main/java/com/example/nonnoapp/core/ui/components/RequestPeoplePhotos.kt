@@ -17,7 +17,14 @@ import com.example.nonnoapp.NonnoApplication
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 
-private data class RequestPerson(val name: String, val role: String, val photo: android.graphics.Bitmap?)
+private data class RequestPerson(
+    val id: String,
+    val name: String,
+    val role: String,
+    val photo: android.graphics.Bitmap?,
+    val ratingAverage: Double?,
+    val ratingCount: Int,
+)
 
 @Composable
 fun RequestPeoplePhotos(requestId: String, refreshKey: String? = null, modifier: Modifier = Modifier, loadPeople: (suspend () -> String)? = null) {
@@ -25,7 +32,8 @@ fun RequestPeoplePhotos(requestId: String, refreshKey: String? = null, modifier:
     val owner = app.sessions.remembered()?.user?.id
     var people by remember(requestId, owner) { mutableStateOf<List<RequestPerson>>(emptyList()) }
     var unavailable by remember(requestId, owner) { mutableStateOf(false) }
-    LaunchedEffect(requestId, owner, refreshKey) {
+    val ratingVersion = RatingRefresh.version.intValue
+    LaunchedEffect(requestId, owner, refreshKey, ratingVersion) {
         if (owner == null && loadPeople == null) return@LaunchedEffect
         try {
             val response = loadPeople?.invoke() ?: app.api.request("GET", "/v1/requests/$requestId/people", expectedOwner = owner)
@@ -36,8 +44,12 @@ fun RequestPeoplePhotos(requestId: String, refreshKey: String? = null, modifier:
                     val bitmap = row.optString("photoBase64").takeIf { it.isNotBlank() && it != "null" }?.let {
                         AccountPhotoCache.decode(it, 192)
                     }
-                    RequestPerson(row.getString("name"), row.getString("role"), bitmap)
-                }
+                    RequestPerson(
+                        row.optString("id"), row.getString("name"), row.getString("role"), bitmap,
+                        if (row.isNull("ratingAverage")) null else row.optDouble("ratingAverage"),
+                        row.optInt("ratingCount"),
+                    )
+                }.filterNot { it.id == owner }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { unavailable = true }
@@ -52,6 +64,7 @@ fun RequestPeoplePhotos(requestId: String, refreshKey: String? = null, modifier:
                 Column(Modifier.weight(1f)) {
                     Text(person.name, style = MaterialTheme.typography.titleMedium)
                     Text(if (person.role == "ELDER") "Adulto mayor que solicita ayuda" else "Voluntario que atiende la ayuda", style = MaterialTheme.typography.bodyMedium)
+                    if (person.role != "ELDER") RatingStars(person.ratingAverage, person.ratingCount)
                     if (person.photo == null) Text("Foto no disponible", style = MaterialTheme.typography.bodyMedium)
                 }
             }

@@ -25,6 +25,7 @@ fun AccountProfileIdentity(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     fallbackName: String = "Usuario",
+    nameTrailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val name = displayName.trim().ifEmpty { fallbackName }
@@ -40,14 +41,18 @@ fun AccountProfileIdentity(
     ) {
         AccountAvatar(name, 40.dp)
         Column(Modifier.weight(1f).widthIn(min = 0.dp)) {
-            Text(
-                name,
-                color = colors.onSurface,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    name,
+                    color = colors.onSurface,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                nameTrailing?.invoke()
+            }
             Text(
                 "Mi perfil",
                 color = colors.primary,

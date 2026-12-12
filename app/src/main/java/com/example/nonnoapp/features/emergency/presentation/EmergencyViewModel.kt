@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.data.OnlineAlertResult
+import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
 import com.example.nonnoapp.features.emergency.data.EmergencySettings
 import com.example.nonnoapp.features.emergency.data.TrustedContacts
+import com.example.nonnoapp.features.emergency.data.SentEmergencyAlert
 import com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta
 import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
 import com.example.nonnoapp.features.emergency.domain.EstadoAlerta
@@ -23,6 +25,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class EmergencyUiState(
     val contacts: List<ContactoEmergencia> = emptyList(),
@@ -36,6 +41,7 @@ data class EmergencyUiState(
     val isLoaded: Boolean = false,
     val officialNumbers: List<NumeroOficial> = emptyList(),
     val trusted: TrustedContacts = TrustedContacts(),
+    val latestSent: SentEmergencyAlert? = null,
 )
 
 enum class EmergencySection {
@@ -216,6 +222,9 @@ class EmergencyViewModel(
                         ?: base.configuration,
                 )
             }
+            .combine(container.remote.latestSent) { base, latest ->
+                base.copy(latestSent = latest)
+            }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
@@ -225,12 +234,28 @@ class EmergencyViewModel(
     init {
         refreshLines()
         viewModelScope.launch {
+            while (isActive) {
+                refreshLatestSent()
+                delay(15_000)
+            }
+        }
+        viewModelScope.launch {
             try {
                 container.remote.loadCache()
                 container.remote.refresh()
             } catch (_: java.io.IOException) {
                 // The cached contacts remain available offline.
             }
+        }
+    }
+
+    private suspend fun refreshLatestSent() {
+        try {
+            withTimeoutOrNull(3_000) { container.remote.refreshLatestSent() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: java.io.IOException) {
+            // Keep the last known alert available when the server cannot be reached.
         }
     }
 
@@ -383,6 +408,19 @@ class EmergencyViewModel(
                     reportError("Ya hay una alerta activa.")
                     return@operation
                 }
+                // Una alerta dura 1 hora: si ya salió por SMS a alguien, no se repite ni se duplica
+                // al volver internet. Los envíos fallidos se reintentan con "Reintentar".
+                val previous = engine.state.value.alerta
+                if (confirmedRecipients == null && previous != null &&
+                    System.currentTimeMillis() - previous.creadaEnEpochMillis in
+                        0 until com.example.nonnoapp.features.emergency.data.EMERGENCY_ALERT_LIFETIME_MILLIS &&
+                    previous.destinatarios.any {
+                        it.estado == EstadoDestinatario.ENVIADO || it.estado == EstadoDestinatario.ENTREGA_REPORTADA
+                    }
+                ) {
+                    reportError("Ya hay una alerta activa.")
+                    return@operation
+                }
                 container.remote.loadCache()
                 val receivedIds = confirmedRecipients ?: run {
                     when (val delivery = container.remote.activate(location)) {
@@ -401,7 +439,7 @@ class EmergencyViewModel(
                         is OnlineAlertResult.UseSms -> delivery.receivedIds
                     }
                 }
-                if (container.remote.hasInternet()) container.remote.refreshForFallback()
+                if (container.remote.hasFastInternet()) container.remote.refreshForFallback()
                 container.remote.checkSession()
                 val currentContacts = container.remote.contacts.value.contacts
                 if (receivedIds.isNotEmpty() && currentContacts.none { it.id !in receivedIds }) {
@@ -430,6 +468,7 @@ class EmergencyViewModel(
             } finally {
                 container.alertMutex.unlock()
                 _isActivating.value = false
+                refreshLatestSent()
             }
         }
     }
@@ -457,11 +496,26 @@ class EmergencyViewModel(
         }
     }
 
+    private var lastDialAt = 0L
+
     fun dialPrimaryContact(direct: Boolean = false) {
+        // Evita dos llamadas seguidas por un doble toque en el widget.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastDialAt < 3_000) return
+        lastDialAt = now
         operation {
             container.remote.loadCache()
-            val roster = container.remote.contacts.value
-            val phone = if (roster.identityRegistered) roster.primary?.telefono else repo.primaryContact.first()?.telefono
+            fun primaryPhone(): String? {
+                val roster = container.remote.contacts.value
+                return if (roster.identityRegistered) roster.primary?.telefono else null
+            }
+            var phone = primaryPhone()
+            if (phone.isNullOrBlank() && container.remote.hasInternet()) {
+                // Sin copia guardada (p. ej. app recién abierta desde el widget): se pide al servidor.
+                container.remote.refreshForFallback()
+                phone = primaryPhone()
+            }
+            if (phone.isNullOrBlank()) phone = repo.primaryContact.first()?.telefono
             if (phone.isNullOrBlank()) {
                 _feedback.value = "No hay contacto principal configurado."
                 return@operation

@@ -38,12 +38,12 @@ internal fun VolunteerProfileScreen(
     Surface(modifier.fillMaxSize(), color = colors.surface) {
         Column {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(start = 20.dp, end = 20.dp, top = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                VolunteerBack(onBack, enabled = !busy)
-                Text("Mi perfil", style = MaterialTheme.typography.titleLarge)
+                Text("Mi perfil", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                com.example.nonnoapp.core.ui.components.BackButton(onBack, enabled = !busy, alignEnd = false)
             }
             if (busy) androidx.compose.foundation.layout.Spacer(Modifier.size(0.dp))
             Column(
@@ -51,20 +51,17 @@ internal fun VolunteerProfileScreen(
                     .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            displayName, style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.example.nonnoapp.NonnoApplication
+                // Las estrellas van dentro del editor, bajo la foto: se ocultan al editar para no descuadrar.
+                com.example.nonnoapp.core.ui.components.AccountPhotoEditor(
+                    controlShape = VolunteerControlShape,
+                    controlMinHeight = 48.dp,
+                    belowPhoto = {
+                        com.example.nonnoapp.core.ui.components.UserRatingStars(
+                            app.sessions.remembered()?.user?.id, starSize = 26, showCount = false,
                         )
-                        Text("Voluntario", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                }
-                com.example.nonnoapp.core.ui.components.AccountPhotoEditor(controlShape = VolunteerControlShape, controlMinHeight = 48.dp)
+                    },
+                )
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, colors.outlineVariant),

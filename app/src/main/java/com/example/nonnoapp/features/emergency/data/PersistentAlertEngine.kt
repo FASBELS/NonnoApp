@@ -144,8 +144,9 @@ class PersistentAlertEngine(
                     )
             parts =
                 gateway.divideMessage(
-                    if (alert.referenciaDomicilio.isBlank()) alert.mensaje
-                    else "${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}",
+                    com.example.nonnoapp.features.emergency.telephony.SMS_ALERT_HEADER + "\n" +
+                        (if (alert.referenciaDomicilio.isBlank()) alert.mensaje
+                        else "${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}"),
                     subscription,
                 )
             if (parts.isEmpty())

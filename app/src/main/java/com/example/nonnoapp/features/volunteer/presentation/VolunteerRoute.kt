@@ -72,8 +72,8 @@ fun VolunteerRoute(
     LaunchedEffect(model, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                delay(20_000)
-                model.refreshDiscovery()
+                delay(8_000)
+                model.refreshLive()
             }
         }
     }

@@ -49,6 +49,28 @@ class UbicacionApoyo(private val context: Context) {
         }
     }
 
+    /**
+     * Para emergencias: nunca retrasa el aviso más de ~4 s. Usa la última posición conocida
+     * (hasta 10 min) y, si no hay, intenta una nueva brevemente. Sin ubicación, el aviso sale igual.
+     */
+    @Suppress("MissingPermission")
+    suspend fun obtenerParaEmergencia(): Pair<Double, Double>? {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED) return null
+        // La ubicación nunca debe retrasar la alerta más de 1,5 s.
+        return withTimeoutOrNull(1_500) {
+            val client = LocationServices.getFusedLocationProviderClient(context.applicationContext)
+            val cached = withTimeoutOrNull(500) { client.lastLocation.esperarUbicacion() }
+                ?.takeIf { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos in 0L..600_000_000_000L }
+            val location = cached ?: run {
+                val cancellation = CancellationTokenSource()
+                client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token)
+                    .esperarUbicacion { cancellation.cancel() }
+            }
+            location?.let { it.latitude to it.longitude }
+        }
+    }
+
     @Suppress("MissingPermission")
     suspend fun obtener(): Pair<Double, Double>? {
         if (

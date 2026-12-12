@@ -18,6 +18,11 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
 open class NonnoApplication : Application(), ProveedorSincronizacionAdulto {
+    override fun onCreate() {
+        super.onCreate()
+        com.example.nonnoapp.features.emergency.telephony.enqueueEmergencyRecovery(this)
+    }
+
     val backgroundScope =
         kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,

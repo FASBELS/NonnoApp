@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.nonnoapp.R
 import com.example.nonnoapp.core.ui.components.AccountProfileIdentity
@@ -210,6 +211,16 @@ fun AdultoMayorRoute(
             viewModel.refrescar()
         }
     }
+    // Estados de las solicitudes en vivo aunque la notificación push no llegue.
+    LaunchedEffect(lifecycle) {
+        if (integraciones.onSincronizar == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                kotlinx.coroutines.delay(8_000)
+                viewModel.refrescarSilencioso()
+            }
+        }
+    }
     LaunchedEffect(integraciones.cambiosSolicitud) {
         integraciones.cambiosSolicitud.collect { viewModel.cambioRemoto(it) }
     }
@@ -237,8 +248,9 @@ fun AdultoMayorRoute(
                         Row(
                             Modifier.fillMaxWidth()
                                 .heightIn(min = 96.dp)
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Saludo(
                                 nombre,
@@ -256,6 +268,7 @@ fun AdultoMayorRoute(
                                 com.example.nonnoapp.core.ui.components.BackButton(
                                     onClick = { volver() },
                                     enabled = !ui.guardando && !ui.recordatorioGuardando,
+                                    alignEnd = false,
                                 )
                         }
                     }
@@ -365,7 +378,7 @@ fun AdultoMayorRoute(
                                 SolicitudGuardadaScreen(
                                     solicitudes.find { it.id == ui.seleccionId },
                                     viewModel::inicio,
-                                    { ui.seleccionId?.let(viewModel::detalle) },
+                                    { ui.seleccionId?.let(viewModel::detalleDesdeGuardada) },
                                 )
                             Pantalla.DETALLE ->
                                 DetalleScreen(
@@ -879,11 +892,13 @@ private fun DetalleScreen(
             if (solicitud.estadoServidor == EstadoSolicitud.FINALIZADA)
                 item {
                     if (calificar != null && solicitud.serverId != null)
-                        Button(
-                            onClick = { calificar(solicitud.serverId) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        ) {
-                            Text(stringResource(R.string.adulto_calificar))
+                        com.example.nonnoapp.core.ui.components.GivenRatingOrButton(solicitud.serverId) {
+                            Button(
+                                onClick = { calificar(solicitud.serverId) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            ) {
+                                Text(stringResource(R.string.adulto_calificar))
+                            }
                         }
                     else
                         Text(

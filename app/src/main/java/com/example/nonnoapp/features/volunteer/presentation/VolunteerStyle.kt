@@ -51,9 +51,8 @@ fun VolunteerWaves() {
 fun VolunteerBack(
     onClick: () -> Unit,
     enabled: Boolean = true,
-    label: String? = null,
 ) {
-    com.example.nonnoapp.core.ui.components.BackButton(onClick, enabled = enabled, label = label)
+    com.example.nonnoapp.core.ui.components.BackButton(onClick, enabled = enabled)
 }
 
 @Composable

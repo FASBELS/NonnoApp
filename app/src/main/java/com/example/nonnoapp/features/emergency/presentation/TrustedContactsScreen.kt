@@ -14,9 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -26,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,9 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.example.nonnoapp.core.network.CommunityApiException
 import com.example.nonnoapp.features.emergency.data.RemoteEmergency
 import com.example.nonnoapp.features.emergency.data.TrustedContact
-import com.example.nonnoapp.features.emergency.telephony.EmergencyAlarmMode
-import com.example.nonnoapp.features.emergency.telephony.alarmMode
-import com.example.nonnoapp.features.emergency.telephony.saveAlarmMode
 import com.example.nonnoapp.features.volunteer.presentation.VolunteerFieldShape
 import com.example.nonnoapp.features.volunteer.presentation.volunteerButtonColors
 import kotlinx.coroutines.CancellationException
@@ -65,7 +59,6 @@ internal fun TrustedContactsScreen(
     var busy by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var loaded by remember(remote) { mutableStateOf(false) }
-    var mode by remember(owner) { mutableStateOf(alarmMode(context, owner)) }
     var selectedRequest by rememberSaveable(initialRequestId) { mutableStateOf(initialRequestId) }
     var revealed by remember { mutableStateOf<RevealedContactCode?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -284,37 +277,10 @@ internal fun TrustedContactsScreen(
                     }
                     Text("Si el c\u00f3digo venci\u00f3, cancela la solicitud y solicita uno nuevo.", style = MaterialTheme.typography.bodyLarge)
                 }
-                Text("Alarma al recibir un aviso", style = MaterialTheme.typography.titleMedium)
-                Column {
-                    val colors = MaterialTheme.colorScheme
-                    EmergencyAlarmMode.entries.forEach { option ->
-                        val selected = mode == option
-                        Box(
-                            Modifier.heightIn(min = 44.dp).selectable(
-                                selected = selected,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    mode = option
-                                    saveAlarmMode(context, owner, option)
-                                },
-                            ),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Surface(
-                                color = if (selected) colors.primaryContainer else colors.surface,
-                                contentColor = colors.primary,
-                                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outline),
-                                shape = CircleShape,
-                            ) {
-                                Text(
-                                    option.label,
-                                    Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                    }
-                }
+                Text("Alertas de emergencia", style = MaterialTheme.typography.titleMedium)
+                Text("Las alertas de emergencia usan siempre sonido y vibración. Puedes responder «Recibido» o «Voy en camino» desde la notificación.",
+                    style = MaterialTheme.typography.bodyLarge)
+                ContactNotificationPermission(emergency = true)
             } else {
                 if (roster.identityRegistered && roster.contacts.isEmpty())
                     Text("Cuando un voluntario se vincule contigo, aparecerá aquí.")
@@ -363,6 +329,7 @@ private fun TrustedContactCard(
                 EmergencyIcon(if (primary) EmergencySymbol.CHECK else EmergencySymbol.CONTACT)
                 Column {
                     Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                    com.example.nonnoapp.core.ui.components.UserRatingStars(contact.id)
                     if (primary) Text("Contacto principal", style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -392,7 +359,7 @@ private fun EmergencyNumberField(
 }
 
 @Composable
-private fun ContactNotificationPermission() {
+private fun ContactNotificationPermission(emergency: Boolean = false) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -413,7 +380,9 @@ private fun ContactNotificationPermission() {
         catch (_: IOException) { }
     }
     if (!allowed) {
-        Text("Activa los avisos para saber cuando alguien quiera vincularse contigo. También puedes revisar las solicitudes aquí.", style = MaterialTheme.typography.bodyLarge)
+        Text(if (emergency) "Activa las notificaciones de NONNO para recibir las alertas de emergencia."
+            else "Activa los avisos para saber cuando alguien quiera vincularse contigo. También puedes revisar las solicitudes aquí.",
+            style = MaterialTheme.typography.bodyLarge)
         OutlinedButton(onClick = {
             if (!requested && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requested = true

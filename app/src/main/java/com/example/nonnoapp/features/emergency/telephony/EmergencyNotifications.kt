@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -24,45 +25,125 @@ import com.example.nonnoapp.R
 import com.example.nonnoapp.core.network.CommunityApiException
 import java.io.IOException
 import java.util.UUID
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
+import com.example.nonnoapp.features.emergency.data.ReceivedAlert
+import com.example.nonnoapp.features.emergency.data.ReceivedAlerts
 import com.example.nonnoapp.features.emergency.data.isActive
 
-enum class EmergencyAlarmMode(val label: String, val sound: Boolean, val vibration: Boolean) {
-    BOTH("Sonido y vibración", true, true),
-    SOUND("Solo sonido", true, false),
-    VIBRATION("Solo vibración", false, true),
+/** Encabezado fijo de los SMS de alerta: permite reconocerlos sin internet en el teléfono que los recibe. */
+const val SMS_ALERT_HEADER = "NONNO ALERTA DE EMERGENCIA"
+
+/** Alarma local a partir de un SMS recibido, sin internet. */
+fun showOfflineSmsAlarm(app: NonnoApplication, sender: String, body: String) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    val manager = NotificationManagerCompat.from(app)
+    if (!manager.areNotificationsEnabled()) return
+    createEmergencyChannel(app)
+    val text = body.substringAfter(SMS_ALERT_HEADER).trim().ifBlank { "Un adulto mayor pidió ayuda." }
+    val call = Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$sender"))
+    val notice = NotificationCompat.Builder(app, EMERGENCY_CHANNEL)
+        .setSmallIcon(R.drawable.adulto_agenda)
+        .setContentTitle("Alerta de emergencia (SMS) · $sender")
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+        .setVibrate(vibration)
+        .setAutoCancel(true)
+        .setTimeoutAfter(5 * 60_000L)
+        .setContentIntent(PendingIntent.getActivity(app, sender.hashCode(), call, PendingIntent.FLAG_IMMUTABLE))
+        .addAction(0, "Llamar", PendingIntent.getActivity(app, sender.hashCode() + 1, call, PendingIntent.FLAG_IMMUTABLE))
+    try { manager.notify("sms-$sender", 2, notice.build()) } catch (_: SecurityException) {}
 }
 
+internal const val EMERGENCY_CHANNEL = "nonno_emergency_required_v1"
 private val vibration = longArrayOf(0, 650, 250, 650, 250, 650)
 
-fun alarmMode(context: Context, owner: String): EmergencyAlarmMode {
-    val saved = context.getSharedPreferences("nonno_emergency_alarm", Context.MODE_PRIVATE)
-        .getString(owner, null)
-    return EmergencyAlarmMode.entries.firstOrNull { it.name == saved } ?: EmergencyAlarmMode.BOTH
+internal fun emergencyActionIntent(app: NonnoApplication, owner: String, alert: String, action: String): PendingIntent =
+    PendingIntent.getBroadcast(
+        app, 0,
+        Intent(app, EmergencyActionReceiver::class.java).setAction(action)
+            .setData(android.net.Uri.parse("nonno://emergency-response/$owner/$alert/$action"))
+            .putExtra("owner", owner).putExtra("alert", alert),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+private fun createEmergencyChannel(app: NonnoApplication) {
+    if (Build.VERSION.SDK_INT < 26) return
+    app.getSystemService(NotificationManager::class.java).createNotificationChannel(
+        NotificationChannel(EMERGENCY_CHANNEL, "Alertas de emergencia", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+            vibrationPattern = vibration
+            enableVibration(true)
+        },
+    )
 }
 
-fun saveAlarmMode(context: Context, owner: String, mode: EmergencyAlarmMode) {
-    context.getSharedPreferences("nonno_emergency_alarm", Context.MODE_PRIVATE)
-        .edit().putString(owner, mode.name).apply()
+private fun emergencyNotice(app: NonnoApplication, owner: String, alert: String): NotificationCompat.Builder {
+    createEmergencyChannel(app)
+    val notice = NotificationCompat.Builder(app, EMERGENCY_CHANNEL)
+        .setSmallIcon(R.drawable.adulto_agenda)
+        .setContentTitle("Alerta de emergencia de NONNO")
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent ->
+        intent.putExtra("emergency_alert", alert).putExtra("emergency_owner", owner)
+        intent.data = android.net.Uri.parse("nonno://emergency/$alert")
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        notice.setContentIntent(PendingIntent.getActivity(
+            app, alert.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ))
+    }
+    return notice
 }
 
-fun showEmergencyNotification(app: NonnoApplication, owner: String, id: String, elderName: String?) {
+internal fun NotificationCompat.Builder.emergencyActions(app: NonnoApplication, owner: String, alert: String) =
+    addAction(0, "Recibido", emergencyActionIntent(app, owner, alert, EmergencyActionReceiver.RECEIVED))
+        .addAction(0, "Voy en camino", emergencyActionIntent(app, owner, alert, EmergencyActionReceiver.ON_THE_WAY))
+
+/** Corta la alarma de inmediato: cancelar la notificación detiene su sonido y vibración. */
+fun silenceEmergencyAlarm(app: NonnoApplication, alert: String) {
+    NotificationManagerCompat.from(app).cancel(alert, 1)
+}
+
+internal fun showEmergencyResponseStatus(
+    app: NonnoApplication, owner: String, alert: String, message: String, retry: Boolean = false,
+) {
+    if (app.sessions.remembered()?.user?.let { it.id == owner && it.role == "VOLUNTEER" } != true) return
+    val notice = emergencyNotice(app, owner, alert)
+        .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        .setSilent(true).setOnlyAlertOnce(true).setAutoCancel(true).setTimeoutAfter(5 * 60_000L)
+    if (retry) notice.emergencyActions(app, owner, alert)
+    try { NotificationManagerCompat.from(app).notify(alert, 1, notice.build()) }
+    catch (_: SecurityException) { }
+}
+
+fun showEmergencyResponseNotification(app: NonnoApplication, owner: String, alert: String, confirmed: Boolean) {
+    if (app.sessions.remembered()?.user?.let { it.id == owner && it.role == "VOLUNTEER" } != true) return
+    val message = if (confirmed) "Confirmaste que vas en camino. Avisamos al adulto mayor."
+        else "Marcaste la alerta como recibida. Puedes confirmar si vas en camino."
+    val notice = emergencyNotice(app, owner, alert)
+        .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        .setSilent(true).setOnlyAlertOnce(true).setAutoCancel(true).setTimeoutAfter(5 * 60_000L)
+    if (!confirmed) notice.addAction(0, "Voy en camino",
+        emergencyActionIntent(app, owner, alert, EmergencyActionReceiver.ON_THE_WAY))
+    try { NotificationManagerCompat.from(app).notify(alert, 1, notice.build()) }
+    catch (_: SecurityException) { }
+}
+
+suspend fun showEmergencyNotification(app: NonnoApplication, owner: String, id: String) {
     val alert = runCatching { UUID.fromString(id).toString() }.getOrNull() ?: return
     // Verify the creation time at the server; delayed pushes never restart the lifetime.
-    app.backgroundScope.launch {
-        repeat(3) {
-            try {
-                val incoming = app.emergencyRemote(owner).refreshInbox().firstOrNull { it.id == alert }
-                if (incoming != null && incoming.isActive()) {
-                    showVerifiedEmergencyNotification(app, owner, alert, incoming.name,
-                        incoming.time + com.example.nonnoapp.features.emergency.data.EMERGENCY_ALERT_LIFETIME_MILLIS)
-                }
-                return@launch
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { kotlinx.coroutines.delay(2000) }
-        }
-    }
+    val incoming = app.emergencyRemote(owner).refreshInbox().firstOrNull { it.id == alert } ?: return
+    publishEmergencyNotification(app, owner, incoming)
+}
+
+internal fun publishEmergencyNotification(app: NonnoApplication, owner: String, incoming: ReceivedAlert) {
+    if (!incoming.isActive() || incoming.confirmed || ReceivedAlerts(app, owner).wasPresented(incoming.id)) return
+    showVerifiedEmergencyNotification(app, owner, incoming.id, incoming.name,
+        incoming.time + com.example.nonnoapp.features.emergency.data.EMERGENCY_ALERT_LIFETIME_MILLIS)
 }
 
 private fun showVerifiedEmergencyNotification(app: NonnoApplication, owner: String, alert: String, elderName: String?, expiresAt: Long) {
@@ -75,45 +156,24 @@ private fun showVerifiedEmergencyNotification(app: NonnoApplication, owner: Stri
         ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
     ) return
-    val mode = alarmMode(app, owner)
-    val channelId = "nonno_emergency_${mode.name.lowercase()}"
     val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
     val notificationManager = app.getSystemService(NotificationManager::class.java)
     if (android.os.Build.VERSION.SDK_INT >= 26) {
-        notificationManager.createNotificationChannel(
-            NotificationChannel(channelId, "Emergencias · ${mode.label}", NotificationManager.IMPORTANCE_HIGH)
-                .apply {
-                    setSound(
-                        ringtone.takeIf { mode.sound },
-                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
-                    )
-                    if (mode.vibration) vibrationPattern = vibration
-                    enableVibration(mode.vibration)
-                },
-        )
-        if (notificationManager.getNotificationChannel(channelId).importance == NotificationManager.IMPORTANCE_NONE)
+        createEmergencyChannel(app)
+        if (notificationManager.getNotificationChannel(EMERGENCY_CHANNEL).importance == NotificationManager.IMPORTANCE_NONE)
             return
         if (notificationManager.activeNotifications.any { it.tag == alert }) return
     }
-    val notice = NotificationCompat.Builder(app, channelId)
-        .setSmallIcon(R.drawable.adulto_agenda)
-        .setContentTitle("Alerta de emergencia de NONNO")
+    val notice = emergencyNotice(app, owner, alert)
         .setContentText("${elderName?.takeIf { it.isNotBlank() } ?: "Un adulto mayor vinculado"} pidió ayuda. Ponte en contacto.")
         .setCategory(NotificationCompat.CATEGORY_ALARM)
         .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setSound(ringtone.takeIf { mode.sound })
-        .setVibrate(vibration.takeIf { mode.vibration })
+        .setSound(ringtone)
+        .setVibrate(vibration)
         .setOnlyAlertOnce(true)
         .setAutoCancel(true)
         .setTimeoutAfter(minOf(5 * 60_000L, remaining))
-    app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent ->
-        intent.putExtra("emergency_alert", alert).putExtra("emergency_owner", owner)
-        intent.data = android.net.Uri.parse("nonno://emergency/$alert")
-        notice.setContentIntent(
-            PendingIntent.getActivity(app, alert.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-        )
-    }
+        .emergencyActions(app, owner, alert)
     try {
         manager.notify(alert, 1, notice.build())
         WorkManager.getInstance(app).enqueueUniqueWork(

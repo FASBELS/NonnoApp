@@ -56,6 +56,13 @@
         </receiver>
 
         <receiver android:name=".emergency.telephony.SmsResultReceiver" android:exported="false" />
+        <receiver android:name=".features.emergency.telephony.EmergencyActionReceiver" android:exported="false" />
+        <receiver android:name=".features.emergency.telephony.EmergencyBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".emergency.EmergencyActivity" android:exported="false"
             android:launchMode="singleTop" />
         <receiver android:name=".emergency.widget.EmergencyAlertWidget" android:exported="false"

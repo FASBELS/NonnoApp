@@ -70,6 +70,12 @@ fun Route.volunteerRoutes(service: VolunteerService) {
         val result = withContext(Dispatchers.IO) { service.rate(actor, id, input) }
         call.respond(HttpStatusCode.Created, result)
     }
+    get("/v1/requests/{id}/rating") {
+        val id = runCatching { UUID.fromString(call.parameters["id"]) }
+            .getOrElse { throw RequestError.Invalid("invalid request id") }
+        val actor = call.actor()
+        call.respond(withContext(Dispatchers.IO) { service.ratingGiven(actor, id) })
+    }
     get("/v1/volunteer/ratings") {
         fun integer(name: String, default: Int) =
             call.request.queryParameters[name]?.let {

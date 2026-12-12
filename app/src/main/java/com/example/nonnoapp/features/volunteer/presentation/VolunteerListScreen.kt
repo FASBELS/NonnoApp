@@ -44,8 +44,21 @@ internal fun VolunteerListScreen(
         Box {
             if (selected == null) VolunteerWaves()
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().height(72.dp).padding(start = 20.dp), contentAlignment = Alignment.CenterStart) {
-                    VolunteerBack(goBack, enabled = !state.busy, label = if (selected != null && !state.assigned) "Volver" else null)
+                // Título y "Volver" en la misma fila, nivelados arriba.
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                        .padding(start = if (selected == null) 20.dp else 16.dp, end = 12.dp, top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        if (selected != null) "Detalle de la solicitud"
+                        else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.example.nonnoapp.core.ui.components.BackButton(goBack, enabled = !state.busy, alignEnd = false)
                 }
                 LazyColumn(
                     Modifier.fillMaxWidth().weight(1f),
@@ -54,12 +67,6 @@ internal fun VolunteerListScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
-                        Text(
-                            if (selected != null) "Detalle de la solicitud"
-                            else if (state.assigned) "Mis tareas" else "Solicitudes cercanas",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
                         if (selected == null) {
                             Text(
                                 if (state.assigned) "Las solicitudes que aceptaste"
@@ -68,7 +75,7 @@ internal fun VolunteerListScreen(
                                         category
                                             .replaceFirstChar { it.uppercase() }
                                             .ifBlank { "Todas las categorías" },
-                                modifier = Modifier.padding(top = 16.dp),
+                                modifier = Modifier,
                                 style = if (state.assigned) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )

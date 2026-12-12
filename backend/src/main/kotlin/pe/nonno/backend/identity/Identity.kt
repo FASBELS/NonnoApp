@@ -59,7 +59,17 @@ data class SessionBody(
 data class ProfileUpdate(val fullName: String, val email: String? = null)
 
 data class PhotoBody(val photoBase64: String)
-data class RequestPersonPhoto(val id: UUID, val name: String, val role: String, val photoBase64: String?)
+data class RequestPersonPhoto(
+    val id: UUID,
+    val name: String,
+    val role: String,
+    val photoBase64: String?,
+    val ratingAverage: Double? = null,
+    val ratingCount: Int = 0,
+)
+
+/** Promedio de calificaciones recibidas como voluntario. average es null si nunca fue calificado. */
+data class RatingSummary(val average: Double?, val count: Int)
 
 data class ConsentBody(val accepted: Boolean)
 
@@ -211,14 +221,30 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
                     db.prepareStatement("SELECT u.display_name,u.role,p.content FROM users u LEFT JOIN account_photo_bytes p ON p.user_id=u.id WHERE u.id=? AND u.status='ACTIVE'").use { query ->
                         query.setObject(1, person)
                         query.executeQuery().use { photo ->
-                            if (!photo.next()) null else RequestPersonPhoto(person, photo.getString(1), photo.getString(2),
-                                photo.getBytes(3)?.let { Base64.getEncoder().encodeToString(it) })
+                            if (!photo.next()) null else {
+                                val summary = ratingSummary(db, person)
+                                RequestPersonPhoto(person, photo.getString(1), photo.getString(2),
+                                    photo.getBytes(3)?.let { Base64.getEncoder().encodeToString(it) },
+                                    summary.average, summary.count)
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    fun ratingSummary(userId: UUID): RatingSummary = connect().use { ratingSummary(it, userId) }
+
+    private fun ratingSummary(db: java.sql.Connection, userId: UUID): RatingSummary =
+        db.prepareStatement("SELECT AVG(score)::float8, COUNT(*) FROM ratings WHERE volunteer_id=?").use { q ->
+            q.setObject(1, userId)
+            q.executeQuery().use { r ->
+                r.next()
+                val count = r.getInt(2)
+                RatingSummary(if (count == 0) null else Math.round(r.getDouble(1) * 10) / 10.0, count)
+            }
+        }
 
     fun photo(id: UUID): PhotoBody = connect().use { db ->
         db.prepareStatement("SELECT content FROM account_photo_bytes WHERE user_id=?").use {
@@ -467,6 +493,12 @@ fun Route.identityRoutes(service: IdentityService) {
             val body = call.receive<PhotoBody>()
             withContext(Dispatchers.IO) { service.updatePhoto(id,body) }
             call.respond(HttpStatusCode.NoContent)
+        }
+        get("/v1/users/{id}/rating") {
+            call.actor()
+            val id = runCatching { UUID.fromString(call.parameters["id"]) }
+                .getOrElse { throw AuthProblem(400, "INVALID_ID") }
+            call.respond(withContext(Dispatchers.IO) { service.ratingSummary(id) })
         }
         get("/v1/me") { call.respond(withContext(Dispatchers.IO) { service.me(call.actor().id) }) }
         patch("/v1/me") {

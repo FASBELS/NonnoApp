@@ -54,6 +54,8 @@ interface VolunteerRepository {
     fun rate(elderId: UUID, requestId: UUID, input: RatingInput): RatingBody
 
     fun ratings(volunteerId: UUID, limit: Int, offset: Int): List<RatingBody>
+
+    fun ratingGiven(elderId: UUID, requestId: UUID): RatingBody?
 }
 
 class VolunteerService(private val repository: VolunteerRepository) {
@@ -106,9 +108,15 @@ class VolunteerService(private val repository: VolunteerRepository) {
     fun rate(actor: Actor, requestId: UUID, input: RatingInput): RatingBody {
         role(actor, Role.ELDER)
         val comment = input.comment?.trim()?.takeIf { it.isNotEmpty() }
-        if (input.score !in 1..5 || (comment?.length ?: 0) > 1000)
+        if (input.score !in 0..5 || (comment?.length ?: 0) > 1000)
             throw RequestError.Invalid("invalid rating")
         return repository.rate(actor.id, requestId, input.copy(comment = comment))
+    }
+
+    /** Calificación que el adulto mayor dio a esta solicitud; no se puede editar. */
+    fun ratingGiven(actor: Actor, requestId: UUID): RatingBody {
+        role(actor, Role.ELDER)
+        return repository.ratingGiven(actor.id, requestId) ?: throw RequestError.Missing()
     }
 
     fun ratings(actor: Actor, limit: Int, offset: Int): RatingPage {

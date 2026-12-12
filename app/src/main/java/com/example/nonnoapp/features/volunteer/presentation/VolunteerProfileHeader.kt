@@ -22,6 +22,12 @@ internal fun VolunteerProfileHeader(displayName: String, onProfile: () -> Unit) 
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp),
                 onClick = onProfile,
                 fallbackName = "Voluntario",
+                nameTrailing = {
+                    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.example.nonnoapp.NonnoApplication
+                    com.example.nonnoapp.core.ui.components.UserRatingStars(
+                        app.sessions.remembered()?.user?.id, showCount = false,
+                    )
+                },
             )
         }
     }

@@ -134,6 +134,7 @@ fun ProfilePhotoPicker(
 fun AccountPhotoEditor(
     controlShape: Shape = MaterialTheme.shapes.medium,
     controlMinHeight: Dp = 56.dp,
+    belowPhoto: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as NonnoApplication
@@ -181,6 +182,7 @@ fun AccountPhotoEditor(
             )
         } else {
             bitmap?.let { Image(it.asImageBitmap(),"Tu foto de perfil",Modifier.size(112.dp).clip(CircleShape),contentScale=ContentScale.Crop) }
+            belowPhoto?.invoke()
             OutlinedButton(onClick={edit=true},enabled=!saving,shape=controlShape,modifier=Modifier.heightIn(min=controlMinHeight)) {
                 Text("✎ Editar foto")
             }

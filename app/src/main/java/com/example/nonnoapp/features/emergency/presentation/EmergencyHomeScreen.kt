@@ -29,6 +29,7 @@ import com.example.nonnoapp.features.emergency.domain.AlertaLocal
 import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
 import com.example.nonnoapp.features.emergency.domain.NumeroOficial
 import com.example.nonnoapp.features.emergency.domain.selectedEmergencyRecipients
+import com.example.nonnoapp.features.emergency.data.SentEmergencyAlert
 
 @Composable
 internal fun EmergencyHomeScreen(
@@ -127,8 +128,13 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-        state.alertState.alerta?.takeIf { it.enProceso }?.let { alert ->
-            item("alert") { ActiveAlertCard(alert) { onRetry(alert.id) } }
+        val localAlert = state.alertState.alerta
+        val onlineAlert = state.latestSent
+        if (localAlert != null && (localAlert.enProceso ||
+                localAlert.creadaEnEpochMillis >= (onlineAlert?.time ?: 0L))) {
+            item("alert") { ActiveAlertCard(localAlert) { onRetry(localAlert.id) } }
+        } else if (onlineAlert != null) {
+            item("alert") { LatestOnlineAlertCard(onlineAlert) }
         }
         item("trusted-contacts") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -305,6 +311,33 @@ private fun OfficialCallRow(number: NumeroOficial, onClick: () -> Unit) {
 }
 
 @Composable
+private fun LatestOnlineAlertCard(alert: SentEmergencyAlert) {
+    Surface(
+        modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).fillMaxWidth(),
+        color = EmergencyWhite,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, EmergencyOutline),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Última alerta enviada", style = MaterialTheme.typography.titleMedium)
+            Text(formatSentAlertTime(alert.time), style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyTextSecondary)
+            alert.contacts.forEach { contact ->
+                Text(
+                    "${contact.name}: " + when {
+                        contact.confirmed -> "Confirmó que va en camino"
+                        contact.received -> "Recibida en su teléfono"
+                        else -> "Sin confirmación de recepción"
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
     val errors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
     val color =
@@ -316,6 +349,9 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
         border = BorderStroke(1.dp, EmergencyOutline),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Última alerta · SMS", style = MaterialTheme.typography.titleMedium)
+            Text(formatSentAlertTime(alert.creadaEnEpochMillis), style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyTextSecondary)
             Text(
                 if (alert.enProceso) "Alerta en proceso"
                 else if (errors) "Envíos con errores" else "SMS enviados",
@@ -358,3 +394,7 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
         }
     }
 }
+
+private fun formatSentAlertTime(time: Long): String = java.text.DateFormat.getDateTimeInstance(
+    java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, java.util.Locale.forLanguageTag("es-PE"),
+).format(java.util.Date(time))

@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -162,7 +163,7 @@ internal fun VolunteerHomeContent(
     val visible = state.items
     val center = state.area ?: SearchArea(-12.0464, -77.0428)
     Column(modifier.fillMaxSize().background(colors.background)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             val peekHeight = minOf(184.dp, maxHeight * 0.30f)
             val minMapHeight = minOf(160.dp, maxHeight * 0.25f)
             val maxHeaderHeight = (maxHeight - peekHeight - minMapHeight).coerceAtLeast(0.dp)
@@ -632,21 +633,11 @@ fun VolunteerBottomNavigation(
     alertsSelected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().drawBehind {
-        val height = 10.dp.toPx()
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                listOf(Color.Transparent, Color.Black.copy(alpha = 0.18f)),
-                startY = 0f, endY = height,
-            ),
-            topLeft = Offset.Zero,
-            size = Size(size.width, size.height),
-            cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-        )
-    }.padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().background(colors.surface)) {
+    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("volunteer_navigation_surface"),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = androidx.compose.ui.graphics.RectangleShape,
         color = colors.surface,
         shadowElevation = 0.dp,
     ) {

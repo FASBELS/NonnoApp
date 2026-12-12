@@ -29,6 +29,13 @@ class ReceivedAlertsTest {
     }
 
     @Test
+    fun recentAlertIsNotLostWhenThePhoneClockIsOneSecondBehind() {
+        val alert = ReceivedAlert("clock-skew", "Contacto", 100_000L)
+        assertTrue(alert.isActive(99_000L))
+        assertFalse(alert.isActive(39_999L))
+    }
+
+    @Test
     fun reloadingSavedAlertDoesNotRestartItsLifetime() {
         val owner = "alert-expiry-test-${UUID.randomUUID()}"
         try {

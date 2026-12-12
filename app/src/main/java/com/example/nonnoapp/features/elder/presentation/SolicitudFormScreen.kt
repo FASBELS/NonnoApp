@@ -359,7 +359,7 @@ internal fun SolicitudFormScreen(
                     }
                 }
                 com.example.nonnoapp.core.ui.components.BackButton(
-                    volver, Modifier.fillMaxWidth(), enabled = !ui.guardando, label = "Volver",
+                    volver, Modifier.fillMaxWidth(), enabled = !ui.guardando, alignEnd = false,
                 )
             }
         }

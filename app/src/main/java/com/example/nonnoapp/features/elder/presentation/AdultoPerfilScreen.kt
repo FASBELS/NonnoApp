@@ -54,13 +54,18 @@ internal fun AdultoPerfilScreen(
                 Modifier.widthIn(max = 600.dp).fillMaxSize().imePadding()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
             ) {
-                com.example.nonnoapp.core.ui.components.BackButton(onVolver, enabled = !ocupado)
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    "Mi perfil",
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge,
-                )
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Mi perfil",
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    com.example.nonnoapp.core.ui.components.BackButton(onVolver, enabled = !ocupado, alignEnd = false)
+                }
                 Spacer(Modifier.height(20.dp))
                 com.example.nonnoapp.core.ui.components.AccountPhotoEditor(controlShape = forma, controlMinHeight = 56.dp)
                 Text("Puedes cambiar tu nombre, correo y la ubicación de tu hogar.")
