@@ -108,7 +108,7 @@ fun EmergencyScreen(
         }
     }
     fun activateWithLocation(origin: OrigenAlerta = OrigenAlerta.PANTALLA) {
-        if (!state.trusted.settings?.address.isNullOrBlank()) {
+        if (!viewModel.needsAlertLocation() || !state.trusted.settings?.address.isNullOrBlank()) {
             viewModel.activateAlert(origin)
         } else if (hasLocationPermission()) {
             scope.launch { viewModel.activateAlert(origin, UbicacionApoyo(context).obtenerParaEmergencia()) }

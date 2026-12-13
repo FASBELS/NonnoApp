@@ -158,7 +158,10 @@ fun VolunteerRoute(
         )
     }
     LaunchedEffect(model, automaticLocationEnabled, state.area, state.assigned) {
-        if (state.area != null || state.assigned || !automaticLocationEnabled) return@LaunchedEffect
+        if (model.state.value.area != null || state.assigned || !automaticLocationEnabled) {
+            locationStatus = null
+            return@LaunchedEffect
+        }
         if (!hasVolunteerLocationPermission(context)) {
             locationStatus = "Pulsa Usar mi ubicación o elige una zona en el mapa."
             return@LaunchedEffect
@@ -190,7 +193,7 @@ fun VolunteerRoute(
         radius = radius,
         category = category,
         myLocation = myLocation,
-        locationStatus = locationStatus,
+        locationStatus = locationStatus.takeIf { state.area == null && myLocation == null },
         placeSearchRepository = placeSearchRepository,
         downloadAudio = downloadAudio,
         modifier = modifier.screenMotion(state.assigned to state.selected),

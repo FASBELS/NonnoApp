@@ -88,6 +88,14 @@ class RoomAlertStore(private val db: EmergencyDatabase) : AlertStore {
             null
         }
 
+    override suspend fun recordSubmission(token: String) = db.withTransaction {
+        val recipient = dao.recipient(token) ?: return@withTransaction
+        // Un resultado puede llegar antes de que SmsManager devuelva el control.
+        if (recipient.state == EstadoDestinatario.EN_PROCESO.name) {
+            dao.saveRecipient(recipient.copy(error = SUBMITTED))
+        }
+    }
+
     override suspend fun report(value: SmsReport) = db.withTransaction {
         val recipient = dao.recipient(value.token) ?: return@withTransaction
         val parts = dao.parts(value.token)
@@ -100,20 +108,17 @@ class RoomAlertStore(private val db: EmergencyDatabase) : AlertStore {
             else part.copy(delivered = status)
         dao.saveParts(listOf(updated))
         val all = parts.map { if (it.partIndex == updated.partIndex) updated else it }
-        val state =
-            when {
-                all.any { it.sent == 0 } -> EstadoDestinatario.EN_PROCESO
-                all.any { it.sent < 0 || it.delivered < 0 } -> EstadoDestinatario.ERROR
-                all.all { it.delivered > 0 } -> EstadoDestinatario.ENTREGA_REPORTADA
-                else -> EstadoDestinatario.ENVIADO
-            }
+        val state = smsOutcome(all, recipient.state == EstadoDestinatario.ERROR.name)
         dao.saveRecipient(
             recipient.copy(
                 state = state.name,
                 error =
-                    if (state == EstadoDestinatario.ERROR)
-                        "El operador informó un fallo de envío o entrega."
-                    else null,
+                    when {
+                        state != EstadoDestinatario.ERROR -> null
+                        value.failure != null -> value.failure
+                        !value.success -> "El operador informó un fallo de envío o entrega."
+                        else -> recipient.error
+                    },
             ),
         )
         releaseIfFinished(recipient.alertId)
@@ -129,14 +134,20 @@ class RoomAlertStore(private val db: EmergencyDatabase) : AlertStore {
     override suspend fun expire(now: Long) = db.withTransaction {
         val expired = dao.expired(now)
         for (recipient in expired) {
-            dao.saveParts(
-                dao.parts(recipient.token).map { if (it.sent == 0) it.copy(sent = -1) else it },
-            )
+            // Mantener pendientes las partes sin respuesta para aceptar reportes tardíos.
+            // Al reintentar se reemplaza el token, aislando el intento anterior.
+            val parts = dao.parts(recipient.token)
+            val confirmed = parts.count { it.sent > 0 || it.delivered > 0 }
+            val stage = if (confirmed > 0 || recipient.error == SUBMITTED) {
+                "Se solicitó el envío a Android."
+            } else {
+                "No se registró el retorno del servicio SMS."
+            }
             dao.saveRecipient(
                 recipient.copy(
                     state = EstadoDestinatario.ERROR.name,
                     error =
-                        "No se recibió resultado de envío. Revisa antes de reintentar: podría duplicar un SMS.",
+                        "$stage Confirmaciones: $confirmed de ${parts.size}. Revisa Mensajes antes de repetir el SMS para evitar duplicados.",
                 ),
             )
         }
@@ -155,3 +166,14 @@ class RoomAlertStore(private val db: EmergencyDatabase) : AlertStore {
         }
     }
 }
+
+private const val SUBMITTED = "Envío solicitado a Android. Esperando confirmación…"
+
+internal fun smsOutcome(parts: List<PartEntity>, timedOut: Boolean): EstadoDestinatario =
+    when {
+        parts.any { it.sent < 0 || it.delivered < 0 } -> EstadoDestinatario.ERROR
+        parts.all { it.delivered > 0 } -> EstadoDestinatario.ENTREGA_REPORTADA
+        parts.all { it.sent > 0 || it.delivered > 0 } -> EstadoDestinatario.ENVIADO
+        timedOut -> EstadoDestinatario.ERROR
+        else -> EstadoDestinatario.EN_PROCESO
+    }

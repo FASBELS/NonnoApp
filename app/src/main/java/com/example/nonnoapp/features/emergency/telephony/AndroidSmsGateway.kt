@@ -58,14 +58,18 @@ class AndroidSmsGateway(context: Context, private val owner: String) : SmsGatewa
                     },
                 )
 
-            manager(dispatch.subscriptionId)
-                .sendMultipartTextMessage(
-                    dispatch.telefono,
-                    null,
-                    ArrayList(dispatch.parts),
-                    sent,
-                    delivered,
-                )
+            val sms = manager(dispatch.subscriptionId)
+            android.util.Log.i("NonnoSms", "Solicitud a Android, partes=${dispatch.parts.size}")
+            // Misma ruta que 8ff0b01, incluso para un único segmento.
+            sms.sendMultipartTextMessage(
+                dispatch.telefono,
+                null,
+                ArrayList(dispatch.parts),
+                sent,
+                delivered,
+            )
+            android.util.Log.i("NonnoSms", "Solicitud devuelta por SmsManager")
+            Unit
         }
 
     private fun callback(token: String, part: Int, kind: SmsReportKind): PendingIntent {

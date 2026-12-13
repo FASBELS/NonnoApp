@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.telephony.SmsMessage
+import android.telephony.SmsManager
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.data.PersistentAlertEngine
 import com.example.nonnoapp.features.emergency.telephony.SmsReport
@@ -26,11 +27,21 @@ class SmsResultReceiver : BroadcastReceiver() {
         val success =
             if (kind == SmsReportKind.SENT) resultCode == Activity.RESULT_OK
             else deliveryResult(intent) ?: return
+        val code = resultCode
+        android.util.Log.i("NonnoSms", "Resultado $kind parte=$part código=$code éxito=$success")
+        val failure = if (kind == SmsReportKind.SENT && !success) {
+            when (code) {
+                SmsManager.RESULT_ERROR_RADIO_OFF -> "Activa la red móvil y desactiva el modo avión."
+                SmsManager.RESULT_ERROR_NO_SERVICE -> "La SIM no tiene servicio. Revisa la cobertura."
+                SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> "Android limitó el envío de SMS."
+                else -> "Android informó un fallo de envío (código $code). Revisa la SIM y el saldo."
+            }
+        } else null
         val pending = goAsync()
         EmergencyContainer.applicationScope.launch {
             try {
                 (EmergencyContainer.from(context, owner).alertEngine as? PersistentAlertEngine)?.report(
-                    SmsReport(token, part, kind, success),
+                    SmsReport(token, part, kind, success, failure),
                 )
             } finally {
                 pending.finish()

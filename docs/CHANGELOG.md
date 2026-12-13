@@ -1,3 +1,40 @@
+## 2026-12-12 — 1.3.4 · Widget de emergencia y ubicación del voluntario
+
+- «Enviar alerta» solicita el aviso con un toque desde el escritorio. Se actualizan los widgets instalados al reemplazar la aplicación. El widget de llamadas conserva su comportamiento.
+- La pantalla y el widget comparten la selección del canal, los acuses por contacto, el bloqueo de envíos simultáneos y el intervalo de un minuto. El trabajo no exige conexión y espera a que se despachen las solicitudes SMS. Se descartan trabajos reiniciados, toques de hace un minuto o más y cambios de cuenta.
+- El widget necesita una cuenta de adulto mayor recordada y la configuración previa de los contactos. Para SMS hay que conceder el permiso en NONNO. No se abre un diálogo para pedir ubicación ni se obtiene una posición GPS desde segundo plano. El envío puede usar el domicilio guardado.
+- «Usar mi ubicación» muestra el progreso en el botón y el resultado relevante junto al control. Los avisos transitorios generales permiten tocar los controles que quedan detrás. El mapa deja de mostrar «Buscando tu ubicación» al restaurar una zona o al recibir las coordenadas.
+- Verificación en dispositivo pendiente. Actualizar sobre la versión anterior, comprobar el widget existente sin abrir NONNO, verificar el intervalo con un segundo toque y abrir la vista del voluntario con una zona guardada. En filtros y mapa, comprobar que los botones cercanos respondan mientras aparece un aviso.
+
+## 2026-12-12 — 1.3.3 · Comparación con el APK de emergencia 8ff0b01
+
+- Se inspeccionó el DEX del APK de referencia y la revisión de Git. Se recuperó la llamada a `sendMultipartTextMessage` para uno o más segmentos con la SIM seleccionada y resultados por parte. La versión 1.3.1 ya usaba esa llamada, por lo que este cambio aislado no demuestra la causa del fallo.
+- Los teléfonos sincronizados pasan por la misma normalización y eliminación de duplicados que los contactos locales. Se conservan el encabezado NONNO, el aislamiento por cuenta, el respaldo tras la alerta en línea y el intervalo de un minuto.
+- El estado por destinatario indica si se registró el retorno de la llamada a Android antes de vencer el plazo. Este dato no acredita envío ni entrega. Se mantienen los resultados tardíos y el acceso a Mensajes.
+- El APK de referencia usa otra firma y el mismo identificador de aplicación. Para probar sin desinstalar la 1.3.2, actualizar a la 1.3.3 firmada con la clave de pruebas habitual. Comparar con la misma SIM, dispositivo, contacto y cobertura, sin Wi-Fi ni datos, y verificar la recepción antes de reconectar.
+
+## 2026-12-12 — 1.3.2 · Diagnóstico y recuperación de SMS
+
+- En la prueba de 1.3.1 quedaron dos destinatarios sin resultado al vencer el minuto. Ese estado se genera localmente y no permite determinar si el operador aceptó el SMS. No se pudo inspeccionar el teléfono emisor.
+- Para una parte se usa `sendTextMessage` y para varias se conserva `sendMultipartTextMessage`. Se muestra el motivo cuando Android informa falta de servicio, radio apagada o límite de SMS, y el código para otros errores.
+- Un fallo explícito de una parte tiene prioridad sobre otras respuestas pendientes. Al vencer el plazo se libera la alerta y se conserva la posibilidad de recibir resultados tardíos hasta que se reintente ese destinatario. Un reporte positivo de entrega también acredita el envío de esa parte.
+- En caso de error o falta de confirmación, «Abrir Mensajes» prepara el mismo texto para un solo contacto. El usuario confirma el envío en Mensajes. NONNO no conoce el resultado de ese envío manual. Revisar la conversación antes de repetir para evitar duplicados.
+- Para la prueba física, desactivar Wi-Fi y datos manteniendo la red celular. Comprobar primero si se puede enviar un SMS convencional desde la misma SIM al mismo número, sin usar RCS. Comparar con un aviso de prueba acordado con los contactos. Si falla, recoger durante la prueba `adb logcat -v time -s NonnoSms`. La traza indica la llamada a Android, el retorno de la función y los resultados por parte sin registrar números ni mensajes. El retorno de la función por sí solo no confirma el envío.
+
+## 2026-12-12 — Alertas de emergencia por Wi-Fi, datos móviles y SMS
+
+- La app del adulto mayor usa la alarma por internet cuando Android valida internet por Wi-Fi o datos móviles, sin exigir una velocidad mínima. La conexión del contacto no decide el canal inicial. Se conserva el tono de alarma del canal de emergencias y el respaldo por SMS para contactos sin acuse de recepción.
+- Sin internet en el teléfono del adulto mayor, aunque el contacto esté conectado, se usa la SIM y la lista local de contactos. Se omite la solicitud de ubicación y la lectura de esa lista ya no espera el bloqueo de una consulta HTTP. Se necesitan contactos con teléfono guardados previamente, permiso de SMS, línea habilitada, cobertura y saldo o plan.
+- Cada cuenta puede iniciar otra alerta tras 60 segundos, incluso si cambia de red o vuelve a abrir la app. El tiempo se guarda al iniciar el SMS o confirmar la recepción por internet. La pantalla indica los segundos restantes al intentar repetir. El servidor pasa de 30 a 60 segundos entre nuevas alertas. Cada alerta en la app del contacto vence de forma independiente a los 60 minutos de su creación. La más reciente se destaca durante los primeros cinco minutos. Las demás siguen disponibles en el historial hasta vencer. Este plazo no borra mensajes de la bandeja SMS.
+- El plazo para que Android informe el envío de SMS baja de 120 a 60 segundos. Si no hay respuesta, el siguiente envío puede continuar. Un resultado desconocido no descarta que el mensaje llegue más tarde. Reintentar un envío fallido sigue siendo una acción independiente.
+
+### Verificación
+
+- Pruebas unitarias en `AlertPolicyTest` para las combinaciones de red, el límite de 60 segundos y el vencimiento independiente de dos alertas.
+- Pendiente en dos teléfonos de prueba con contactos vinculados y sincronizados. Con internet en ambos y Wi-Fi en el emisor, verificar el sonido con la pantalla bloqueada y las notificaciones habilitadas. Comprobar que un acuse a tiempo evita el SMS.
+- Apagar Wi-Fi y datos en ambos sin activar modo avión. Comprobar el mensaje en la aplicación de SMS del receptor. Repetir con internet solo en el receptor y comprobar el SMS. Luego activar datos móviles en el emisor sin Wi-Fi y comprobar la alarma por internet. Distinguir el estado de envío del emisor de la entrega real.
+- Intentar otra alerta a los 59 segundos y al completar el minuto, alternando SMS y Wi-Fi. Probar también sin conexión en el receptor y con Wi-Fi en el emisor para verificar el respaldo.
+
 ## 2026-12-11 — Mis solicitudes sin historial de avisos de emergencia
 
 - «Mis solicitudes» muestra únicamente las solicitudes activas y su historial; se retira el bloque «Avisos a mis contactos» y su consulta periódica al servidor.

@@ -92,7 +92,7 @@ internal fun EmergencyHomeScreen(
                         if (basicReady) confirmAlert = true
                         else onNavigate(EmergencySection.PREPARATION)
                     },
-                    enabled = !state.isActivating && state.alertState.alerta?.enProceso != true,
+                    enabled = !state.isActivating,
                     modifier =
                         Modifier.fillMaxWidth().heightIn(min = 112.dp).semantics {
                             contentDescription = if (basicReady) "Pedir ayuda, SOS" else "Preparar mi ayuda"
@@ -116,8 +116,6 @@ internal fun EmergencyHomeScreen(
                         Text(
                                 when {
                                     state.isActivating -> "Enviando aviso…"
-                                    state.alertState.alerta?.enProceso == true ->
-                                        "Alerta en proceso"
                                     !basicReady -> "Preparar mi ayuda"
                                     else -> "Pedir ayuda"
                                 },
@@ -192,9 +190,9 @@ internal fun EmergencyHomeScreen(
             title = { Text("¿Enviar el aviso de ayuda?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("NONNO avisará a tus contactos por internet o por SMS.")
+                    Text("Si tienes internet por Wi-Fi o datos móviles, enviaremos una alarma. Si falta conexión o no se confirma la recepción, usaremos SMS. Puedes repetir el aviso cada minuto.")
                     if (state.trusted.settings?.address.isNullOrBlank())
-                        Text("Como no hay un domicilio configurado, te pediremos permiso para compartir tu ubicación actual con tus contactos solo al enviar esta alerta.")
+                        Text("Como no hay un domicilio guardado, la alerta por internet puede pedir permiso para compartir tu ubicación. El SMS no incluye tu ubicación actual.")
                 }
             },
             confirmButton = {
@@ -339,6 +337,7 @@ private fun LatestOnlineAlertCard(alert: SentEmergencyAlert) {
 
 @Composable
 private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
+    val context = LocalContext.current
     val errors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
     val color =
         if (alert.enProceso) EmergencyAmber else if (errors) EmergencyRed else EmergencyGreen
@@ -354,7 +353,7 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                 color = EmergencyTextSecondary)
             Text(
                 if (alert.enProceso) "Alerta en proceso"
-                else if (errors) "Envíos con errores" else "SMS enviados",
+                else if (errors) "Hay SMS sin confirmar o con errores" else "SMS enviados",
                 style = MaterialTheme.typography.titleMedium,
                 color = color,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -364,7 +363,7 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                     Text(dest.nombre, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         when (dest.estado) {
-                            EstadoDestinatario.EN_PROCESO -> "Enviando… (intento ${dest.intento})"
+                            EstadoDestinatario.EN_PROCESO -> dest.error ?: "Enviando… (intento ${dest.intento})"
                             EstadoDestinatario.ENVIADO -> "Enviado"
                             EstadoDestinatario.ERROR -> dest.error ?: "Error de envío"
                             EstadoDestinatario.ENTREGA_REPORTADA ->
@@ -375,6 +374,17 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                             if (dest.estado == EstadoDestinatario.ERROR) EmergencyRed
                             else EmergencyTextSecondary,
                     )
+                    if (dest.estado == EstadoDestinatario.ERROR) {
+                        OutlinedButton(onClick = {
+                            val draft = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", dest.telefono, null))
+                                .putExtra("sms_body", alert.smsBody())
+                            try {
+                                context.startActivity(draft)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(context, "No hay una aplicación de SMS disponible.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }) { Text("Abrir Mensajes para ${dest.nombre}") }
+                    }
                 }
             }
             Text(
@@ -388,7 +398,7 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = EmergencyRed),
                 ) {
-                    Text("Reintentar envíos fallidos")
+                    Text("Reintentar SMS sin confirmar o fallidos")
                 }
             }
         }

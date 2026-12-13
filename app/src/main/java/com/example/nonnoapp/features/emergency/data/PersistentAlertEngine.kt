@@ -13,6 +13,7 @@ import com.example.nonnoapp.features.emergency.domain.ResultadoActivacion
 import com.example.nonnoapp.features.emergency.domain.ResultadoDestinatario
 import com.example.nonnoapp.features.emergency.domain.SimLineProvider
 import com.example.nonnoapp.features.emergency.domain.selectedEmergencyRecipients
+import com.example.nonnoapp.features.emergency.domain.normalizedSmsRecipients
 import com.example.nonnoapp.features.emergency.telephony.SmsDispatch
 import com.example.nonnoapp.features.emergency.telephony.SmsGateway
 import com.example.nonnoapp.features.emergency.telephony.SmsReport
@@ -26,7 +27,7 @@ class PersistentAlertEngine(
     private val lines: SimLineProvider,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
-    private val callbackTimeoutMillis: Long = 120_000,
+    private val callbackTimeoutMillis: Long = ALERT_INTERVAL_MS,
     private val syncedRecipients: () -> List<ContactoEmergencia>? = { null },
     private val syncedSettings: () -> EmergencySettings? = { null },
 ) : AlertEngine {
@@ -61,8 +62,8 @@ class PersistentAlertEngine(
             configuredSettings?.referenciaDomicilio.orEmpty(),
             configuredSettings?.subscriptionId,
         )
-        val recipients = (synced ?: selectedEmergencyRecipients(setup.contacts, setup.groups))
-            .filterNot { it.id in confirmedRecipients }
+        val recipients = synced?.filterNot { it.id in confirmedRecipients }?.normalizedSmsRecipients()
+            ?: selectedEmergencyRecipients(setup.contacts, setup.groups).filterNot { it.id in confirmedRecipients }
         val missing = buildSet {
             if (config?.mensaje.isNullOrBlank()) add(MotivoConfiguracion.MENSAJE_VACIO)
             if (synced == null && config?.referenciaDomicilio.isNullOrBlank())
@@ -144,9 +145,7 @@ class PersistentAlertEngine(
                     )
             parts =
                 gateway.divideMessage(
-                    com.example.nonnoapp.features.emergency.telephony.SMS_ALERT_HEADER + "\n" +
-                        (if (alert.referenciaDomicilio.isBlank()) alert.mensaje
-                        else "${alert.mensaje}\nReferencia: ${alert.referenciaDomicilio}"),
+                    alert.smsBody(),
                     subscription,
                 )
             if (parts.isEmpty())
@@ -180,9 +179,9 @@ class PersistentAlertEngine(
             if (failure != null) ResultadoActivacion.Rechazada(failure)
             else {
                 selectedId.value = alert.id
-                scope.launch {
+                val sending = scope.launch {
                     dispatches.forEach { dispatch ->
-                        launch {
+                        launch sendSms@{
                             try {
                                 gateway.send(dispatch)
                             } catch (cancelled: CancellationException) {
@@ -192,10 +191,14 @@ class PersistentAlertEngine(
                                     dispatch.token,
                                     "No se pudo enviar. Revisa permiso, línea, cobertura y saldo.",
                                 )
+                                return@sendSms
                             }
+                            store.recordSubmission(dispatch.token)
                         }
                     }
                 }
+                // Mantener vivo el trabajo del widget hasta entregar las solicitudes a Android.
+                if (alert.origen == OrigenAlerta.WIDGET) sending.join()
                 ResultadoActivacion.Iniciada(alert.id)
             }
         }

@@ -53,6 +53,12 @@ fun enqueueEmergencyRecovery(app: NonnoApplication) {
 class EmergencyBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            val manager = android.appwidget.AppWidgetManager.getInstance(context)
+            val widget = com.example.nonnoapp.emergency.widget.EmergencyAlertWidget()
+            val ids = manager.getAppWidgetIds(android.content.ComponentName(context, widget.javaClass))
+            if (ids.isNotEmpty()) widget.onUpdate(context, manager, ids)
+        }
         enqueueEmergencyRecovery(context.applicationContext as NonnoApplication)
     }
 }

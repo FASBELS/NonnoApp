@@ -53,6 +53,9 @@ data class AlertaLocal(
 ) {
     val enProceso: Boolean
         get() = destinatarios.any { it.estado == EstadoDestinatario.EN_PROCESO }
+
+    fun smsBody(): String = com.example.nonnoapp.features.emergency.telephony.SMS_ALERT_HEADER +
+        "\n" + mensaje + if (referenciaDomicilio.isBlank()) "" else "\nReferencia: $referenciaDomicilio"
 }
 
 data class EstadoAlerta(val alerta: AlertaLocal? = null)
