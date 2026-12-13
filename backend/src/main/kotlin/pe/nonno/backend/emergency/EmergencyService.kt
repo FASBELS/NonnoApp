@@ -359,7 +359,7 @@ class EmergencyService(
                 return@transaction status(db, actor.id, alert)
             }
             if (db.query(
-                    "SELECT 1 FROM emergency_alerts WHERE elder_id=? AND created_at>now()-interval '30 seconds'",
+                    "SELECT 1 FROM emergency_alerts WHERE elder_id=? AND created_at>now()-interval '1 minute'",
                     actor.id,
                 ) { it.next() }
             ) throw AuthProblem(429, "ALERT_ALREADY_ACTIVE")

@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import android.view.WindowManager.LayoutParams
 import kotlinx.coroutines.delay
 
 /** Shared transient feedback for both account roles. Field validation stays beside its field. */
@@ -19,16 +21,26 @@ fun SystemNotice(message: String?, onDismiss: () -> Unit = {}) {
     var visible by remember(message) { mutableStateOf(!message.isNullOrBlank()) }
     LaunchedEffect(message) {
         if (!message.isNullOrBlank()) {
-            delay(8000)
+            delay(3500)
             visible = false
             onDismiss()
         }
     }
     if (visible && !message.isNullOrBlank()) {
-        Popup(alignment = Alignment.BottomCenter) {
+        Popup(
+            alignment = Alignment.BottomCenter,
+            properties = PopupProperties(
+                flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
+                inheritSecurePolicy = true,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                excludeFromSystemGesture = false,
+                usePlatformDefaultWidth = false,
+            ),
+        ) {
             Surface(
                 modifier = Modifier.navigationBarsPadding().imePadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 96.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .widthIn(max = 560.dp).fillMaxWidth()
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 color = Color(0xFF424242), contentColor = Color.White,

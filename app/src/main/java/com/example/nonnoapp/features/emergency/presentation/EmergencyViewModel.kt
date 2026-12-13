@@ -3,8 +3,8 @@ package com.example.nonnoapp.features.emergency.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nonnoapp.features.emergency.EmergencyContainer
-import com.example.nonnoapp.features.emergency.data.OnlineAlertResult
-import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
+import com.example.nonnoapp.features.emergency.sendAlert
+import com.example.nonnoapp.features.emergency.describeFault
 import com.example.nonnoapp.features.emergency.data.EmergencySettings
 import com.example.nonnoapp.features.emergency.data.TrustedContacts
 import com.example.nonnoapp.features.emergency.data.SentEmergencyAlert
@@ -379,6 +379,8 @@ class EmergencyViewModel(
         }
     }
 
+    fun needsAlertLocation() = container.remote.hasAlertInternet()
+
     fun activateAlert(
         origen: OrigenAlerta = OrigenAlerta.PANTALLA,
         location: Pair<Double, Double>? = null,
@@ -398,75 +400,26 @@ class EmergencyViewModel(
         pendingSms = null
         _isActivating.value = true
         operation(EmergencyContainer.applicationScope) {
-            if (!container.alertMutex.tryLock()) {
-                reportError("Ya hay una alerta activa.")
-                _isActivating.value = false
-                return@operation
-            }
             try {
-                if (engine.state.value.alerta?.enProceso == true) {
-                    reportError("Ya hay una alerta activa.")
-                    return@operation
-                }
-                // Una alerta dura 1 hora: si ya salió por SMS a alguien, no se repite ni se duplica
-                // al volver internet. Los envíos fallidos se reintentan con "Reintentar".
-                val previous = engine.state.value.alerta
-                if (confirmedRecipients == null && previous != null &&
-                    System.currentTimeMillis() - previous.creadaEnEpochMillis in
-                        0 until com.example.nonnoapp.features.emergency.data.EMERGENCY_ALERT_LIFETIME_MILLIS &&
-                    previous.destinatarios.any {
-                        it.estado == EstadoDestinatario.ENVIADO || it.estado == EstadoDestinatario.ENTREGA_REPORTADA
-                    }
-                ) {
-                    reportError("Ya hay una alerta activa.")
-                    return@operation
-                }
-                container.remote.loadCache()
-                val receivedIds = confirmedRecipients ?: run {
-                    when (val delivery = container.remote.activate(location)) {
-                        OnlineAlertResult.Received -> {
-                            _feedback.value = "El aviso llegó a los celulares de tus contactos."
-                            return@operation
-                        }
-                        OnlineAlertResult.AlreadyActive -> {
-                            reportError("Ya hay una alerta activa.")
-                            return@operation
-                        }
-                        OnlineAlertResult.SessionInvalid -> {
-                            reportError("Vuelve a iniciar sesión para enviar el aviso.")
-                            return@operation
-                        }
-                        is OnlineAlertResult.UseSms -> delivery.receivedIds
-                    }
-                }
-                if (container.remote.hasFastInternet()) container.remote.refreshForFallback()
-                container.remote.checkSession()
-                val currentContacts = container.remote.contacts.value.contacts
-                if (receivedIds.isNotEmpty() && currentContacts.none { it.id !in receivedIds }) {
-                    _feedback.value = "El aviso llegó a tus contactos disponibles."
-                    return@operation
-                }
-                when (val result = engine.activate(origen, receivedIds)) {
-                    is ResultadoActivacion.Iniciada ->
-                        _feedback.value = "Alerta iniciada. Revisa el estado de cada destinatario."
-                    is ResultadoActivacion.Rechazada -> {
-                        reportError(describeFault(result.fallo))
-                        if (result.fallo is FalloValidacion.FaltaConfiguracion) {
-                            _resolution.value =
-                                if (MotivoConfiguracion.SIN_DESTINATARIOS in result.fallo.motivos)
-                                    EmergencySection.CONTACTS
-                                else EmergencySection.CONFIG
-                        } else if (result.fallo is FalloValidacion.FaltaPermiso) {
-                            pendingSms = PendingSms(origen, receivedIds, location)
+                val outcome = container.sendAlert(origen, confirmedRecipients, location)
+                if (outcome.accepted) {
+                    _feedback.value = outcome.message
+                } else {
+                    reportError(outcome.message)
+                    when (val fault = outcome.fault) {
+                        is FalloValidacion.FaltaConfiguracion ->
+                            _resolution.value = if (MotivoConfiguracion.SIN_DESTINATARIOS in fault.motivos)
+                                EmergencySection.CONTACTS else EmergencySection.CONFIG
+                        is FalloValidacion.FaltaPermiso -> {
+                            pendingSms = PendingSms(origen, outcome.receivedIds, location)
                             _resolution.value = EmergencySection.HOME
                             _smsPermissionRequired.value = true
-                        } else if (result.fallo is FalloValidacion.SinLinea) {
-                            _resolution.value = EmergencySection.CONFIG
                         }
+                        is FalloValidacion.SinLinea -> _resolution.value = EmergencySection.CONFIG
+                        else -> Unit
                     }
                 }
             } finally {
-                container.alertMutex.unlock()
                 _isActivating.value = false
                 refreshLatestSent()
             }
@@ -531,26 +484,4 @@ class EmergencyViewModel(
             is ResultadoLlamada.NoDisponible -> reportError(r.motivo)
         }
     }
-
-    private fun describeFault(fallo: FalloValidacion): String =
-        when (fallo) {
-            is FalloValidacion.FaltaConfiguracion -> {
-                val reasons =
-                    fallo.motivos.joinToString(", ") {
-                        when (it) {
-                            MotivoConfiguracion.MENSAJE_VACIO -> "mensaje"
-                            MotivoConfiguracion.DOMICILIO_VACIO -> "domicilio"
-                            MotivoConfiguracion.SIN_DESTINATARIOS -> "destinatarios"
-                        }
-                    }
-                "Falta configuración: $reasons"
-            }
-            is FalloValidacion.FaltaPermiso ->
-                "Activa el permiso de SMS para enviar el aviso. Puedes hacerlo desde Emergencia."
-            is FalloValidacion.SinLinea ->
-                "Revisa que la SIM de este envío esté colocada y habilitada. Los reintentos conservan la línea original."
-            is FalloValidacion.AlertaYaActiva -> "Ya hay una alerta activa"
-            is FalloValidacion.AlertaNoEncontrada -> "La alerta ya no existe"
-            is FalloValidacion.SinDestinatariosFallidos -> "No hay envíos fallidos para reintentar"
-        }
 }

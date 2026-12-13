@@ -33,6 +33,8 @@ interface AlertStore {
 
     suspend fun report(value: SmsReport)
 
+    suspend fun recordSubmission(token: String)
+
     suspend fun fail(token: String, reason: String)
 
     suspend fun expire(now: Long)

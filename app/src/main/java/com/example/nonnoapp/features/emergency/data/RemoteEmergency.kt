@@ -95,7 +95,8 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     }
 
     suspend fun loadCache() = withContext(Dispatchers.IO) {
-        sync.withLock {
+        // No esperar una consulta HTTP en curso para leer los contactos sin conexión.
+        synchronized(file) {
             checkSession()
             try {
                 state.value = gson.fromJson(file.readFully().decodeToString(), TrustedContacts::class.java)
@@ -121,7 +122,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         }
     }
 
-    private fun persist(roster: TrustedContacts) {
+    private fun persist(roster: TrustedContacts) = synchronized(file) {
         checkSession()
         val output = file.startWrite()
         try {
@@ -198,7 +199,7 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
     }
 
     suspend fun activate(location: Pair<Double, Double>? = null): OnlineAlertResult {
-        if (!hasFastInternet()) return OnlineAlertResult.UseSms()
+        if (!hasAlertInternet()) return OnlineAlertResult.UseSms()
         val id = UUID.randomUUID().toString()
         var receivedIds = emptySet<String>()
         fun record(status: RemoteStatus): Boolean {
@@ -244,22 +245,21 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
-    /**
-     * Internet usable para una alerta: validado y, si es datos móviles, más rápido que 3G/H+.
-     * Con señal débil (2G, 3G, H, H+) la alerta va directo por SMS para no perder segundos.
-     */
-    internal fun hasFastInternet(): Boolean {
+    internal fun hasAlertInternet(): Boolean {
         val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return false
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return true
-        val down = caps.linkDownstreamBandwidthKbps
-        return down <= 0 || down >= WEAK_CELLULAR_KBPS
+        return usePush(
+            wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+            cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+            validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        )
     }
 
-    private companion object {
-        // Estimaciones de Android: H+ ≈ 13 000 kbps, 4G ≈ 30 000 kbps.
-        const val WEAK_CELLULAR_KBPS = 20_000
+    internal fun remainingSeconds(): Int =
+        remainingAlertSeconds(sentCache.getLong("activation", 0L), System.currentTimeMillis())
+
+    internal fun recordActivation() {
+        sentCache.edit().putLong("activation", System.currentTimeMillis()).apply()
     }
 
     private suspend fun request(method: String, path: String, body: Any? = null): String {

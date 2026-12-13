@@ -40,7 +40,7 @@ internal fun LocationSearchButton(
         scope.launch {
             locating = true
             needsSettings = false
-            message = "Buscando tu ubicación…"
+            message = null
             try {
                 val location = currentVolunteerLocation(context)
                 if (location == null) {
@@ -51,7 +51,7 @@ internal fun LocationSearchButton(
                     onLocation(SearchArea(location.latitude, location.longitude))
                     message =
                         if (location.accuracy > 1000) "Se está usando una ubicación aproximada."
-                        else if (pickerLayout) null else "Ubicación actualizada."
+                        else null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -102,8 +102,8 @@ internal fun LocationSearchButton(
         }
     }
     message?.let {
-        com.example.nonnoapp.core.ui.components.SystemNotice(it)
-        if (!pickerLayout || needsSettings) {
+        Text(it, style = MaterialTheme.typography.bodySmall)
+        if (needsSettings) {
             TextButton(
                 onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
             ) {

@@ -17,6 +17,7 @@ data class SmsReport(
     val partIndex: Int,
     val kind: SmsReportKind,
     val success: Boolean,
+    val failure: String? = null,
 )
 
 interface SmsGateway {

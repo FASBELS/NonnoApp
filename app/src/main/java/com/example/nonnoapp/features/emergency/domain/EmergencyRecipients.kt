@@ -7,8 +7,11 @@ fun selectedEmergencyRecipients(
     val members = groups.filter { it.seleccionado }.flatMap { it.contactoIds }.toSet()
     return contacts
         .filter { it.seleccionado && it.id in members }
-        .mapNotNull { contact ->
+        .normalizedSmsRecipients()
+}
+
+internal fun List<ContactoEmergencia>.normalizedSmsRecipients(): List<ContactoEmergencia> =
+    mapNotNull { contact ->
             normalizeEmergencyPhone(contact.telefono)?.let { contact.copy(telefono = it) }
         }
         .distinctBy { it.telefono }
-}
