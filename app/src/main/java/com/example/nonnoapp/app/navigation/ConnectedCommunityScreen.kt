@@ -1,5 +1,8 @@
 package com.example.nonnoapp.app.navigation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import com.example.nonnoapp.core.ui.components.screenMotion
 
 import android.content.Context
@@ -410,7 +413,7 @@ fun ConnectedCommunityScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    NonnoConfirmButton(
                         enabled = !busy,
                         onClick = {
                             action {
@@ -427,7 +430,7 @@ fun ConnectedCommunityScreen(
                         Text("Autorizar")
                     }
                 },
-                dismissButton = { TextButton(onClick = { consent = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Ahora no") } },
+                dismissButton = { NonnoCancelButton(onClick = { consent = false }) { Text("Ahora no") } },
             )
         if (editarCasa && casaLista && almacenCasa != null) {
             val buscador =
@@ -483,7 +486,7 @@ fun ConnectedCommunityScreen(
                     }
                 },
                 confirmButton = {
-                    Button(
+                    NonnoConfirmButton(
                         enabled = !busy,
                         onClick = {
                             action {
@@ -502,7 +505,7 @@ fun ConnectedCommunityScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { rating = null }) {
+                    NonnoCancelButton(onClick = { rating = null }) {
                         Text("Cancelar")
                     }
                 },

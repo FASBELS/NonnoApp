@@ -29,9 +29,9 @@ object ApoyoColors {
     val Compania = Color(0xFF876A09)
     val Otro = Color(0xFF256C80)
     val Principal = Color(0xFF1761AD)
-    val Confirmar = Color(0xFF2E7D32)
+    val Confirmar = com.example.nonnoapp.core.ui.components.NonnoDialogBlue
     val FondoExito = Color(0xFFE8F5E9)
-    val Destructivo = Color(0xFFB3261E)
+    val Destructivo = com.example.nonnoapp.core.ui.components.NonnoDialogRed
 }
 
 @Composable

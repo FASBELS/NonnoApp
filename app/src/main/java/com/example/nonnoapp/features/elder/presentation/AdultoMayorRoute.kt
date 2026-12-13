@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.elder.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import com.example.nonnoapp.core.ui.components.screenMotion
 
 import android.Manifest
@@ -441,16 +444,15 @@ fun AdultoMayorRoute(
                 title = { Text(stringResource(titulo)) },
                 text = { Text(stringResource(texto)) },
                 confirmButton = {
-                    TextButton(
+                    NonnoConfirmButton(
                         onClick = viewModel::confirmar,
-                        colors = ButtonDefaults.textButtonColors(contentColor = ApoyoColors.Confirmar),
                         modifier = Modifier.heightIn(min = 56.dp),
                     ) {
                         Text(stringResource(confirmar))
                     }
                 },
                 dismissButton = {
-                    TextButton(
+                    NonnoCancelButton(
                         onClick = viewModel::cerrarConfirmacion,
                         modifier = Modifier.heightIn(min = 56.dp),
                     ) {

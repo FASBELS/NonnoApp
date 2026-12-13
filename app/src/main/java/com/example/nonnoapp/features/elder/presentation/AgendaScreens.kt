@@ -204,8 +204,9 @@ internal fun RecordatoriosScreen(
         DialogoDestructivo(
             titulo = "¿Eliminar recordatorio?",
             mensaje = "Se eliminará «${row.titulo}» y se cancelará su alarma.",
-            conservar = "Conservar",
+            conservar = "Cancelar",
             confirmar = "Eliminar",
+            salida = false,
             onDismiss = { borrar = null },
             onConfirm = {
                 eliminar(row.id)

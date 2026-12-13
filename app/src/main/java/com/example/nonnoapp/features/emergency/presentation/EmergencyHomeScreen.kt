@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -154,12 +157,18 @@ internal fun EmergencyHomeScreen(
         }
         val localAlert = state.alertState.alerta
         val onlineAlert = state.latestSent
-        if (localAlert != null && (localAlert.enProceso ||
+        val silentSms = localAlert != null && onlineAlert != null &&
+            onlineAlert.contacts.isNotEmpty() && onlineAlert.contacts.all { it.received } &&
+            kotlin.math.abs(onlineAlert.time - localAlert.creadaEnEpochMillis) < 60_000L
+        if (localAlert != null && !silentSms && (localAlert.enProceso ||
                 localAlert.creadaEnEpochMillis >= (onlineAlert?.time ?: 0L))) {
             item("alert") { ActiveAlertCard(localAlert, { onRetry(localAlert.id) }) { onNavigate(EmergencySection.PREPARATION) } }
         } else if (onlineAlert != null) {
             item("alert") { LatestOnlineAlertCard(onlineAlert) }
-            if (localAlert != null && onlineAlert.time - localAlert.creadaEnEpochMillis < 60_000L &&
+            // El SMS paralelo pasa desapercibido si la alerta online llegó a todos.
+            val onlineReachedAll = onlineAlert.contacts.isNotEmpty() && onlineAlert.contacts.all { it.received }
+            if (localAlert != null && !onlineReachedAll &&
+                kotlin.math.abs(onlineAlert.time - localAlert.creadaEnEpochMillis) < 60_000L &&
                 localAlert.destinatarios.any {
                     it.estado == EstadoDestinatario.ERROR || it.estado == EstadoDestinatario.ENVIADO
                 }) {
@@ -217,77 +226,43 @@ internal fun EmergencyHomeScreen(
         }
     }
     if (confirmAlert) {
-        AlertDialog(
-            onDismissRequest = { confirmAlert = false },
-            title = { Text("¿Pedir ayuda?") },
-            text = {
-                Text(
-                    if (recipients.isEmpty()) "Avisaremos a tus contactos."
-                    else "Avisaremos a " + recipients.take(2).joinToString(" y ") { it.nombre } +
-                        (if (recipients.size > 2) " y ${recipients.size - 2} más" else "") + ".",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+        com.example.nonnoapp.core.ui.components.NonnoConfirmDialog(
+            title = "¿Pedir ayuda?",
+            message = if (recipients.isEmpty()) "Avisaremos a tus contactos."
+                else "Avisaremos a " + recipients.take(2).joinToString(" y ") { it.nombre } +
+                    (if (recipients.size > 2) " y ${recipients.size - 2} más" else "") + ".",
+            confirmText = "Sí, pedir ayuda",
+            onConfirm = {
+                confirmAlert = false
+                onActivate()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmAlert = false
-                        onActivate()
-                    },
-                ) { Text("Sí, pedir ayuda") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmAlert = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
-            },
+            onDismiss = { confirmAlert = false },
         )
     }
     if (showPermissionRationale) {
-        AlertDialog(
-            onDismissRequest = { showPermissionRationale = false },
-            title = { Text("Permiso de SMS") },
-            text = {
-                Text("Así NONNO puede avisar a tus contactos aunque no tengas internet.", style = MaterialTheme.typography.bodyLarge)
+        com.example.nonnoapp.core.ui.components.NonnoConfirmDialog(
+            title = "Permiso de SMS",
+            message = "Así NONNO puede avisar a tus contactos aunque no tengas internet.",
+            confirmText = "Permitir",
+            onConfirm = {
+                showPermissionRationale = false
+                permissionLauncher.launch(Manifest.permission.SEND_SMS)
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPermissionRationale = false
-                        permissionLauncher.launch(Manifest.permission.SEND_SMS)
-                    },
-                ) {
-                    Text("Permitir")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPermissionRationale = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
-            },
+            onDismiss = { showPermissionRationale = false },
         )
     }
     if (showPermissionDenied) {
-        AlertDialog(
-            onDismissRequest = { showPermissionDenied = false },
-            title = { Text("Falta el permiso de SMS") },
-            text = {
-                Text("Actívalo en Ajustes, en Permisos, SMS.", style = MaterialTheme.typography.bodyLarge)
+        com.example.nonnoapp.core.ui.components.NonnoConfirmDialog(
+            title = "Falta el permiso de SMS",
+            message = "Actívalo en Ajustes, en Permisos, SMS.",
+            confirmText = "Abrir Ajustes",
+            onConfirm = {
+                showPermissionDenied = false
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPermissionDenied = false
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            ),
-                        )
-                    },
-                ) {
-                    Text("Abrir Ajustes")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPermissionDenied = false }) { Text("Entendido") }
-            },
+            onDismiss = { showPermissionDenied = false },
         )
     }
 }
@@ -393,11 +368,19 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit, onPrepare: 
                 color = EmergencyTextSecondary)
             if (failed.isNotEmpty() && !alert.enProceso) {
                 if (permissionMissing) {
+                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.SEND_SMS,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (granted) Text("El teléfono bloqueó los SMS de NONNO.", style = MaterialTheme.typography.bodyLarge)
                     Button(
-                        onClick = onPrepare,
+                        onClick = {
+                            if (granted) context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                            ) else onPrepare()
+                        },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
-                    ) { Text("Preparar mi ayuda", style = MaterialTheme.typography.titleMedium) }
+                    ) { Text(if (granted) "Permitir SMS en Ajustes" else "Preparar mi ayuda", style = MaterialTheme.typography.titleMedium) }
                 } else {
                     Text("Llama a tu contacto.", style = MaterialTheme.typography.bodyLarge)
                 }

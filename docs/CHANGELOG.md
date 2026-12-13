@@ -6,6 +6,13 @@
 - En los contactos del voluntario, pulsar «Activar alarma SMS» junto al adulto mayor, guardar la línea emisora y permitir recibir SMS y notificaciones. El servidor no comparte ese teléfono con el voluntario. La asociación queda en el dispositivo y se elimina al sincronizar una desvinculación. Si cambia la línea emisora, actualizar el número.
 - La alarma local requiere una sesión de voluntario recordada y un vínculo sincronizado previamente. Comprueba remitente y encabezado, sin autenticar criptográficamente el SMS. No lee el historial ni envía acuses por SMS. Si Android deniega el permiso o el mensaje no llega, NONNO no puede generar esa alarma. La entrega de la red se verifica con dos SIM reales.
 
+## 2026-12-13 — 1.3.6 · Estándar de diálogos y aviso más claro
+
+- Diálogos de confirmación con un estándar único en adulto mayor y voluntario: la acción positiva en azul con borde y texto blanco, y la de cancelar o negativa en rojo con borde y texto blanco. Botones de 56 dp con texto de 18 sp. En «salir sin guardar», salir o descartar va en rojo y seguir editando en azul. Se dejó de usar el verde para confirmar.
+- «¿Pedir ayuda?» usa el diálogo estándar: ancho máximo, margen de 24 dp y botones apilados a lo ancho.
+- Si la alerta por internet llegó a todos, ya no se muestra el error del SMS paralelo.
+- Si el teléfono bloquea los SMS de NONNO con el permiso concedido, el botón abre los Ajustes de la app en vez de Preparar mi ayuda.
+
 ## 2026-12-12 — 1.3.5 · SMS sin falsos «enviado»
 
 - Android 17 cede el SMS a Google Mensajes (AlternativeMessageTransportService) y devuelve «enviado» al aceptar la cesión, no al salir por el módem. Una app normal no puede forzar la vía directa: `sendTextMessageWithoutPersisting` exige privilegios.

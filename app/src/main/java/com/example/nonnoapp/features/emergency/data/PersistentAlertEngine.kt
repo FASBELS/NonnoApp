@@ -199,9 +199,9 @@ class PersistentAlertEngine(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                android.util.Log.w("NonnoSms", "Fallo al solicitar SMS: ${error.javaClass.simpleName}")
+                                android.util.Log.w("NonnoSms", "Fallo al solicitar SMS: ${error.javaClass.simpleName}: ${error.message}")
                                 val reason = when (error) {
-                                    is SecurityException -> "Android denegó el envío. Revisa el permiso SMS de NONNO."
+                                    is SecurityException -> "El teléfono bloqueó el permiso SMS de NONNO."
                                     is IllegalArgumentException -> "Revisa el número del contacto y la SIM seleccionada."
                                     is UnsupportedOperationException -> "La línea no admite el envío de SMS."
                                     else -> "No se pudo solicitar el SMS. Revisa la línea y la cobertura."

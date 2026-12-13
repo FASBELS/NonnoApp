@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 
 @Composable
 fun nonnoDestructiveButtonColors() = ButtonDefaults.buttonColors(
-    containerColor = MaterialTheme.colorScheme.error,
-    contentColor = MaterialTheme.colorScheme.onError,
+    containerColor = NonnoDialogRed,
+    contentColor = androidx.compose.ui.graphics.Color.White,
 )
 
 @Composable

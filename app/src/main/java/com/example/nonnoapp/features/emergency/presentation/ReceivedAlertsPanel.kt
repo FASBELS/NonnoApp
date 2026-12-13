@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -173,7 +176,7 @@ fun ReceivedAlertsPanel(
             AlertLocationDescription(alert)
             AlertContactActions(alert, confirming = confirmingId == alert.id, onConfirm = { confirmOnTheWay(alert.id) }, onFeedback = { syncError = it })
         } },
-        confirmButton = { TextButton(onClick = { selected = null; history = true }) { Text("Cerrar", color = EmergencyRedDark) } },
+        confirmButton = { NonnoConfirmButton(onClick = { selected = null; history = true }) { Text("Cerrar") } },
     )
     if (showWindow) {
         MyContactsAlertsScreen(

@@ -111,19 +111,14 @@ fun ProfilePhotoPicker(
             OutlinedButton(shape=controlShape,modifier=Modifier.heightIn(min=controlMinHeight),enabled=!busy,onClick={ gallery.launch("image/*") }) { Text("Galería") }
         }
         if(busy) Text("Preparando foto…")
-        Button(
-            shape = controlShape,
-            modifier = Modifier.heightIn(min = controlMinHeight),
+        NonnoConfirmButton(
             enabled = pending != null && !busy && error == null,
             onClick = { pending?.let(onChange); pending = null },
         ) { Text("Usar esta foto") }
         if (onCancel != null || pending != null) {
-            TextButton(
-                shape = controlShape,
-                modifier = Modifier.heightIn(min = controlMinHeight),
+            NonnoCancelButton(
                 enabled = !busy,
                 onClick = { pending = null; error = null; onCancel?.invoke() },
-                colors = nonnoDestructiveTextButtonColors(),
             ) { Text("Cancelar") }
         }
         error?.let { com.example.nonnoapp.core.ui.components.SystemNotice(it) }

@@ -62,7 +62,7 @@ internal fun VolunteerFilters(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Tu zona de ayuda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
+                    com.example.nonnoapp.core.ui.components.NonnoCancelButton(onClick = onDismiss) { Text("Cancelar") }
                 }
                 Text(
                     "El círculo muestra hasta dónde quieres ayudar.",
@@ -177,12 +177,10 @@ internal fun VolunteerFilters(
                         onLocation = { latitude = it.latitude; longitude = it.longitude },
                     )
                 }
-                Button(
+                com.example.nonnoapp.core.ui.components.NonnoConfirmButton(
                     onClick = { km?.let { onApply(formatRadius(it), category, center) } },
-                    enabled = km != null && center != null, shape = VolunteerControlShape,
-                    colors = volunteerButtonColors(),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(min = 48.dp),
+                    enabled = km != null && center != null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 ) { Text("Ver ayudas a ${km?.let(::formatRadius) ?: "…"} km") }
             }
         }

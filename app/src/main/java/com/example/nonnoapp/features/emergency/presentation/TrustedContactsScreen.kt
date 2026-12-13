@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -302,9 +305,9 @@ internal fun TrustedContactsScreen(
             title = { Text("¿Quitar el vínculo?") },
             text = { Text("Este vínculo dejará de recibir avisos de emergencia.") },
             confirmButton = {
-                Button(onClick = { remove = null; runAction { remote.unlink(id) } }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors()) { Text("Quitar") }
+                NonnoConfirmButton(onClick = { remove = null; runAction { remote.unlink(id) } }) { Text("Quitar") }
             },
-            dismissButton = { TextButton(onClick = { remove = null }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
+            dismissButton = { NonnoCancelButton(onClick = { remove = null }) { Text("Cancelar") } },
         )
     }
 }

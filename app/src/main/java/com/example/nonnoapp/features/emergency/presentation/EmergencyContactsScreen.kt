@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -482,18 +485,17 @@ private fun ContactCard(
                 )
             },
             confirmButton = {
-                Button(
+                NonnoConfirmButton(
                     onClick = {
                         onDelete()
                         showDeleteConfirm = false
                     },
-                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                 ) {
                     Text("Eliminar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
+                NonnoCancelButton(onClick = { showDeleteConfirm = false }) { Text("Cancelar") }
             },
         )
     }
@@ -599,18 +601,17 @@ private fun GroupCard(
                 )
             },
             confirmButton = {
-                Button(
+                NonnoConfirmButton(
                     onClick = {
                         onDelete()
                         showDeleteConfirm = false
                     },
-                    colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveButtonColors(),
                 ) {
                     Text("Eliminar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
+                NonnoCancelButton(onClick = { showDeleteConfirm = false }) { Text("Cancelar") }
             },
         )
     }
@@ -705,7 +706,7 @@ private fun ContactFormDialog(
             }
         },
         confirmButton = {
-            Button(onClick = save, enabled = !saving) {
+            NonnoConfirmButton(onClick = save, enabled = !saving) {
                 Text(
                     if (saving) "Guardando…"
                     else if (saveState is EmergencyEditState.Error) "Reintentar guardado"
@@ -713,7 +714,7 @@ private fun ContactFormDialog(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = exit, enabled = !saving, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
+        dismissButton = { NonnoCancelButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
     )
 }
 
@@ -847,7 +848,7 @@ private fun GroupFormDialog(
             }
         },
         confirmButton = {
-            Button(onClick = save, enabled = !saving) {
+            NonnoConfirmButton(onClick = save, enabled = !saving) {
                 Text(
                     if (saving) "Guardando…"
                     else if (saveState is EmergencyEditState.Error) "Reintentar guardado"
@@ -855,7 +856,7 @@ private fun GroupFormDialog(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = exit, enabled = !saving, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") } },
+        dismissButton = { NonnoCancelButton(onClick = exit, enabled = !saving) { Text("Cancelar") } },
     )
 }
 

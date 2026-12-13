@@ -1,5 +1,8 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
+
 import com.example.nonnoapp.core.ui.components.screenMotion
 
 import android.Manifest
@@ -202,7 +205,7 @@ fun EmergencyScreen(
                     )
                 },
                 confirmButton = {
-                    androidx.compose.material3.Button(
+                    NonnoConfirmButton(
                         onClick = {
                             setupPermissionDenied = false
                             context.startActivity(
@@ -217,7 +220,7 @@ fun EmergencyScreen(
                     }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(
+                    NonnoCancelButton(
                         onClick = { setupPermissionDenied = false },
                     ) {
                         androidx.compose.material3.Text("Ahora no")

@@ -78,7 +78,7 @@ fun LocationPickerDialog(
     homeLayout: Boolean = false,
     backdrop: @Composable () -> Unit = {},
     cancelButton: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
-        TextButton(onClick = onClick, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
+        com.example.nonnoapp.core.ui.components.NonnoCancelButton(onClick = onClick) { Text("Cancelar") }
     },
     onLocationRequest: () -> Unit = {},
 ) {
@@ -337,17 +337,12 @@ fun LocationPickerDialog(
                                 }
                             },
                         )
-                        Button(
+                        com.example.nonnoapp.core.ui.components.NonnoConfirmButton(
                             onClick = { onConfirm(draftPoint) },
                             enabled = ready && !moving && (!requirePointSelection || pointSelected),
-                            modifier = Modifier.fillMaxWidth().then(controlHeight),
-                            shape = VolunteerControlShape,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                confirmLabel,
-                                style = if (homeLayout) MaterialTheme.typography.labelLarge
-                                    else LocalTextStyle.current,
-                            )
+                            Text(confirmLabel)
                         }
                         if (homeLayout) cancelButton(onDismiss)
                     }

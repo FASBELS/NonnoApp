@@ -77,16 +77,11 @@ internal fun EditarCasaDialog(
             homeLayout = true,
             backdrop = { AdultoMayorBackdrop(showIllustrations = false) },
             cancelButton = { onClick ->
-                Button(
+                com.example.nonnoapp.core.ui.components.NonnoCancelButton(
                     onClick = onClick,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = coloresCancelar(),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        stringResource(R.string.adulto_casa_cancelar),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    Text(stringResource(R.string.adulto_casa_cancelar))
                 }
             },
         )
@@ -157,17 +152,14 @@ internal fun EditarCasaDialog(
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                    Button(
+                    com.example.nonnoapp.core.ui.components.NonnoCancelButton(
                         onClick = onCerrar,
                         enabled = !guardando,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = coloresCancelar(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.adulto_casa_cancelar)) }
-                    Button(
+                    com.example.nonnoapp.core.ui.components.NonnoConfirmButton(
                         enabled = punto != null && errorReferencia == null && !guardando,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             if (punto != null && !guardando) {
                                 guardando = true

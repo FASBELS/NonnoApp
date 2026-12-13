@@ -1,5 +1,7 @@
 package com.example.nonnoapp.features.emergency.presentation
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -299,7 +301,7 @@ internal fun rememberEmergencyExit(
     BackHandler(enabled = dirty || saving, onBack = requestExit)
     if (confirmExit) {
         Dialog(onDismissRequest = { confirmExit = false }) {
-            Surface(shape = RoundedCornerShape(20.dp), color = EmergencyWhite) {
+            Surface(shape = RoundedCornerShape(24.dp), color = EmergencyWhite, modifier = Modifier.widthIn(max = 420.dp)) {
                 Column(
                     Modifier.fillMaxWidth()
                         .heightIn(max = 600.dp)
@@ -307,35 +309,30 @@ internal fun rememberEmergencyExit(
                         .padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("¿Guardar los cambios?", style = MaterialTheme.typography.titleLarge)
+                    Text("¿Guardar los cambios?", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp)
                     Text(
                         "Tienes cambios sin guardar. Puedes guardarlos, descartarlos o seguir editando.",
-                        style = MaterialTheme.typography.bodyLarge,
+                        fontSize = 18.sp, lineHeight = 26.sp,
                     )
-                    Button(
-                        onClick = {
-                            confirmExit = false
-                            onSaveAndExit()
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) {
-                        Text("Guardar y salir")
-                    }
-                    OutlinedButton(
-                        onClick = { confirmExit = false },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) {
-                        Text("Seguir editando")
-                    }
-                    TextButton(
-                        onClick = {
-                            confirmExit = false
-                            onExit()
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors(),
-                    ) {
-                        Text("Descartar cambios")
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.example.nonnoapp.core.ui.components.NonnoConfirmButton(
+                            onClick = {
+                                confirmExit = false
+                                onSaveAndExit()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Guardar y salir", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+                        com.example.nonnoapp.core.ui.components.NonnoConfirmButton(
+                            onClick = { confirmExit = false },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Seguir editando", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+                        com.example.nonnoapp.core.ui.components.NonnoCancelButton(
+                            onClick = {
+                                confirmExit = false
+                                onExit()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Descartar cambios", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
