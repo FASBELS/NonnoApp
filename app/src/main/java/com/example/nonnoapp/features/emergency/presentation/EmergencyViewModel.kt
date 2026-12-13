@@ -183,6 +183,7 @@ class EmergencyViewModel(
         val origin: OrigenAlerta,
         val receivedIds: Set<String>,
         val location: Pair<Double, Double>?,
+        val startedOffline: Boolean,
     )
     @Volatile private var pendingSms: PendingSms? = null
 
@@ -388,20 +389,21 @@ class EmergencyViewModel(
 
     fun resumeSmsFallback() {
         val pending = pendingSms ?: return
-        activate(pending.origin, pending.receivedIds, pending.location)
+        activate(pending.origin, pending.receivedIds, pending.location, pending.startedOffline)
     }
 
     private fun activate(
         origen: OrigenAlerta,
         confirmedRecipients: Set<String>?,
         location: Pair<Double, Double>? = null,
+        resumeOffline: Boolean = false,
     ) {
         if (_isActivating.value) return
         pendingSms = null
         _isActivating.value = true
         operation(EmergencyContainer.applicationScope) {
             try {
-                val outcome = container.sendAlert(origen, confirmedRecipients, location)
+                val outcome = container.sendAlert(origen, confirmedRecipients, location, resumeOffline)
                 if (outcome.accepted) {
                     _feedback.value = outcome.message
                 } else {
@@ -411,7 +413,7 @@ class EmergencyViewModel(
                             _resolution.value = if (MotivoConfiguracion.SIN_DESTINATARIOS in fault.motivos)
                                 EmergencySection.CONTACTS else EmergencySection.CONFIG
                         is FalloValidacion.FaltaPermiso -> {
-                            pendingSms = PendingSms(origen, outcome.receivedIds, location)
+                            pendingSms = PendingSms(origen, outcome.receivedIds, location, outcome.startedOffline)
                             _resolution.value = EmergencySection.HOME
                             _smsPermissionRequired.value = true
                         }

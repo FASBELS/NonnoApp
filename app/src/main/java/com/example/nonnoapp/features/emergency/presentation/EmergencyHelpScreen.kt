@@ -143,7 +143,7 @@ internal fun EmergencyHelpScreen(
                 "El contacto principal es para la llamada de respaldo. Los accesos oficiales abren el marcador y tú confirmas la llamada. No hagas llamadas de prueba a servicios oficiales.",
             )
             Text(
-                "Un SMS enviado no confirma que se haya leído ni que alguien esté ayudando. La recepción informada por el operador tampoco confirma asistencia. Solo se reintentan los fallidos, con el mensaje, destinatarios y SIM del intento original. Si el resultado es desconocido, comprueba con el contacto antes de reintentar.",
+                "Android puede aceptar el aviso y Mensajes informar un error después. Si el SMS sigue sin confirmar, revisa la conversación o llama. NONNO solo reintenta errores y solicitudes vencidas con el texto, destinatarios y SIM originales. La entrega no confirma lectura ni asistencia.",
             )
             Text("Comprobar antes de necesitarlo", style = MaterialTheme.typography.titleMedium)
         }

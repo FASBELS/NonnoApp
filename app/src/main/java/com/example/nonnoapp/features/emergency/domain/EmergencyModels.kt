@@ -28,6 +28,7 @@ enum class OrigenAlerta {
 
 enum class EstadoDestinatario {
     EN_PROCESO,
+    // Nombre persistido en Room. SENT puede indicar solo aceptación por Mensajes en Android 17.
     ENVIADO,
     ERROR,
     ENTREGA_REPORTADA,
@@ -54,9 +55,17 @@ data class AlertaLocal(
     val enProceso: Boolean
         get() = destinatarios.any { it.estado == EstadoDestinatario.EN_PROCESO }
 
-    fun smsBody(): String = com.example.nonnoapp.features.emergency.telephony.SMS_ALERT_HEADER +
-        "\n" + mensaje + if (referenciaDomicilio.isBlank()) "" else "\nReferencia: $referenciaDomicilio"
+    fun smsBody(): String = emergencySmsBody(mensaje, referenciaDomicilio)
 }
+
+internal fun ConfiguracionAlerta?.draftBody() = emergencySmsBody(
+    this?.mensaje?.takeIf { it.isNotBlank() } ?: "Necesito ayuda. Por favor, llámame.",
+    this?.referenciaDomicilio.orEmpty(),
+)
+
+internal fun emergencySmsBody(message: String, reference: String): String =
+    com.example.nonnoapp.features.emergency.telephony.SMS_ALERT_HEADER +
+        "\n" + message + if (reference.isBlank()) "" else "\nReferencia: $reference"
 
 data class EstadoAlerta(val alerta: AlertaLocal? = null)
 

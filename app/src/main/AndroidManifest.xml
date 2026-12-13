@@ -18,11 +18,13 @@
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.service.messaging.AlternativeMessageTransportService" /></intent>
     </queries>
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -56,6 +58,12 @@
         </receiver>
 
         <receiver android:name=".emergency.telephony.SmsResultReceiver" android:exported="false" />
+        <receiver android:name=".features.emergency.telephony.OfflineSmsReceiver"
+            android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".features.emergency.telephony.EmergencyActionReceiver" android:exported="false" />
         <receiver android:name=".features.emergency.telephony.EmergencyBootReceiver" android:exported="false">
             <intent-filter>

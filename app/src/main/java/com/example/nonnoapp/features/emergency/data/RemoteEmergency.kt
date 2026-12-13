@@ -132,6 +132,13 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
             file.failWrite(output)
             throw e
         }
+        if (app.sessions.remembered()?.user?.role == "VOLUNTEER") {
+            val prefs = app.getSharedPreferences(
+                com.example.nonnoapp.features.emergency.telephony.OFFLINE_SMS_PREFS, android.content.Context.MODE_PRIVATE)
+            val linked = roster.contacts.mapTo(mutableSetOf()) { "$owner/${it.id}" }
+            val stale = prefs.all.keys.filter { it.startsWith("$owner/") && it !in linked }
+            if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach { remove(it) } }.apply()
+        }
         state.value = roster
     }
 
@@ -198,6 +205,16 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         }
     }
 
+    internal fun scheduleOfflineBackup(alertId: String) {
+        com.example.nonnoapp.features.emergency.telephony.enqueueOfflineBackup(app, owner, alertId)
+    }
+
+    // El servidor trata el mismo UUID como la misma alerta, incluso si se perdió la respuesta.
+    internal suspend fun postOfflineBackup(alertId: String) {
+        request("POST", "/alerts", mapOf("id" to UUID.fromString(alertId).toString()))
+        sentCache.edit().putLong("backup", System.currentTimeMillis()).apply()
+    }
+
     suspend fun activate(location: Pair<Double, Double>? = null): OnlineAlertResult {
         if (!hasAlertInternet()) return OnlineAlertResult.UseSms()
         val id = UUID.randomUUID().toString()
@@ -231,7 +248,11 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
         } catch (e: CommunityApiException) {
             when (e.status) {
                 401, 403 -> OnlineAlertResult.SessionInvalid
-                429 -> OnlineAlertResult.AlreadyActive
+                // El respaldo pudo llegar al servidor después del aviso original.
+                // Respetar el minuto local sin bloquear el siguiente SMS por ese desfase.
+                429 -> if (remainingSeconds() == 0 &&
+                    remainingAlertSeconds(sentCache.getLong("backup", 0L), System.currentTimeMillis()) > 0
+                ) OnlineAlertResult.UseSms(receivedIds) else OnlineAlertResult.AlreadyActive
                 else -> OnlineAlertResult.UseSms(receivedIds)
             }
         } catch (_: IOException) {

@@ -225,6 +225,9 @@ internal fun TrustedContactsScreen(
                     onRemove = { remove = contact.id },
                     volunteer = volunteer,
                 )
+                if (volunteer) key(owner, contact.id) {
+                    OfflineSmsSetting(owner, contact)
+                }
             }
             if (volunteer) {
                 pending.filter { it.id != challenge }.forEach { request ->
@@ -356,6 +359,53 @@ private fun EmergencyNumberField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(), singleLine = true,
     )
+}
+
+@Composable
+private fun OfflineSmsSetting(owner: String, contact: TrustedContact) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(
+        com.example.nonnoapp.features.emergency.telephony.OFFLINE_SMS_PREFS, 0) }
+    val key = "$owner/${contact.id}"
+    val permission = android.Manifest.permission.RECEIVE_SMS
+    fun granted() = androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    var saved by remember { mutableStateOf(prefs.getString(key, null)) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var number by rememberSaveable { mutableStateOf(saved.orEmpty()) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    val normalized = com.example.nonnoapp.features.emergency.domain.normalizeEmergencyPhone(number)
+    fun save() {
+        val value = normalized ?: return
+        prefs.edit().putString(key, value).apply()
+        saved = value
+        editing = false
+        denied = false
+    }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { if (it) save() else denied = true }
+    if (!editing) {
+        TextButton(onClick = { editing = true }) {
+            Text(if (saved != null && granted()) "Alarma SMS activa · $saved"
+                 else "Activar alarma SMS para ${contact.name}")
+        }
+        return
+    }
+    Text("Guarda en este teléfono el número desde el que ${contact.name} envía SMS. NONNO necesita permiso para recibir SMS y reconocer alertas sin internet. No guarda los mensajes. Activa también las notificaciones.")
+    OutlinedTextField(number, { number = it.take(20) }, label = { Text("Celular del adulto mayor") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
+    Button(enabled = normalized != null, onClick = {
+        if (granted()) save() else launcher.launch(permission)
+    }) { Text("Activar alarma SMS") }
+    if (denied) Text("Revisa el permiso de SMS en Ajustes → Aplicaciones → NONNO → Permisos.")
+    if (saved != null) TextButton(onClick = {
+        prefs.edit().remove(key).apply()
+        saved = null
+        number = ""
+        editing = false
+    }) { Text("Desactivar y borrar número") }
+    TextButton(onClick = { number = saved.orEmpty(); editing = false }) { Text("Cancelar") }
 }
 
 @Composable

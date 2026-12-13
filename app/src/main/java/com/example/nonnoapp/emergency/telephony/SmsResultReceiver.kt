@@ -28,20 +28,24 @@ class SmsResultReceiver : BroadcastReceiver() {
             if (kind == SmsReportKind.SENT) resultCode == Activity.RESULT_OK
             else deliveryResult(intent) ?: return
         val code = resultCode
-        android.util.Log.i("NonnoSms", "Resultado $kind parte=$part código=$code éxito=$success")
+        val modem = if (intent.hasExtra("errorCode")) intent.getIntExtra("errorCode", 0) else null
+        android.util.Log.i("NonnoSms", "Resultado $kind parte=$part código=$code módem=$modem éxito=$success")
         val failure = if (kind == SmsReportKind.SENT && !success) {
             when (code) {
                 SmsManager.RESULT_ERROR_RADIO_OFF -> "Activa la red móvil y desactiva el modo avión."
                 SmsManager.RESULT_ERROR_NO_SERVICE -> "La SIM no tiene servicio. Revisa la cobertura."
                 SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> "Android limitó el envío de SMS."
-                else -> "Android informó un fallo de envío (código $code). Revisa la SIM y el saldo."
-            }
-        } else null
+                SmsManager.RESULT_RIL_MODEM_ERR -> "El módem informó un error. Revisa Mensajes o llama al contacto."
+                SmsManager.RESULT_RIL_NETWORK_ERR -> "La red móvil informó un error. Revisa Mensajes o llama al contacto."
+                else -> "Android informó un fallo de envío."
+            } + " (Android $code" + (modem?.let { ", módem $it" } ?: "") + ")"
+        } else if (!success) "El operador informó un fallo de entrega." else null
+        val retryable = kind == SmsReportKind.SENT && !success && code in RETRYABLE_SENT_CODES
         val pending = goAsync()
         EmergencyContainer.applicationScope.launch {
             try {
                 (EmergencyContainer.from(context, owner).alertEngine as? PersistentAlertEngine)?.report(
-                    SmsReport(token, part, kind, success, failure),
+                    SmsReport(token, part, kind, success, failure, retryable),
                 )
             } finally {
                 pending.finish()
@@ -60,9 +64,19 @@ class SmsResultReceiver : BroadcastReceiver() {
             }
                 .getOrNull() ?: return null
         if (!sms.isStatusReportMessage) return null
+        android.util.Log.i("NonnoSms", "Reporte de entrega formato=$format estado=${sms.status}")
         return deliveryOutcome(format, sms.status)
     }
 }
+
+private val RETRYABLE_SENT_CODES = setOf(
+    SmsManager.RESULT_ERROR_GENERIC_FAILURE,
+    SmsManager.RESULT_ERROR_NO_SERVICE,
+    SmsManager.RESULT_RIL_MODEM_ERR,
+    SmsManager.RESULT_RIL_NETWORK_ERR,
+    SmsManager.RESULT_NETWORK_ERROR,
+    SmsManager.RESULT_RIL_NETWORK_NOT_READY,
+)
 
 internal fun deliveryOutcome(format: String?, status: Int): Boolean? =
     when (format) {

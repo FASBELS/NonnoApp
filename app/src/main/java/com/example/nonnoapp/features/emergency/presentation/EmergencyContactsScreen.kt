@@ -30,12 +30,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
+import com.example.nonnoapp.features.emergency.domain.draftBody
 import com.example.nonnoapp.features.emergency.domain.GrupoContacto
 import com.example.nonnoapp.features.emergency.domain.selectedEmergencyRecipients
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EmergencyContactsScreen(
+    configuration: com.example.nonnoapp.features.emergency.domain.ConfiguracionAlerta?,
     contacts: List<ContactoEmergencia>,
     groups: List<GrupoContacto>,
     primaryContact: ContactoEmergencia?,
@@ -125,7 +127,7 @@ internal fun EmergencyContactsScreen(
                     try {
                         val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO,
                             android.net.Uri.parse("smsto:" + recipients.joinToString(";") { it.telefono }))
-                        intent.putExtra("sms_body","Soy tu contacto de confianza en NONNO. Necesito tu ayuda. Por favor, comunícate conmigo.")
+                        intent.putExtra("sms_body", configuration.draftBody())
                         smsContext.startActivity(intent)
                         smsError=null
                     } catch (_: android.content.ActivityNotFoundException) {

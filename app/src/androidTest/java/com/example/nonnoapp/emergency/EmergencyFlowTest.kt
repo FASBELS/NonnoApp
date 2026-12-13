@@ -14,6 +14,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.features.emergency.sendAlert
+import kotlinx.coroutines.flow.first
 import com.example.nonnoapp.core.session.Account
 import com.example.nonnoapp.core.session.AccountSession
 import com.example.nonnoapp.core.session.SessionStore
@@ -109,7 +111,8 @@ class EmergencyFlowTest {
             val retry = withTimeout(5_000) { sends.receive() }
             assertEquals(third.telefono, retry.telefono)
             assertEquals(7, retry.subscriptionId)
-            assertEquals(listOf("Necesito ayuda\nReferencia: Referencia de prueba"), retry.parts)
+            assertEquals(listOf("NONNO ALERTA DE EMERGENCIA\nNecesito ayuda\nReferencia: Referencia de prueba"), retry.parts)
+            assertEquals(dispatches.getValue(third.telefono).parts, retry.parts)
             assertTrue(sends.tryReceive().isFailure)
         } finally {
             lifecycle.cancelAndJoin()
@@ -226,6 +229,119 @@ class EmergencyFlowTest {
                 testApp.getSharedPreferences("received-alerts-$owner", Context.MODE_PRIVATE).edit().clear().commit()
             }
         }
+    }
+
+    // Solo en un emulador desechable. Inyectar un SMS desde la consola tras SMS_FIXTURE_READY.
+    @Test fun offlineSmsFromLinkedNumberPostsAlarm() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("simulateSms") == "true")
+        assumeTrue(Build.FINGERPRINT.contains("emulator") || Build.MODEL.contains("sdk_gphone"))
+        assumeTrue(app.sessions.session.value == null)
+        val owner = UUID.randomUUID().toString()
+        val elder = UUID.randomUUID().toString()
+        val number = "+51900000001"
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val file = java.io.File(app.noBackupFilesDir, "contacts-$owner.json")
+        val prefs = app.getSharedPreferences("nonno_offline_sms", 0)
+        try {
+            file.writeText("""{"identityRegistered":true,"contacts":[{"id":"$elder","name":"Prueba"}]}""")
+            prefs.edit().putString("$owner/$elder", number).commit()
+            app.sessions.save(AccountSession("test", System.currentTimeMillis() + 60_000,
+                Account(owner, "VOLUNTEER", "Prueba", null, null)))
+            android.util.Log.i("NonnoSms", "SMS_FIXTURE_READY")
+            val notification = awaitNotification(manager, "sms-$number")
+            assertEquals(Notification.CATEGORY_ALARM, notification.category)
+            assertEquals("Prueba\nReferencia: Puerta", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        } finally {
+            manager.cancel("sms-$number", 2)
+            prefs.edit().remove("$owner/$elder").commit()
+            file.delete()
+            app.sessions.clear()
+        }
+    }
+
+    @Test fun emulatorOfflineSendThroughAndroid() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("simulateSms") == "true")
+        assumeTrue(Build.MODEL.startsWith("sdk_gphone") && Build.HARDWARE.startsWith("ranchu"))
+        assumeTrue(app.sessions.session.value == null)
+        val owner = UUID.randomUUID().toString()
+        val file = java.io.File(app.noBackupFilesDir, "contacts-$owner.json")
+        try {
+            file.writeText("""{"identityRegistered":true,"contacts":[{"id":"one","name":"Prueba","phone":"+51900000001"}],"settings":{"message":"Necesito ayuda","address":"Puerta de prueba"}}""")
+            app.sessions.save(AccountSession("test", System.currentTimeMillis() + 90_000,
+                Account(owner, "ELDER", "Prueba", null, null)))
+            val container = com.example.nonnoapp.features.emergency.EmergencyContainer.from(app, owner)
+            assertFalse(container.remote.hasAlertInternet())
+            runBlocking {
+                val outcome = container.sendAlert(OrigenAlerta.WIDGET)
+                assertTrue(outcome.message, outcome.accepted)
+                assertFalse(container.sendAlert(OrigenAlerta.PANTALLA).accepted)
+                val alert = withTimeout(30_000) {
+                    container.alertEngine.state.first { it.alerta?.enProceso == false }.alerta!!
+                }
+                assertEquals("NONNO ALERTA DE EMERGENCIA\nNecesito ayuda\nReferencia: Puerta de prueba", alert.smsBody())
+                val dest = alert.destinatarios.single()
+                assertTrue(dest.error, dest.estado in setOf(EstadoDestinatario.ENVIADO, EstadoDestinatario.ENTREGA_REPORTADA))
+            }
+        } finally {
+            file.delete()
+            app.sessions.clear()
+        }
+    }
+
+    @Test fun manualDraftOnlyOpensOneConversation() {
+        val body = "NONNO ALERTA DE EMERGENCIA\nAyuda\nReferencia: Puerta"
+        val draft = com.example.nonnoapp.features.emergency.presentation.messageDraft("+51900000001", body)
+        assertEquals(Intent.ACTION_SENDTO, draft.action)
+        assertEquals("smsto", draft.data?.scheme)
+        assertEquals("+51900000001", draft.data?.schemeSpecificPart)
+        assertEquals(body, draft.getStringExtra("sms_body"))
+        assertNull(draft.component)
+    }
+
+    @Test fun backupPostsOriginalIdToServerWithoutSendingAnotherSms() = runBlocking {
+        val owner = UUID.randomUUID().toString()
+        val id = UUID.randomUUID().toString()
+        val paths = mutableListOf<String>()
+        val testApp = object : NonnoApplication() {
+            override val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                paths.add(req.method + " " + req.url.encodedPath)
+                val response = if (req.method == "GET") {
+                    """{"identityRegistered":true,"contacts":[{"id":"one","name":"Prueba","phone":"900000001"}]}"""
+                } else {
+                    val buffer = okio.Buffer()
+                    requireNotNull(req.body).writeTo(buffer)
+                    assertEquals("""{"id":"$id"}""", buffer.readUtf8())
+                    """{"recipients":1,"received":0,"receivedIds":[]}"""
+                }
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(response.toResponseBody("application/json".toMediaType())).build()
+            }.build()
+            override fun getSharedPreferences(name: String, mode: Int) =
+                app.getSharedPreferences("backup-test-$owner-$name", mode)
+            fun attach() { attachBaseContext(app) }
+        }.apply { attach() }
+        testApp.sessions.save(AccountSession("test", System.currentTimeMillis() + 120_000,
+            Account(owner, "ELDER", "Prueba", null, null)))
+        try {
+            val remote = testApp.emergencyRemote(owner)
+            remote.refresh()
+            remote.postOfflineBackup(id)
+            assertEquals(listOf("GET /v1/emergency/contacts", "POST /v1/emergency/alerts"), paths)
+            assertEquals(0, remote.remainingSeconds())
+            testApp.sessions.clear()
+            try {
+                remote.postOfflineBackup(id)
+                fail("A signed-out account cannot post alerts")
+            } catch (_: com.example.nonnoapp.core.network.CommunityApiException) {
+                assertEquals(2, paths.size)
+            }
+        } finally {
+            testApp.sessions.clear()
+            testApp.backgroundScope.cancel()
+            java.io.File(app.noBackupFilesDir, "contacts-$owner.json").delete()
+        }
+        Unit
     }
 
     private fun awaitNotification(manager: NotificationManager, tag: String): Notification {

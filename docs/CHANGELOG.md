@@ -1,3 +1,20 @@
+## En desarrollo · SMS de emergencia
+
+- Se mantiene un minuto entre avisos del adulto mayor y una hora de consulta de la alerta por internet para el voluntario.
+- El aviso automático, el reintento y el borrador conservan el encabezado `NONNO ALERTA DE EMERGENCIA`, el mensaje y la referencia si existe. Android divide el texto según la SIM. Si deniega esa consulta, NONNO cuenta las unidades GSM-7 o UTF-16.
+- «SMS sin confirmar» se muestra en ámbar cuando Android acepta la solicitud sin informe de entrega. Se ofrecen Mensajes y el marcador. NonnoSms registra el código de Android, el del módem si llega a NONNO y el estado de entrega sin números ni contenido.
+- En los contactos del voluntario, pulsar «Activar alarma SMS» junto al adulto mayor, guardar la línea emisora y permitir recibir SMS y notificaciones. El servidor no comparte ese teléfono con el voluntario. La asociación queda en el dispositivo y se elimina al sincronizar una desvinculación. Si cambia la línea emisora, actualizar el número.
+- La alarma local requiere una sesión de voluntario recordada y un vínculo sincronizado previamente. Comprueba remitente y encabezado, sin autenticar criptográficamente el SMS. No lee el historial ni envía acuses por SMS. Si Android deniega el permiso o el mensaje no llega, NONNO no puede generar esa alarma. La entrega de la red se verifica con dos SIM reales.
+
+## 2026-12-12 — 1.3.5 · SMS sin falsos «enviado»
+
+- Android 17 cede el SMS a Google Mensajes (AlternativeMessageTransportService) y devuelve «enviado» al aceptar la cesión, no al salir por el módem. Una app normal no puede forzar la vía directa: `sendTextMessageWithoutPersisting` exige privilegios.
+- Si la app de mensajes predeterminada recibe esa cesión, no hay internet y la señal móvil es nula, NONNO no intenta el SMS y muestra el error para que el adulto mayor llame.
+- Con la vía directa (sin cesión), un fallo de radio o red (`111`, sin servicio, error de red) se reintenta automáticamente una sola vez a los 15 s. Si vuelve a fallar se muestra el error. El SMS cedido nunca se repite, para no duplicarlo.
+- Con internet, el SMS sale a la vez que la alerta online, si ya hay permiso. Mensajes usa RCS cuando ambos lo tienen. Si un contacto no confirma la alerta online, recibe un segundo SMS automático.
+- Pantalla de emergencia simplificada para el adulto mayor: confirmación de una línea, «Falta preparar tu ayuda» con botón a Preparar mi ayuda y, si el aviso falla, «No se pudo enviar el aviso» con botón «Llamar a…». Se quitó «Usar Mensajes (RCS o SMS)».
+- Diagnóstico en Xiaomi 2502FRA65G con Entel: sin Wi‑Fi ni datos, el módem rechazó el SMS con `+CMS ERROR: 2172` (WCDMA −111 dBm, nivel 0), con o sin Google Mensajes. La causa fue la cobertura, no RCS.
+
 ## 2026-12-12 — 1.3.4 · Widget de emergencia y ubicación del voluntario
 
 - «Enviar alerta» solicita el aviso con un toque desde el escritorio. Se actualizan los widgets instalados al reemplazar la aplicación. El widget de llamadas conserva su comportamiento.

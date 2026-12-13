@@ -26,6 +26,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.features.emergency.domain.AlertaLocal
+import com.example.nonnoapp.features.emergency.domain.draftBody
+import com.example.nonnoapp.features.emergency.domain.normalizedSmsRecipients
+import com.example.nonnoapp.features.emergency.domain.ContactoEmergencia
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.nonnoapp.features.emergency.domain.EstadoDestinatario
 import com.example.nonnoapp.features.emergency.domain.NumeroOficial
 import com.example.nonnoapp.features.emergency.domain.selectedEmergencyRecipients
@@ -64,9 +69,13 @@ internal fun EmergencyHomeScreen(
                 if (activateAfterPermission) onActivateSms()
             } else showPermissionDenied = true
         }
-    val recipients = if (state.trusted.identityRegistered) state.trusted.contacts.mapNotNull { it.local() }
+    val recipients = if (state.trusted.identityRegistered) state.trusted.contacts.mapNotNull { it.local() }.normalizedSmsRecipients()
         else selectedEmergencyRecipients(state.contacts, state.groups)
     val basicReady = state.trusted.contacts.isNotEmpty() || state.preparationSteps().take(3).all { it.complete }
+    // Domicilio opcional con contactos sincronizados; lo demás es necesario para avisar.
+    val needsPreparation = basicReady && state.preparationSteps()
+        .filter { it.title != "Referencia de domicilio" || !state.trusted.identityRegistered }
+        .any { !it.complete }
     LazyColumn(
         modifier = modifier.fillMaxSize().background(EmergencyBackground),
         contentPadding = PaddingValues(bottom = 32.dp),
@@ -126,13 +135,36 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
+        if (needsPreparation) item("prepare-first") {
+            Surface(
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).fillMaxWidth(),
+                color = EmergencyWhite,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, EmergencyAmber),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Falta preparar tu ayuda", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = { onNavigate(EmergencySection.PREPARATION) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
+                    ) { Text("Preparar mi ayuda", style = MaterialTheme.typography.titleMedium) }
+                }
+            }
+        }
         val localAlert = state.alertState.alerta
         val onlineAlert = state.latestSent
         if (localAlert != null && (localAlert.enProceso ||
                 localAlert.creadaEnEpochMillis >= (onlineAlert?.time ?: 0L))) {
-            item("alert") { ActiveAlertCard(localAlert) { onRetry(localAlert.id) } }
+            item("alert") { ActiveAlertCard(localAlert, { onRetry(localAlert.id) }) { onNavigate(EmergencySection.PREPARATION) } }
         } else if (onlineAlert != null) {
             item("alert") { LatestOnlineAlertCard(onlineAlert) }
+            if (localAlert != null && onlineAlert.time - localAlert.creadaEnEpochMillis < 60_000L &&
+                localAlert.destinatarios.any {
+                    it.estado == EstadoDestinatario.ERROR || it.estado == EstadoDestinatario.ENVIADO
+                }) {
+                item("lastSms") { ActiveAlertCard(localAlert, { onRetry(localAlert.id) }) { onNavigate(EmergencySection.PREPARATION) } }
+            }
         }
         item("trusted-contacts") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -162,7 +194,7 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-        if (basicReady) item("preparation") {
+        if (basicReady && !needsPreparation) item("preparation") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
                 Surface(color = EmergencyWhite, shape = RoundedCornerShape(16.dp)) {
                     EmergencyActionRow(EmergencySymbol.CHECK, "Preparar mi ayuda") {
@@ -187,13 +219,14 @@ internal fun EmergencyHomeScreen(
     if (confirmAlert) {
         AlertDialog(
             onDismissRequest = { confirmAlert = false },
-            title = { Text("¿Enviar el aviso de ayuda?") },
+            title = { Text("¿Pedir ayuda?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Si tienes internet por Wi-Fi o datos móviles, enviaremos una alarma. Si falta conexión o no se confirma la recepción, usaremos SMS. Puedes repetir el aviso cada minuto.")
-                    if (state.trusted.settings?.address.isNullOrBlank())
-                        Text("Como no hay un domicilio guardado, la alerta por internet puede pedir permiso para compartir tu ubicación. El SMS no incluye tu ubicación actual.")
-                }
+                Text(
+                    if (recipients.isEmpty()) "Avisaremos a tus contactos."
+                    else "Avisaremos a " + recipients.take(2).joinToString(" y ") { it.nombre } +
+                        (if (recipients.size > 2) " y ${recipients.size - 2} más" else "") + ".",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
             },
             confirmButton = {
                 Button(
@@ -201,7 +234,7 @@ internal fun EmergencyHomeScreen(
                         confirmAlert = false
                         onActivate()
                     },
-                ) { Text("Enviar aviso") }
+                ) { Text("Sí, pedir ayuda") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmAlert = false }, colors = com.example.nonnoapp.core.ui.components.nonnoDestructiveTextButtonColors()) { Text("Cancelar") }
@@ -211,13 +244,9 @@ internal fun EmergencyHomeScreen(
     if (showPermissionRationale) {
         AlertDialog(
             onDismissRequest = { showPermissionRationale = false },
-            title = { Text("Permiso para enviar SMS") },
+            title = { Text("Permiso de SMS") },
             text = {
-                Text(
-                    (if (activateAfterPermission) "Si aceptas, se iniciará el envío.\n\n"
-                    else "Activar este permiso no envía SMS.\n\n") +
-                        "NONNO enviará tu mensaje a las personas que elegiste. Necesitas señal y saldo o plan en este teléfono.\n\nNo necesitas internet.",
-                )
+                Text("Así NONNO puede avisar a tus contactos aunque no tengas internet.", style = MaterialTheme.typography.bodyLarge)
             },
             confirmButton = {
                 Button(
@@ -226,7 +255,7 @@ internal fun EmergencyHomeScreen(
                         permissionLauncher.launch(Manifest.permission.SEND_SMS)
                     },
                 ) {
-                    Text("Permitir envío de SMS")
+                    Text("Permitir")
                 }
             },
             dismissButton = {
@@ -237,11 +266,9 @@ internal fun EmergencyHomeScreen(
     if (showPermissionDenied) {
         AlertDialog(
             onDismissRequest = { showPermissionDenied = false },
-            title = { Text("Permiso de SMS denegado") },
+            title = { Text("Falta el permiso de SMS") },
             text = {
-                Text(
-                    "Para enviar el aviso, activa el permiso SMS en los ajustes de NONNO. Entra a Permisos y selecciona SMS.",
-                )
+                Text("Actívalo en Ajustes, en Permisos, SMS.", style = MaterialTheme.typography.bodyLarge)
             },
             confirmButton = {
                 Button(
@@ -308,6 +335,9 @@ private fun OfficialCallRow(number: NumeroOficial, onClick: () -> Unit) {
     }
 }
 
+internal fun messageDraft(phone: String, body: String): Intent =
+    Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null)).putExtra("sms_body", body)
+
 @Composable
 private fun LatestOnlineAlertCard(alert: SentEmergencyAlert) {
     Surface(
@@ -336,69 +366,61 @@ private fun LatestOnlineAlertCard(alert: SentEmergencyAlert) {
 }
 
 @Composable
-private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit) {
+private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit, onPrepare: () -> Unit) {
     val context = LocalContext.current
-    val errors = alert.destinatarios.any { it.estado == EstadoDestinatario.ERROR }
-    val color =
-        if (alert.enProceso) EmergencyAmber else if (errors) EmergencyRed else EmergencyGreen
+    val failed = alert.destinatarios.filter { it.estado == EstadoDestinatario.ERROR }
+    val permissionMissing = failed.any { it.error?.contains("permiso", ignoreCase = true) == true }
+    val (title, color) = when {
+        alert.enProceso -> "Enviando aviso…" to EmergencyAmber
+        failed.isNotEmpty() -> "No se pudo enviar el aviso" to EmergencyRed
+        alert.destinatarios.all { it.estado == EstadoDestinatario.ENTREGA_REPORTADA } -> "Aviso entregado" to EmergencyGreen
+        else -> "Aviso en camino" to EmergencyAmber
+    }
     Surface(
         modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).fillMaxWidth(),
         color = EmergencyWhite,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, EmergencyOutline),
+        border = BorderStroke(1.dp, if (failed.isNotEmpty()) EmergencyRed else EmergencyOutline),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Última alerta · SMS", style = MaterialTheme.typography.titleMedium)
-            Text(formatSentAlertTime(alert.creadaEnEpochMillis), style = MaterialTheme.typography.bodyMedium,
-                color = EmergencyTextSecondary)
             Text(
-                if (alert.enProceso) "Alerta en proceso"
-                else if (errors) "Hay SMS sin confirmar o con errores" else "SMS enviados",
-                style = MaterialTheme.typography.titleMedium,
+                title,
+                style = MaterialTheme.typography.titleLarge,
                 color = color,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            alert.destinatarios.forEach { dest ->
-                Column {
-                    Text(dest.nombre, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        when (dest.estado) {
-                            EstadoDestinatario.EN_PROCESO -> dest.error ?: "Enviando… (intento ${dest.intento})"
-                            EstadoDestinatario.ENVIADO -> "Enviado"
-                            EstadoDestinatario.ERROR -> dest.error ?: "Error de envío"
-                            EstadoDestinatario.ENTREGA_REPORTADA ->
-                                "Recepción informada por el operador"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (dest.estado == EstadoDestinatario.ERROR) EmergencyRed
-                            else EmergencyTextSecondary,
-                    )
-                    if (dest.estado == EstadoDestinatario.ERROR) {
-                        OutlinedButton(onClick = {
-                            val draft = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", dest.telefono, null))
-                                .putExtra("sms_body", alert.smsBody())
+            Text(formatSentAlertTime(alert.creadaEnEpochMillis), style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyTextSecondary)
+            if (failed.isNotEmpty() && !alert.enProceso) {
+                if (permissionMissing) {
+                    Button(
+                        onClick = onPrepare,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
+                    ) { Text("Preparar mi ayuda", style = MaterialTheme.typography.titleMedium) }
+                } else {
+                    Text("Llama a tu contacto.", style = MaterialTheme.typography.bodyLarge)
+                }
+                failed.forEach { dest ->
+                    Button(
+                        onClick = {
+                            val dial = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", dest.telefono, null))
                             try {
-                                context.startActivity(draft)
+                                context.startActivity(dial)
                             } catch (_: android.content.ActivityNotFoundException) {
-                                android.widget.Toast.makeText(context, "No hay una aplicación de SMS disponible.", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, "No hay un marcador disponible.", android.widget.Toast.LENGTH_LONG).show()
                             }
-                        }) { Text("Abrir Mensajes para ${dest.nombre}") }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
+                    ) {
+                        EmergencyIcon(EmergencySymbol.PHONE, tint = androidx.compose.ui.graphics.Color.White)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Llamar a ${dest.nombre}", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-            }
-            Text(
-                "El envío no confirma lectura ni asistencia.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = EmergencyTextSecondary,
-            )
-            if (errors && !alert.enProceso) {
-                OutlinedButton(
-                    onClick = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EmergencyRed),
-                ) {
-                    Text("Reintentar SMS sin confirmar o fallidos")
+                if (!permissionMissing) {
+                    TextButton(onClick = onRetry) { Text("Intentar de nuevo") }
                 }
             }
         }

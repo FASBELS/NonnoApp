@@ -302,6 +302,7 @@ fun EmergencyScreen(
                             EmergencySection.LEGACY_CONTACTS ->
                                 key(section) {
                                     EmergencyContactsScreen(
+                                        configuration = state.configuration,
                                         guided = true,
                                         contacts = state.contacts,
                                         groups = state.groups,

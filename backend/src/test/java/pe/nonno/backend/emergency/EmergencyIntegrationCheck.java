@@ -173,6 +173,15 @@ public final class EmergencyIntegrationCheck {
         int pushesAfterConfirmation = pushes.get();
         service.confirmOnTheWay(volunteer, alert);
         check(pushes.get() == pushesAfterConfirmation, "repeated confirmation does not send duplicate notifications");
+        try (Connection db = CONNECT.invoke(); PreparedStatement age = db.prepareStatement(
+            "UPDATE emergency_alerts SET created_at=now()-interval '60 seconds' WHERE id=?")) {
+            age.setObject(1, alert);
+            check(age.executeUpdate() == 1, "advance alert to one minute");
+        }
+        check(service.activate(elder, UUID.randomUUID(), null, null).getRecipients() == 1,
+            "elder can alert again at one minute");
+        check(service.inbox(volunteer).stream().anyMatch(row -> row.getId().equals(alert)),
+            "the previous alert remains visible independently of the resend interval");
         service.unlink(elder, volunteer.getId());
         check(service.inbox(volunteer).isEmpty(), "unlink removes access to emergency details");
         check(service.roster(elder).getContacts().isEmpty() && service.roster(elder).getPrimaryId() == null,
