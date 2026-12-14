@@ -24,6 +24,7 @@ class CommunityApiException(val status: Int, path: String = "") :
             }
             400 ->
                 if (path == "/v1/auth/register") "Revisa los datos del registro: completa tu nombre, un correo válido, un teléfono válido y una contraseña de 8 a 128 caracteres." else "No se pudieron guardar los datos. Revisa los campos indicados y vuelve a intentarlo."
+            422 -> "El código no es válido o venció. Revisa el último correo o solicita otro código."
             413 -> "El archivo es demasiado grande. Elige una foto o un archivo más pequeño e inténtalo otra vez."
             429 -> "Has hecho varios intentos seguidos. Espera un momento y vuelve a intentarlo."
             else -> "No se pudo conectar con el servidor. Inténtalo nuevamente."
@@ -97,10 +98,14 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
             AccountSession::class.java,
         )
 
+    suspend fun sendEmailCode(email: String) {
+        request("POST", "/v1/auth/email-code", mapOf("email" to email), false)
+    }
+
     suspend fun register(body: Any): AccountSession =
         gson.fromJson(request("POST", "/v1/auth/register", body, false), AccountSession::class.java)
 
-    suspend fun updateProfile(fullName: String, email: String?, owner: String): Account =
+    suspend fun updateProfile(fullName: String, email: String?, owner: String, verificationCode: String = ""): Account =
         gson.fromJson(
             request(
                 "PATCH",
@@ -108,6 +113,7 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
                 buildMap {
                     put("fullName", fullName)
                     if (email != null) put("email", email)
+                    put("verificationCode", verificationCode)
                 },
                 expectedOwner = owner,
             ),

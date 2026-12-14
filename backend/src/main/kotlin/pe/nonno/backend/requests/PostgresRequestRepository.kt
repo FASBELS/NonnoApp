@@ -163,12 +163,12 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
     fun expirePending(): Int = transaction(database) {
         val cutoff = Instant.now().minusSeconds(7200)
         val expired = Requests.selectAll().where {
-            (Requests.status eq RequestStatus.PENDIENTE) and (Requests.createdAt lessEq cutoff)
+            (Requests.status eq RequestStatus.PENDIENTE) and (Requests.updatedAt lessEq cutoff)
         }.limit(100).map { it[Requests.id] }
         var count = 0
         expired.forEach { id ->
             val changed = Requests.update({
-                (Requests.id eq id) and (Requests.status eq RequestStatus.PENDIENTE) and (Requests.createdAt lessEq cutoff)
+                (Requests.id eq id) and (Requests.status eq RequestStatus.PENDIENTE) and (Requests.updatedAt lessEq cutoff)
             }) { it[status] = RequestStatus.CANCELADA; it[updatedAt] = Instant.now() }
             if (changed > 0) {
                 val request = Requests.selectAll().where { Requests.id eq id }.single().toRequest()
@@ -190,7 +190,7 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
             val changed =
                 Requests.update(
                     {
-                        (Requests.id eq id) and (Requests.status eq RequestStatus.PENDIENTE) and (Requests.createdAt greater Instant.now().minusSeconds(7200))
+                        (Requests.id eq id) and (Requests.status eq RequestStatus.PENDIENTE) and (Requests.updatedAt greater Instant.now().minusSeconds(7200))
                     },
                 ) {
                     it[status] = RequestStatus.ACEPTADA
@@ -205,6 +205,23 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
                     .toRequest()
                     .also { appendEvent(it) }
         }
+
+    override fun release(id: UUID, volunteerId: UUID): Boolean = transaction(database) {
+        val changed = Requests.update({
+            (Requests.id eq id) and (Requests.volunteerId eq volunteerId) and
+                (Requests.status eq RequestStatus.ACEPTADA)
+        }) {
+            it[status] = RequestStatus.PENDIENTE
+            it[Requests.volunteerId] = null
+            it[updatedAt] = Instant.now()
+        }
+        if (changed == 0) return@transaction false
+        exec("""UPDATE notification_jobs SET status='CANCELLED'
+            WHERE request_id='$id' AND status='PENDING' AND kind IN ('REQUEST_ACCEPTED','NEARBY_REQUEST','REQUEST_CREATED')""")
+        val reopened = Requests.selectAll().where { Requests.id eq id }.single().toRequest()
+        appendEvent(reopened, "VOLUNTEER_CANCELLED")
+        true
+    }
 
     override fun changeStatus(
         id: UUID,
@@ -277,7 +294,7 @@ class PostgresRequestRepository(private val database: Database) : RequestReposit
                 .exec(
                     """
                 INSERT INTO notification_jobs(recipient_id,request_id,event_sequence,kind,dedupe_key)
-                VALUES ('$recipient','${request.id}',$sequence,'${if (request.status == RequestStatus.PENDIENTE) "REQUEST_CREATED" else kind}','event:$sequence:$recipient')
+                VALUES ('$recipient','${request.id}',$sequence,'${if (kind == "NEARBY_REQUEST") "REQUEST_CREATED" else kind}','event:$sequence:$recipient')
                 ON CONFLICT (dedupe_key) DO NOTHING
             """
                         .trimIndent(),

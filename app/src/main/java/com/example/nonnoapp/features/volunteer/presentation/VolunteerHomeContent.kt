@@ -55,6 +55,7 @@ internal fun VolunteerHomeContent(
     onLocation: (SearchArea) -> Unit,
     onOpen: (VolunteerRequest) -> Unit,
     onAccept: () -> Unit,
+    onRelease: () -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -141,6 +142,7 @@ internal fun VolunteerHomeContent(
                 onOpen(request)
             },
             onAccept = onAccept,
+            onRelease = onRelease,
             onDismiss = onDismiss,
             onBack = {
                 val acceptedFromSheet =
@@ -418,6 +420,7 @@ internal fun RequestDetails(
     assigned: Boolean,
     busy: Boolean,
     onAccept: () -> Unit,
+    onRelease: () -> Unit,
     onDismiss: () -> Unit,
     downloadAudio: (suspend (String, File) -> Unit)?,
 ) {
@@ -494,6 +497,27 @@ internal fun RequestDetails(
             }
         }
         if (assigned) {
+            if (request.status == "ACEPTADA") {
+                var confirming by remember(request.id) { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { confirming = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Cancelar mi ayuda", color = colors.error) }
+                if (confirming) AlertDialog(
+                    onDismissRequest = { confirming = false },
+                    title = { Text("¿Cancelar tu ayuda?") },
+                    text = { Text("Avisaremos al adulto mayor y volveremos a publicar la solicitud para que otra persona pueda ayudar.") },
+                    confirmButton = {
+                        TextButton(onClick = { confirming = false; onRelease() }, enabled = !busy) {
+                            Text("Sí, cancelar mi ayuda", color = colors.error)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirming = false }) { Text("Mantener mi ayuda") }
+                    },
+                )
+            }
             Text(
                 "El lugar de la solicitud está marcado en el mapa.",
                 color = colors.onSurfaceVariant,

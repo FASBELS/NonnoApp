@@ -15,6 +15,8 @@ interface RequestRepository {
 
     fun accept(id: UUID, volunteerId: UUID): HelpRequest?
 
+    fun release(id: UUID, volunteerId: UUID): Boolean
+
     fun changeStatus(
         id: UUID,
         ownerId: UUID,

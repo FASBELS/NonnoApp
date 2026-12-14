@@ -100,6 +100,11 @@ fun Route.requestRoutes(service: RequestService) {
         call.respond(request.toBody())
     }
 
+    put("/v1/requests/{id}/release") {
+        withContext(Dispatchers.IO) { service.release(call.actor(), call.requestId()) }
+        call.respond(mapOf("released" to true))
+    }
+
     put("/v1/requests/{id}/cancel") {
         val request =
             withContext(Dispatchers.IO) {

@@ -240,6 +240,34 @@ fun ConnectedCommunityScreen(
                         message = null
                         profile = false
                     }
+                    var verifyEmail by remember { mutableStateOf(false) }
+                    fun guardarPerfil(code: String) {
+                            action {
+                                val actualizado = try {
+                                    app.api.updateProfile(
+                                        name.trim(),
+                                        email.trim().ifEmpty { null },
+                                        session.user.id,
+                                        code,
+                                    )
+                                } catch (e: CommunityApiException) {
+                                    when (e.status) {
+                                        400 -> message = "Revisa el nombre y el correo electrónico."
+                                        409 -> message = "Otra cuenta ya usa este correo electrónico."
+                                        else -> throw e
+                                    }
+                                    return@action
+                                }
+                                app.sessions.updateAccount(actualizado)
+                                cerrarPerfil()
+                            }
+                    }
+                    if (verifyEmail) {
+                        EmailCodeDialog(email.trim(), app.api, onDismiss = { verifyEmail = false }) {
+                            verifyEmail = false
+                            guardarPerfil(it)
+                        }
+                    }
                     AdultoPerfilScreen(
                         nombre = name,
                         correo = email,
@@ -261,24 +289,9 @@ fun ConnectedCommunityScreen(
                             editarCasa = true
                         },
                         onGuardar = {
-                            action {
-                                val actualizado = try {
-                                    app.api.updateProfile(
-                                        name.trim(),
-                                        email.trim().ifEmpty { null },
-                                        session.user.id,
-                                    )
-                                } catch (e: CommunityApiException) {
-                                    when (e.status) {
-                                        400 -> message = "Revisa el nombre y el correo electrónico."
-                                        409 -> message = "Otra cuenta ya usa este correo electrónico."
-                                        else -> throw e
-                                    }
-                                    return@action
-                                }
-                                app.sessions.updateAccount(actualizado)
-                                cerrarPerfil()
-                            }
+                            if (email.isNotBlank() && !email.trim().equals(session.user.email, true))
+                                verifyEmail = true
+                            else guardarPerfil("")
                         },
                         onCerrarSesion = {
                             action {

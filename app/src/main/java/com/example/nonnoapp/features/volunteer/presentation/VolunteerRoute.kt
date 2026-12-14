@@ -210,6 +210,7 @@ fun VolunteerRoute(
         },
         onOpen = model::open,
         onAccept = model::accept,
+        onRelease = model::release,
         onDismiss = model::dismiss,
         onBack = model::back,
         onRefresh = { model.refresh() },

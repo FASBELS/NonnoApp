@@ -17,6 +17,7 @@ import com.example.nonnoapp.core.network.CommunityApiException
 import com.example.nonnoapp.core.session.AccountSession
 import com.example.nonnoapp.features.auth.presentation.LoginScreen
 import com.example.nonnoapp.features.auth.presentation.RegisterScreen
+import com.example.nonnoapp.features.auth.presentation.RegistrationForm
 import com.example.nonnoapp.features.auth.presentation.WelcomeScreen
 import com.example.nonnoapp.features.emergency.EmergencyContainer
 import com.example.nonnoapp.features.emergency.presentation.EmergencyScreen
@@ -178,8 +179,15 @@ fun AppNavigation(
         }
 
         composable(AppDestinations.REGISTER) { entry ->
+            var pending by remember { mutableStateOf<RegistrationForm?>(null) }
+            pending?.let { form ->
+                EmailCodeDialog(form.email, app.api, onDismiss = { pending = null }) { code ->
+                    pending = null
+                    authenticate(entry) { app.api.register(form.copy(verificationCode = code)) }
+                }
+            }
             RegisterScreen(
-                onRegisterClick = { form -> authenticate(entry) { app.api.register(form) } },
+                onRegisterClick = { form -> if (authenticatingEntry == null) pending = form },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {
                         popUpTo(AppDestinations.WELCOME)

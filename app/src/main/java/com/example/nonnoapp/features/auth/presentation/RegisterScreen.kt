@@ -72,6 +72,7 @@ data class RegistrationForm(
     val password: String,
     val dataConsentAccepted: Boolean,
     val photoBase64: String? = null,
+    val verificationCode: String = "",
 )
 
 @Composable

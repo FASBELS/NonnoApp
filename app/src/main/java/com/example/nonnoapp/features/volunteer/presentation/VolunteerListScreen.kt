@@ -27,6 +27,7 @@ internal fun VolunteerListScreen(
     onChooseZone: () -> Unit,
     onOpen: (VolunteerRequest) -> Unit,
     onAccept: () -> Unit,
+    onRelease: () -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -91,6 +92,7 @@ internal fun VolunteerListScreen(
                                 state.assigned,
                                 state.busy,
                                 onAccept,
+                                onRelease,
                                 onDismiss,
                                 downloadAudio,
                             )

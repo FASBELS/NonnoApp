@@ -151,6 +151,7 @@ class FcmSender private constructor(path: Path) : PushSender {
                     "title" to "NONNO",
                     "body" to when(kind) {
                         "REQUEST_CREATED" -> "Publicamos tu solicitud. Si nadie la acepta en 2 horas, se cancelará automáticamente y te avisaremos."
+                        "VOLUNTEER_CANCELLED" -> "El voluntario canceló su ayuda. Tu solicitud volvió a publicarse para que otro voluntario pueda aceptarla."
                         "REQUEST_ACCEPTED" -> "La solicitud de ayuda fue aceptada. Abre Nonno para ver los detalles y coordinar."
                         "REQUEST_CANCELLED" -> "La solicitud fue cancelada. Abre Nonno para revisar su estado."
                         "REQUEST_EXPIRED" -> "Tu solicitud se canceló porque no fue aceptada en 2 horas. Puedes crear otra."

@@ -9,6 +9,7 @@ import com.example.nonnoapp.features.elder.data.CasaGuardada
 import com.example.nonnoapp.features.elder.data.sync.FalloRemoto
 import com.example.nonnoapp.features.elder.data.sync.TipoFalloRemoto
 import com.example.nonnoapp.features.elder.domain.CategoriaAyuda
+import com.example.nonnoapp.features.elder.domain.EstadoSolicitud
 import com.example.nonnoapp.features.elder.domain.ErrorCampo
 import com.example.nonnoapp.features.elder.domain.ErroresFormulario
 import com.example.nonnoapp.features.elder.domain.NotaVoz
@@ -156,6 +157,11 @@ class AdultoMayorViewModel(
                     mutable.update { it.copy(cargando = false, errorLectura = true) }
                 }
                 .collect { rows ->
+                    val previous = registros.value.associateBy { it.id }
+                    if (rows.any { row ->
+                            row.estadoServidor == EstadoSolicitud.PENDIENTE &&
+                                previous[row.id]?.estadoServidor == EstadoSolicitud.ACEPTADA
+                        }) mensaje(R.string.adulto_voluntario_cancelo)
                     registros.value = rows
                     mutable.update { it.copy(cargando = false) }
                 }
