@@ -1,53 +1,110 @@
+<div align="center">
+
+<img src="app/src/main/res/drawable/logo_nonno.png" alt="Logo de NONNO" width="120">
+
 # NONNO
 
-Aplicación de ayuda comunitaria para adultos mayores y voluntarios. Android utiliza Kotlin y Jetpack Compose; la API utiliza Ktor y PostgreSQL. La emergencia por SMS funciona desde el teléfono, sin sesión ni conexión al servidor.
+**Ayuda comunitaria entre adultos mayores y voluntarios cercanos.**
 
-## Empezar
+![Android](https://img.shields.io/badge/Android-Jetpack%20Compose-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-JVM-7F52FF?logo=kotlin&logoColor=white)
+![Ktor](https://img.shields.io/badge/API-Ktor-087CFA)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-[Ejecutar en tu equipo](EJECUTAR_PROYECTO.md) · [Estructura del código](docs/ESTRUCTURA.md) · [Desplegar en un VPS](backend/deploy/README.md) · [Mapas](docs/MAPAS.md) · [Modelo de datos](backend/SCHEMA.md) · [Emergencia y pruebas físicas](docs/emergencia/README.md)
+[Funcionalidades](#funcionalidades) · [Ejecutar en local](#ejecutar-en-local) · [Desplegar](#desplegar)
 
-## Carpetas
+</div>
 
-| Carpeta | Responsabilidad |
+Los adultos mayores publican solicitudes de ayuda y los voluntarios las aceptan y acompañan.
+
+> [!IMPORTANT]
+> La alerta SOS se envía por SMS desde el teléfono, así que funciona sin sesión y sin conexión al servidor.
+
+| Capa | Tecnología |
 |---|---|
-| `app/` | Aplicación Android, pantallas Compose y almacenamiento local. |
-| `backend/` | Autenticación, solicitudes, voluntariado, eventos y notificaciones. |
-| `files-service/` | Validación, almacenamiento y acceso a archivos privados. |
-| `sql/` | Copia de las migraciones que utiliza Docker. |
-| `scripts/` | Operaciones de respaldo y restauración. |
-| `docs/` | Documentación técnica e historial del proyecto. |
+| App móvil | Android · Kotlin · Jetpack Compose |
+| API | Kotlin/JVM · Ktor · JWT |
+| Datos | PostgreSQL · migraciones Flyway |
+| Infraestructura | Docker Compose · VPS o AWS EC2 |
+| Notificaciones | Firebase Cloud Messaging (opcional) |
 
-## Ejecutar
+## Funcionalidades
 
-Abre `NonnoApp` en Android Studio y ejecuta los comandos desde esa carpeta. El módulo Android `:app` está en `app/`; el backend y el servicio de archivos están en sus carpetas de la raíz.
+- Registro e inicio de sesión con rol de adulto mayor o voluntario, foto de perfil y consentimiento de datos.
+- Solicitudes de ayuda con ubicación, descubrimiento por cercanía y seguimiento en tiempo real (WebSocket).
+- Calificaciones, reportes y descarte de solicitudes.
+- Contactos de emergencia y alerta SOS por SMS, con ubicación.
+- Archivos privados (fotos) validados y servidos por un servicio dedicado.
+- Notificaciones push (requiere configurar FCM).
 
-Requiere JDK 21, Android SDK 37 y Docker Desktop. Conserva las claves locales en `.env`, que está excluido de Git.
+## Estructura
 
-```powershell
-.\gradlew.bat :backend:installDist
-docker compose up -d --build --wait
-adb devices
-adb -s ID_DEL_DISPOSITIVO reverse tcp:8088 tcp:8088
+```
+NonnoApp/
+├── app/             Aplicación Android: pantallas Compose, red y almacenamiento local
+├── backend/         API Ktor: identidad, solicitudes, voluntariado, eventos, emergencias
+│   └── deploy/      Docker Compose y guía de despliegue en VPS
+├── files-service/   Validación, almacenamiento y acceso a archivos privados
+├── sql/             Copia de las migraciones que usa Docker
+├── aws/             Configuración de despliegue en AWS
+└── scripts/         Empaquetado, respaldo y restauración
 ```
 
-El backend debe responder `ready` en `http://127.0.0.1:8088/health/ready`. En Android Studio selecciona `app`, el dispositivo y **Run**. Repite `adb reverse` al reiniciar o cambiar de dispositivo.
+## Requisitos
 
-## Comprobar
+- JDK 21
+- Android Studio con Android SDK 37
+- Docker Desktop
+- Un dispositivo Android o un emulador con `adb`
+
+## Ejecutar en local
+
+1. **Configura las variables.** Copia `.env.example` a `.env` y completa las claves.
+
+   > [!CAUTION]
+   > No subas `.env*`, `local.properties`, `keystore.properties` ni claves de firma. Tampoco pongas credenciales ni datos personales en el código, en las pruebas ni en capturas.
+
+2. **Levanta el backend y la base de datos** desde la raíz del proyecto:
+
+   ```powershell
+   .\gradlew.bat :backend:installDist
+   docker compose up -d --build --wait
+   ```
+
+   Comprueba que `http://127.0.0.1:8088/health/ready` responde `ready`.
+
+3. **Conecta el dispositivo al backend local:**
+
+   ```powershell
+   adb devices
+   adb -s ID_DEL_DISPOSITIVO reverse tcp:8088 tcp:8088
+   ```
+
+   > [!TIP]
+   > Repite `adb reverse` cada vez que reinicies o cambies de dispositivo.
+
+4. **Ejecuta la app:** en Android Studio, abre `NonnoApp`, elige la configuración `app` y el dispositivo, y pulsa **Run**.
+
+## Compilar y comprobar
 
 ```powershell
-.\gradlew.bat :app:assembleDebug :backend:installDist :app:lintDebug
+.\gradlew.bat :app:assembleDebug     # APK de depuración
+.\gradlew.bat :app:lintDebug         # análisis de Android Lint
+.\gradlew.bat :backend:installDist   # backend listo para Docker
+.\gradlew.bat :backend:build         # compila y empaqueta el backend
 ```
 
-La reorganización se validó con 184 pruebas y una verificación HTTP/WebSocket sobre Docker. Después se retiraron las suites, simuladores y dependencias de pruebas. Las compilaciones de Android y del servidor conservan todos los componentes de producción.
+## Desplegar
 
-FCM requiere configuración externa. El entorno de desarrollo funciona con Docker local; el despliegue público, TLS y la firma de distribución tienen configuración independiente.
-
-## Preparar el VPS
-
-Desde `NonnoApp`, genera el paquete del servidor:
+Genera el paquete del servidor:
 
 ```powershell
-.\scripts\package-vps.ps1
+.\scripts\package-vps.ps1   # VPS genérico
+.\scripts\package-aws.ps1   # AWS EC2
 ```
 
-El ZIP se guarda en `local/releases` y contiene el backend compilado, las migraciones y la configuración Docker. Las claves y los datos locales permanecen fuera del paquete. El VPS necesita Docker y Compose; los pasos de configuración y arranque están en [la guía de despliegue](backend/deploy/README.md).
+El ZIP queda en `local/releases` y contiene el backend compilado, las migraciones y la configuración de Docker. Las claves y los datos locales no se incluyen. El servidor solo necesita Docker y Compose; los pasos están en [`backend/deploy/README.md`](backend/deploy/README.md) y [`aws/README.md`](aws/README.md).
+
+> [!NOTE]
+> TLS, la firma del APK de distribución y FCM se configuran aparte de este entorno local.
