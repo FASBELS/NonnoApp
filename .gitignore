@@ -34,3 +34,5 @@ __pycache__/
 /tests/local/
 /local/
 output/
+# Documentación interna (solo local)
+docs/
