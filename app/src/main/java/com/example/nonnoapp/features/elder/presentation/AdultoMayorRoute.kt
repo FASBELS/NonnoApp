@@ -230,8 +230,8 @@ fun AdultoMayorRoute(
     val mensaje = ui.mensaje?.let { stringResource(it) }
     LaunchedEffect(ui.mensaje, mensaje) {
         mensaje?.let { texto ->
-            viewModel.mensajeMostrado()
             snackbar.showSnackbar(texto, duration = SnackbarDuration.Long)
+            viewModel.mensajeMostrado()
         }
     }
     BackHandler(enabled = ui.pantalla != Pantalla.INICIO) { volver() }

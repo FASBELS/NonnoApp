@@ -45,8 +45,12 @@ public final class EmergencyIntegrationCheck {
         } catch(java.io.IOException e) { throw new RuntimeException(e); }
     }
 
+    static final Map<String, String> mail = new HashMap<>();
+
     static SessionBody register(IdentityService identities, Role role, String suffix, String phone) {
-        return identities.register(new Registration(role.name(), suffix, suffix + "@example.test", phone, "FakeTestPassword1123", true, testPhoto()));
+        String email = suffix + "@example.test";
+        identities.sendCode(email);
+        return identities.register(new Registration(role.name(), suffix, email, phone, "FakeTestPassword1123", true, testPhoto(), mail.get(email)));
     }
 
     public static void main(String[] args) throws Exception {
@@ -65,7 +69,23 @@ public final class EmergencyIntegrationCheck {
         String volunteerPhone = String.format("9%08d", (numericStamp + 1) % 100_000_000L);
         String unrelatedPhone = String.format("9%08d", (numericStamp + 2) % 100_000_000L);
         String wrongPhone = String.format("9%08d", (numericStamp + 3) % 100_000_000L);
-        IdentityService ids = new IdentityService(CONNECT, new JwtSettings("nonno-test", "nonno-app", SECRET));
+        IdentityService ids = new IdentityService(CONNECT, new JwtSettings("nonno-test", "nonno-app", SECRET), mail::put);
+        String address = "code-" + stamp + "@example.test";
+        ids.sendCode(address.toUpperCase(Locale.ROOT));
+        String codeSent = mail.get(address);
+        check(codeSent.matches("[0-9]{6}"), "email receives a six digit code");
+        rejects(429, () -> ids.sendCode(address), "email resend throttled");
+        Registration verified = new Registration("ELDER","Email test",address,"","FakeTestPassword1123",true,testPhoto(),codeSent);
+        rejects(422, () -> ids.register(new Registration("ELDER","Email test",address,"","FakeTestPassword1123",true,testPhoto())),
+            "registration requires verification");
+        var emailUser = ids.register(verified).getUser();
+        rejects(422, () -> ids.register(verified), "email code cannot be reused");
+        String changed = "changed-" + address;
+        ids.sendCode(changed);
+        rejects(422, () -> ids.update(emailUser.getId(),new ProfileUpdate("Email test",changed,"")),
+            "new address requires verification");
+        check(changed.equals(ids.update(emailUser.getId(),new ProfileUpdate("Email test",changed,mail.get(changed))).getEmail()),
+            "profile accepts verified address");
         SessionBody elderSession = register(ids, Role.ELDER, "elder-" + stamp, elderPhone);
         SessionBody volunteerSession = register(ids, Role.VOLUNTEER, "volunteer-" + stamp, "");
         SessionBody unrelatedSession = register(ids, Role.VOLUNTEER, "unrelated-" + stamp, unrelatedPhone);
@@ -224,7 +244,7 @@ public final class EmergencyIntegrationCheck {
         var requests = new RequestService(requestRepository);
         var pendingRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"ALIMENTOS","Necesito ayuda con alimentos",-12.0,-77.0,"",false,null)).getRequest();
         var freshRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"SERVICIOS","Ayuda reciente de prueba",-12.0,-77.0,"",false,null)).getRequest();
-        var acceptedRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"MEDICINAS","Ayuda aceptada de prueba",-12.0,-77.0,"",false,null)).getRequest();
+        var acceptedRequest = requests.create(elder,new RequestDraft(UUID.randomUUID(),"MEDICINAS","Ayuda aceptada de prueba",-12.0,-77.0,"",true,null)).getRequest();
         requests.accept(volunteer,acceptedRequest.getId());
         check(ids.requestPeople(elder, acceptedRequest.getId()).size()==2,"elder sees both participants after help acceptance");
         check(ids.requestPeople(volunteer, acceptedRequest.getId()).size()==2,"assigned volunteer sees the correct elder and volunteer");
@@ -246,6 +266,32 @@ public final class EmergencyIntegrationCheck {
             q.setObject(1,pendingRequest.getId());
             try(ResultSet r=q.executeQuery()) { r.next(); check(r.getInt(1)==1,"expiration enqueues one clear notification"); }
         }
+        UUID taskId = acceptedRequest.getId();
+        ids.locationConsent(unrelated.getId(), true);
+        var discovery = new pe.nonno.backend.volunteers.JdbcVolunteerRepository(CONNECT);
+        var area = new pe.nonno.backend.volunteers.NearbyQuery(-12.0,-77.0,10.0,null,50,0);
+        check(discovery.nearby(unrelated.getId(),area).stream().noneMatch(row -> row.getId().equals(taskId)),
+            "accepted help hidden from nearby list");
+        check(!requestRepository.release(taskId, unrelated.getId()), "other volunteers cannot release help");
+        requests.release(volunteer,taskId);
+        check(!requestRepository.release(taskId,volunteer.getId()), "duplicate release rejected");
+        var reopened = requests.get(elder,taskId);
+        check(reopened.getStatus()==RequestStatus.PENDIENTE && reopened.getVolunteerId()==null,
+            "elder sees pending request without volunteer");
+        check(requests.list(volunteer,50,0).stream().noneMatch(row -> row.getId().equals(taskId)),
+            "released help disappears from volunteer tasks");
+        check(requestRepository.expirePending()==0 && discovery.nearby(unrelated.getId(),area).stream().anyMatch(row -> row.getId().equals(taskId)),
+            "reopened request has a fresh window and appears nearby");
+        try(Connection db=CONNECT.invoke(); PreparedStatement q=db.prepareStatement(
+                "SELECT count(*) FROM notification_jobs WHERE request_id=? AND recipient_id=? AND kind='VOLUNTEER_CANCELLED'")) {
+            q.setObject(1,taskId);
+            q.setObject(2,elder.getId());
+            try(ResultSet r=q.executeQuery()) { r.next(); check(r.getInt(1)==1,"elder receives one cancellation notice"); }
+        }
+        requests.accept(unrelated,taskId);
+        check(requests.get(elder,taskId).getVolunteerId().equals(unrelated.getId()),"elder sees replacement volunteer");
+        requests.finish(elder,taskId);
+        check(!requestRepository.release(taskId,unrelated.getId()),"completed help cannot be released");
         EmergencyService disabled = new EmergencyService(CONNECT, SECRET, new NotificationService(CONNECT, SECRET, null));
         rejects(503, () -> disabled.activate(elder, UUID.randomUUID(), null, null), "disabled push returns fallback signal");
         try (Connection db = CONNECT.invoke(); Statement q = db.createStatement()) {

@@ -64,6 +64,10 @@ class HttpVolunteerRepository(
     override suspend fun detail(id: String) =
         request("GET", "/v1/requests/${safeId(id)}").fullRequest()
 
+    override suspend fun release(id: String) {
+        request("PUT", "/v1/requests/${safeId(id)}/release")
+    }
+
     override suspend fun accept(id: String) =
         request("PUT", "/v1/requests/${safeId(id)}/accept").fullRequest()
 

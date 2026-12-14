@@ -27,7 +27,7 @@ import pe.nonno.backend.requests.Role
 
 class AuthProblem(val status: Int, val code: String) : RuntimeException(code)
 
-data class Registration(
+data class Registration @JvmOverloads constructor(
     val role: String,
     val fullName: String,
     val email: String,
@@ -35,6 +35,7 @@ data class Registration(
     val password: String,
     val dataConsentAccepted: Boolean,
     val photoBase64: String? = null,
+    val verificationCode: String = "",
 )
 
 data class Credentials(val email: String, val password: String)
@@ -56,7 +57,7 @@ data class SessionBody(
     val refreshExpiresAt: Long,
 )
 
-data class ProfileUpdate(val fullName: String, val email: String? = null)
+data class ProfileUpdate(val fullName: String, val email: String? = null, val verificationCode: String = "")
 
 data class PhotoBody(val photoBase64: String)
 data class RequestPersonPhoto(
@@ -114,7 +115,14 @@ object Passwords {
         .getOrDefault(false)
 }
 
-class IdentityService(private val connect: () -> Connection, private val jwt: JwtSettings) {
+class IdentityService @JvmOverloads constructor(
+    private val connect: () -> Connection,
+    private val jwt: JwtSettings,
+    sender: VerificationSender = GmailSender,
+) {
+    private val verification = EmailVerification(connect, jwt.secret, sender)
+
+    fun sendCode(email: String) = verification.send(email)
     private val dummyHash by lazy { Passwords.hash(UUID.randomUUID().toString()) }
     private val random = SecureRandom()
 
@@ -146,12 +154,13 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
         )
             throw AuthProblem(400, "INVALID_REGISTRATION")
         val photo = decodePhoto(input.photoBase64 ?: throw AuthProblem(400, "PHOTO_REQUIRED"))
+        verification.consume(email, input.verificationCode)
         val hash = Passwords.hash(input.password)
         return try {
             transaction { db ->
                 val id = UUID.randomUUID()
                 db.prepareStatement(
-                        "INSERT INTO users(id,role,status,display_name,email,phone_e164,password_hash) VALUES (?,?,'ACTIVE',?,?,?,?)",
+                        "INSERT INTO users(id,role,status,display_name,email,phone_e164,password_hash,email_verified_at) VALUES (?,?,'ACTIVE',?,?,?,?,now())",
                     )
                     .use {
                         it.setObject(1, id)
@@ -374,14 +383,25 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
         if (email != null && (email.length > 254 || !email.matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))))
             throw AuthProblem(400, "INVALID_EMAIL")
         return try {
-            connect().use { db ->
+            transaction { db ->
+                val current = db.prepareStatement("SELECT email FROM users WHERE id=? FOR UPDATE").use {
+                    it.setObject(1, id)
+                    it.executeQuery().use { rows ->
+                        if (!rows.next()) throw AuthProblem(401, "INVALID_SESSION")
+                        rows.getString(1)
+                    }
+                }
+                if (email != null && email != current) verification.consume(email, input.verificationCode)
                 db.prepareStatement(
-                    """UPDATE users SET display_name=?, email=COALESCE(?, email), updated_at=now()
+                    """UPDATE users SET display_name=?, email=COALESCE(?, email),
+                       email_verified_at=CASE WHEN email IS DISTINCT FROM COALESCE(?, email)
+                           THEN now() ELSE email_verified_at END, updated_at=now()
                        WHERE id=? AND status='ACTIVE' RETURNING *""",
                 ).use {
                     it.setString(1, name)
                     it.setString(2, email)
-                    it.setObject(3, id)
+                    it.setString(3, email)
+                    it.setObject(4, id)
                     it.executeQuery().use { result ->
                         if (result.next()) profile(result) else throw AuthProblem(401, "INVALID_SESSION")
                     }
@@ -465,6 +485,11 @@ class IdentityService(private val connect: () -> Connection, private val jwt: Jw
 }
 
 fun Route.identityRoutes(service: IdentityService) {
+    post("/v1/auth/email-code") {
+        val body = call.receive<EmailDestination>()
+        withContext(Dispatchers.IO) { service.sendCode(body.email) }
+        call.respond(mapOf("sent" to true))
+    }
     post("/v1/auth/register") {
         val body = call.receive<Registration>()
         call.respond(HttpStatusCode.Created, withContext(Dispatchers.IO) { service.register(body) })

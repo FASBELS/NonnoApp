@@ -166,6 +166,23 @@ class VolunteerViewModel(private val repository: VolunteerRepository) : ViewMode
         mutable.value = mutable.value.copy(items = assigned)
     }
 
+    fun release() = operation {
+        val task = mutable.value.selected ?: return@operation
+        if (!mutable.value.assigned || task.status != "ACEPTADA") return@operation
+        try {
+            repository.release(task.id)
+        } catch (error: VolunteerException) {
+            if (error.reason == VolunteerFailure.REQUEST_CONFLICT) {
+                mutable.value = mutable.value.copy(selected = null, items = repository.assigned())
+            }
+            throw error
+        }
+        mutable.value = mutable.value.copy(
+            selected = null,
+            items = mutable.value.items.filterNot { it.id == task.id },
+        )
+    }
+
     fun dismiss() = operation {
         val id = mutable.value.selected?.id ?: return@operation
         repository.dismiss(id)

@@ -75,3 +75,14 @@ El servidor ya verifica JWT con `sub` UUID, `role` (`ELDER` o `VOLUNTEER`), emis
 `POST /v1/places/search` recibe `{"query":"Plaza de Armas, Arequipa"}` y devuelve `{items:[{name,latitude,longitude}],attribution}`. La API principal exige JWT de cualquiera de los roles. Centraliza Nominatim con caché persistente y límite compartido entre usuarios. Solo debe desplegarse una instancia de este gateway para la aplicación. `NONNO_GEOCODING_PROVIDER_URL` permite cambiar el proveedor compatible sin actualizar Android.
 
 La búsqueda se ejecuta en el backend principal, en el puerto 8088 del entorno local. La aplicación utiliza su sesión para consultar direcciones; el servidor independiente del puerto 8090 fue retirado.
+
+## Verificación de correo y cancelación de ayuda
+
+Configura `SMTP_USER` con el Gmail de Nonno y `SMTP_PASSWORD` con su contraseña de aplicación de 16 caracteres. Usa únicamente el entorno del servidor. El envío utiliza smtp.gmail.com por TLS en el puerto 465. En Docker Compose puedes definir ambas variables en el archivo de entorno que se pasa a Compose. Reinicia el backend y aplica la migración V16 antes de actualizar la aplicación. Sin estas variables, el envío devuelve 503 y el registro queda bloqueado. Las cuentas existentes conservan el acceso.
+
+1. Solicita el código con `POST /v1/auth/email-code` y el campo `email`. El código dura diez minutos, permite cinco intentos y puede reenviarse después de un minuto.
+2. Incluye `verificationCode` en `POST /v1/auth/register` o al cambiar el correo mediante `PATCH /v1/me`. El error 422 indica que se necesita un código válido.
+3. El voluntario asignado puede usar `PUT /v1/requests/{id}/release` desde **Mis tareas**. Se conserva la fecha de creación y se renueva el plazo de dos horas. La solicitud vuelve a las búsquedas que coincidan con la ubicación, los permisos y los filtros.
+4. El adulto mayor recibe el aviso `VOLUNTEER_CANCELLED` mediante FCM si está configurado y el dispositivo permite notificaciones. La aplicación también avisa al detectar el cambio de aceptada a pendiente al sincronizar.
+
+Para probar sin enviar correos reales, ejecuta `:backend:verifyEmergency` con una base PostgreSQL local desechable terminada en `_qa` y las variables `NONNO_QA_JDBC`, `NONNO_QA_USER` y `NONNO_QA_PASSWORD`.

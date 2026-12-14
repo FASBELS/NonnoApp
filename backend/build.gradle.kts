@@ -17,6 +17,7 @@ val flywayVersion = libs.versions.flyway.get()
 
 dependencies {
     implementation(project(":files-service"))
+    implementation("org.eclipse.angus:jakarta.mail:2.0.5")
     implementation("io.ktor:ktor-server-call-id-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-call-logging-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")

@@ -1,4 +1,6 @@
 x-backend-environment: &backend-environment
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_USER: ${SMTP_USER:-}
   NONNO_HOST: 0.0.0.0
   NONNO_PORT: 8080
   NONNO_DB_URL: jdbc:postgresql://postgres:5432/nonno

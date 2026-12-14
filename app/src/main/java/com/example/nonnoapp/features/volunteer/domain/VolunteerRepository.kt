@@ -11,6 +11,8 @@ interface VolunteerRepository {
 
     suspend fun detail(id: String): VolunteerRequest
 
+    suspend fun release(id: String)
+
     suspend fun accept(id: String): VolunteerRequest
 
     suspend fun dismiss(id: String)

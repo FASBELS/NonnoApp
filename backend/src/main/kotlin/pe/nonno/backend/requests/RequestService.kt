@@ -56,6 +56,11 @@ class RequestService(private val repository: RequestRepository) {
         throw RequestError.Conflict("request is not pending")
     }
 
+    fun release(actor: Actor, id: UUID) {
+        requireRole(actor, Role.VOLUNTEER)
+        if (!repository.release(id, actor.id)) throw RequestError.Conflict("assignment unavailable")
+    }
+
     fun cancel(actor: Actor, id: UUID): HelpRequest {
         requireRole(actor, Role.ELDER)
         return repository.changeStatus(
