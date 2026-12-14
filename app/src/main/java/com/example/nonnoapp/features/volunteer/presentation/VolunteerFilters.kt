@@ -62,7 +62,7 @@ internal fun VolunteerFilters(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Tu zona de ayuda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    com.example.nonnoapp.core.ui.components.NonnoCancelButton(onClick = onDismiss) { Text("Cancelar") }
+                    com.example.nonnoapp.core.ui.components.BackButton(onClick = onDismiss, alignEnd = false)
                 }
                 Text(
                     "El círculo muestra hasta dónde quieres ayudar.",

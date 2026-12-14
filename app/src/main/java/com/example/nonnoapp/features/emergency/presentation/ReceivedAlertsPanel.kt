@@ -1,8 +1,5 @@
 package com.example.nonnoapp.features.emergency.presentation
 
-import com.example.nonnoapp.core.ui.components.NonnoCancelButton
-import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
-
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -10,22 +7,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.nonnoapp.NonnoApplication
+import com.example.nonnoapp.R
 import com.example.nonnoapp.features.emergency.data.ReceivedAlert
 import com.example.nonnoapp.features.emergency.data.ReceivedAlerts
 import com.example.nonnoapp.features.emergency.data.isActive
@@ -165,19 +169,66 @@ fun ReceivedAlertsPanel(
         }
     }
     com.example.nonnoapp.core.ui.components.SystemNotice(syncError)
-    if (alert != null) AlertDialog(
-        onDismissRequest = { selected = null; history = true },
-        containerColor = EmergencyRedSurface,
-        titleContentColor = EmergencyRedDark, textContentColor = EmergencyTextPrimary,
-        title = { Text(if (alert.id == newest?.id && clock - alert.time < ALERT_SPOTLIGHT_MILLIS) "ALERTA ACTUAL · ${alert.name} necesita ayuda" else "Alerta de ${alert.name}") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Recibida: ${formatAlertTime(alert.time)}")
-            Text(alert.message?.takeIf { it.isNotBlank() } ?: "No dejó un mensaje. Llama para saber qué necesita.")
-            AlertLocationDescription(alert)
-            AlertContactActions(alert, confirming = confirmingId == alert.id, onConfirm = { confirmOnTheWay(alert.id) }, onFeedback = { syncError = it })
-        } },
-        confirmButton = { NonnoConfirmButton(onClick = { selected = null; history = true }) { Text("Cerrar") } },
-    )
+    if (alert != null) {
+        val dismissAlert = { selected = null; history = true }
+        Dialog(onDismissRequest = dismissAlert) {
+            Surface(
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = EmergencyRedSurface,
+                contentColor = EmergencyTextPrimary,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                        IconButton(onClick = dismissAlert, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Cerrar alerta",
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(
+                            if (alert.id == newest?.id && clock - alert.time < ALERT_SPOTLIGHT_MILLIS)
+                                "ALERTA ACTUAL · ${alert.name} necesita ayuda" else "Alerta de ${alert.name}",
+                            modifier = Modifier.fillMaxWidth().semantics { heading() },
+                            color = EmergencyRedDark,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            "Recibida: ${formatAlertTime(alert.time)}",
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            alert.message?.takeIf { it.isNotBlank() }
+                                ?: "No dejó un mensaje. Llama para saber qué necesita.",
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                        AlertLocationDescription(alert, Modifier.fillMaxWidth(), TextAlign.Center)
+                        AlertContactActions(
+                            alert,
+                            confirming = confirmingId == alert.id,
+                            onConfirm = { confirmOnTheWay(alert.id) },
+                            onFeedback = { syncError = it },
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
     if (showWindow) {
         MyContactsAlertsScreen(
             alerts = alerts, contacts = contacts.contacts, activeAlert = activeAlert,
@@ -197,13 +248,18 @@ private fun formatAlertTime(time: Long): String = java.text.DateFormat.getDateTi
 ).format(java.util.Date(time))
 
 @Composable
-private fun AlertLocationDescription(alert: ReceivedAlert) {
+private fun AlertLocationDescription(
+    alert: ReceivedAlert,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start,
+) {
     val address = alert.address?.takeIf { it.isNotBlank() }
-    when {
-        address != null -> Text("Dirección configurada: $address")
-        alert.latitude != null && alert.longitude != null -> Text("Ubicación en vivo capturada al enviar la alerta. El marcador muestra ese punto.")
-        else -> Text("No se recibió dirección ni ubicación. Llama para confirmar dónde está.")
+    val description = when {
+        address != null -> "Dirección configurada: $address"
+        alert.latitude != null && alert.longitude != null -> "Ubicación en vivo capturada al enviar la alerta. El marcador muestra ese punto."
+        else -> "No se recibió dirección ni ubicación. Llama para confirmar dónde está."
     }
+    Text(description, modifier = modifier, textAlign = textAlign)
 }
 
 @Composable
@@ -212,6 +268,7 @@ private fun AlertContactActions(
     confirming: Boolean,
     onConfirm: () -> Unit,
     onFeedback: (String) -> Unit,
+    textAlign: TextAlign = TextAlign.Start,
 ) {
     val context = LocalContext.current
     fun launch(intent: Intent) {
@@ -220,7 +277,7 @@ private fun AlertContactActions(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (alert.confirmed) {
-            Text("Confirmaste que vas en camino. Tu contacto recibió el aviso.", color = EmergencyGreen, style = MaterialTheme.typography.titleSmall)
+            Text("Confirmaste que vas en camino. Tu contacto recibió el aviso.", modifier = Modifier.fillMaxWidth(), color = EmergencyGreen, style = MaterialTheme.typography.titleSmall, textAlign = textAlign)
         } else {
             Button(
                 onClick = onConfirm,
@@ -228,14 +285,14 @@ private fun AlertContactActions(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
             ) {
-                Text(if (confirming) "Enviando confirmación…" else "Confirmar · Voy en camino")
+                Text(if (confirming) "Enviando confirmación…" else "Confirmar · Voy en camino", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
         }
         alert.phone?.takeIf { it.isNotBlank() }?.let { phone ->
             Button(onClick = { launch(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed)) {
-                Text("Llamar a ${alert.name}")
+                Text("Llamar a ${alert.name}", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
         }
     }

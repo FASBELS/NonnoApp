@@ -78,7 +78,7 @@ fun LocationPickerDialog(
     homeLayout: Boolean = false,
     backdrop: @Composable () -> Unit = {},
     cancelButton: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
-        com.example.nonnoapp.core.ui.components.NonnoCancelButton(onClick = onClick) { Text("Cancelar") }
+        com.example.nonnoapp.core.ui.components.BackButton(onClick = onClick, alignEnd = false)
     },
     onLocationRequest: () -> Unit = {},
 ) {
