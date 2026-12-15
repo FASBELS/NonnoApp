@@ -36,8 +36,8 @@ android {
         applicationId = "com.example.nonnoapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 37
-        versionName = "1.3.8"
+        versionCode = 39
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         manifestPlaceholders["mapsApiKey"] = mapsApiKey

@@ -1,15 +1,30 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Button xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_send_alert"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/emergency_widget_bg"
-    android:drawableStart="@drawable/ic_widget_service"
-    android:drawablePadding="8dp"
+    android:orientation="horizontal"
     android:gravity="center"
-    android:padding="12dp"
-    android:text="@string/emergency_widget_send"
-    android:textAllCaps="false"
-    android:textColor="#FFFFFF"
-    android:textSize="20sp"
-    android:textStyle="bold" />
+    android:padding="6dp">
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_alert_siren" />
+    <TextView
+        android:layout_width="0dp"
+        android:layout_weight="2"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="@string/emergency_widget_send"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="18sp"
+        android:maxLines="1"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="12sp"
+        android:autoSizeMaxTextSize="26sp"
+        android:autoSizeStepGranularity="1sp" />
+</LinearLayout>

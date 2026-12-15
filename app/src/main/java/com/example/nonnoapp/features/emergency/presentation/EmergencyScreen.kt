@@ -98,26 +98,16 @@ fun EmergencyScreen(
     val scope = rememberCoroutineScope()
     var handledEntry by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCall by rememberSaveable { mutableStateOf<EmergencyEntry?>(null) }
-    var pendingLocationAlert by remember { mutableStateOf<OrigenAlerta?>(null) }
     fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val alertLocationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        val origin = pendingLocationAlert
-        pendingLocationAlert = null
-        if (origin != null) scope.launch {
-            val location = if (grants.values.any { it } || hasLocationPermission()) UbicacionApoyo(context).obtenerParaEmergencia() else null
-            viewModel.activateAlert(origin, location)
-        }
-    }
     fun activateWithLocation(origin: OrigenAlerta = OrigenAlerta.PANTALLA) {
         if (!viewModel.needsAlertLocation() || !state.trusted.settings?.address.isNullOrBlank()) {
             viewModel.activateAlert(origin)
         } else if (hasLocationPermission()) {
             scope.launch { viewModel.activateAlert(origin, UbicacionApoyo(context).obtenerParaEmergencia()) }
         } else {
-            pendingLocationAlert = origin
-            alertLocationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+            viewModel.activateAlert(origin)
         }
     }
     val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

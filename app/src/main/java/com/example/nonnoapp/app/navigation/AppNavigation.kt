@@ -187,6 +187,7 @@ fun AppNavigation(
                 }
             }
             RegisterScreen(
+                lookupDni = app.api::demoIdentity,
                 onRegisterClick = { form -> if (authenticatingEntry == null) pending = form },
                 onLoginClick = {
                     navController.navigate(AppDestinations.LOGIN) {

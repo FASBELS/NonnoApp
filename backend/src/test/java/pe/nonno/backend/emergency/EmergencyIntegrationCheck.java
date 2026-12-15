@@ -50,7 +50,9 @@ public final class EmergencyIntegrationCheck {
     static SessionBody register(IdentityService identities, Role role, String suffix, String phone) {
         String email = suffix + "@example.test";
         identities.sendCode(email);
-        return identities.register(new Registration(role.name(), suffix, email, phone, "FakeTestPassword1123", true, testPhoto(), mail.get(email)));
+        String dni = role == Role.VOLUNTEER ? (suffix.startsWith("unrelated") ? "00000002" : "00000001") : null;
+        String name = dni == null ? suffix : identities.demoIdentity(dni).getNombre();
+        return identities.register(new Registration(role.name(), name, email, phone, "FakeTestPassword1123", true, testPhoto(), mail.get(email), dni));
     }
 
     public static void main(String[] args) throws Exception {
@@ -70,6 +72,15 @@ public final class EmergencyIntegrationCheck {
         String unrelatedPhone = String.format("9%08d", (numericStamp + 2) % 100_000_000L);
         String wrongPhone = String.format("9%08d", (numericStamp + 3) % 100_000_000L);
         IdentityService ids = new IdentityService(CONNECT, new JwtSettings("nonno-test", "nonno-app", SECRET), mail::put);
+        rejects(404, () -> ids.demoIdentity("00000007"), "unknown demo DNI");
+        rejects(400, () -> ids.demoIdentity("12345678"), "only demo numbers accepted");
+        check(ids.demoIdentity("00000004").getPoliciales(), "police flag");
+        check(ids.demoIdentity("00000005").getJudiciales(), "judicial flag");
+        for (String dni : List.of("00000003", "00000004", "00000005", "00000001")) {
+            String name = dni.equals("00000001") ? "Incorrect name" : ids.demoIdentity(dni).getNombre();
+            rejects(403, () -> ids.register(new Registration("VOLUNTEER", name, "demo@example.test", "",
+                "FakeTestPassword1123", true, null, "", dni)), "blocked record or mismatched name " + dni);
+        }
         String address = "code-" + stamp + "@example.test";
         ids.sendCode(address.toUpperCase(Locale.ROOT));
         String codeSent = mail.get(address);

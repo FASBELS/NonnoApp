@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +39,6 @@ internal fun SolicitudFormScreen(
     onGrabar: () -> Unit,
     onDetener: () -> Unit,
     onEscuchar: () -> Unit,
-    consentimiento: (Boolean) -> Unit,
     onUbicacion: () -> Unit,
     casa: CasaGuardada?,
     onMiCasa: (CasaGuardada) -> Unit,
@@ -48,7 +46,6 @@ internal fun SolicitudFormScreen(
     falloUbicacionActual: Boolean,
     onConfigurarCasa: (() -> Unit)?,
     permisoUbicacionDenegado: Boolean,
-    permisoUbicacionEnAjustes: Boolean,
     localizando: Boolean,
     onCancelar: () -> Unit,
     volver: () -> Unit,
@@ -94,87 +91,46 @@ internal fun SolicitudFormScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val escuchar = form.notaVoz != null && !ui.grabando
                         Text(
-                            if (ui.grabando) "Grabando…"
-                            else if (form.notaVoz != null) "Verifica tu grabación"
-                            else "Grabar solicitud",
-                            color =
-                                if (ui.grabando) MaterialTheme.colorScheme.error else AzulGrabacion,
+                            when {
+                                ui.grabando -> "Grabando…"
+                                ui.reproduciendo -> "Reproduciendo…"
+                                escuchar -> "Verifica tu grabación"
+                                else -> "Grabar solicitud"
+                            },
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            textAlign = TextAlign.Center,
+                            color = if (ui.grabando) MaterialTheme.colorScheme.error else AzulGrabacion,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
-                        if (form.notaVoz == null || ui.grabando) {
-                            Button(
-                                onClick = if (ui.grabando) onDetener else onGrabar,
-                                enabled = !ui.guardando,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(24.dp),
-                                modifier = Modifier.size(112.dp),
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor =
-                                            if (ui.grabando) Color(0xFFBB252B) else AzulGrabacion,
-                                        contentColor = Color.White,
-                                    ),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.adulto_microfono),
-                                    if (ui.grabando) "Detener grabación" else "Grabar solicitud",
-                                    Modifier.size(58.dp),
-                                )
-                            }
-                            if (ui.grabando)
-                                Text(
-                                    "0:${ui.segundos.toString().padStart(2, '0')}",
-                                    fontSize = 26.sp,
-                                )
-                            Text(
-                                if (ui.grabando) "Presiona nuevamente para detener"
-                                else "Presiona para grabar tu solicitud",
-                                textAlign = TextAlign.Center,
+                        Button(
+                            onClick = when {
+                                ui.grabando -> onDetener
+                                escuchar -> onEscuchar
+                                else -> onGrabar
+                            },
+                            enabled = !ui.guardando,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(24.dp),
+                            modifier = Modifier.size(152.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (ui.grabando) Color(0xFFBB252B) else AzulGrabacion,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(
+                                painterResource(if (escuchar) R.drawable.adulto_escuchar else R.drawable.adulto_microfono),
+                                when {
+                                    ui.grabando -> "Detener grabación"
+                                    ui.reproduciendo -> "Detener audio"
+                                    escuchar -> "Escuchar la grabación"
+                                    else -> "Grabar solicitud"
+                                },
+                                Modifier.size(84.dp),
                             )
-                            Text(
-                                "Hasta 1 minuto",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            Button(
-                                onClick = onEscuchar,
-                                enabled = !ui.guardando,
-                                shape = CircleShape,
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = AzulGrabacion,
-                                        contentColor = Color.White,
-                                    ),
-                                contentPadding = PaddingValues(24.dp),
-                                modifier = Modifier.size(112.dp),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.adulto_escuchar),
-                                    if (ui.reproduciendo) "Detener la grabación"
-                                    else "Escuchar la grabación",
-                                    Modifier.size(64.dp),
-                                )
-                            }
-                            Text(
-                                if (ui.reproduciendo) "Escuchando tu solicitud…"
-                                else "Escúchala antes de enviarla.",
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                            OutlinedButton(
-                                onClick = onEscuchar,
-                                enabled = !ui.guardando,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                            ) {
-                                Text(
-                                    if (ui.reproduciendo) "Detener audio"
-                                    else "Reproducir audio · ${form.notaVoz.duracionMs / 1000} s",
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
                         }
                         ErrorTexto(ui.errores.descripcion)
                     }
@@ -266,33 +222,8 @@ internal fun SolicitudFormScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) { Text(stringResource(R.string.adulto_casa_configurar)) }
                     }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .toggleable(
-                                form.consentimiento,
-                                enabled = !ui.guardando,
-                                role = Role.Checkbox,
-                                onValueChange = consentimiento,
-                            )
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            Checkbox(checked = form.consentimiento, onCheckedChange = null)
-                        }
-                        Text(
-                            stringResource(
-                                if (form.enCasa) R.string.adulto_casa_consentimiento
-                                else R.string.adulto_consentimiento,
-                            ),
-                            Modifier.weight(1f).padding(top = 8.dp),
-                        )
-                    }
-                    ErrorTexto(ui.errores.consentimiento)
                     ErrorTexto(ui.errores.referencia)
-                    if (!localizando && !form.enCasa && form.consentimiento && form.latitud == null) {
+                    if (!localizando && !form.enCasa && form.latitud == null) {
                         if (falloUbicacionActual) {
                             Text(
                                 stringResource(
@@ -320,12 +251,8 @@ internal fun SolicitudFormScreen(
                             enabled = !ui.guardando,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                         ) {
-                            val accion =
-                                when {
-                                    permisoUbicacionEnAjustes -> R.string.adulto_ajustes_permiso_ubicacion
-                                    permisoUbicacionDenegado -> R.string.adulto_conceder_permiso_ubicacion
-                                    else -> R.string.adulto_reintentar_ubicacion
-                                }
+                            val accion = if (permisoUbicacionDenegado) R.string.adulto_ajustes_permiso_ubicacion
+                                else R.string.adulto_reintentar_ubicacion
                             Text(stringResource(accion))
                         }
                     }

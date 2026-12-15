@@ -57,7 +57,7 @@ fun ConnectedCommunityScreen(
     onEmergency: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val notificationPermission =
+    val loginPermissions =
         androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
         ) {}
@@ -123,11 +123,20 @@ fun ConnectedCommunityScreen(
     LaunchedEffect(session.token) {
         fun missing(permission: String) = androidx.core.content.ContextCompat.checkSelfPermission(app, permission) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
+        val elderKey = "elder_location_shown_${session.user.id}"
+        val firstEntry = session.user.role == "ELDER" && !prompts.getBoolean(elderKey, false)
         val pending = buildList {
+            if (firstEntry && missing(android.Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                missing(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            ) {
+                add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            }
             if (android.os.Build.VERSION.SDK_INT >= 33 && missing(android.Manifest.permission.POST_NOTIFICATIONS))
                 add(android.Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (pending.isNotEmpty()) notificationPermission.launch(pending.toTypedArray())
+        if (pending.isNotEmpty()) loginPermissions.launch(pending.toTypedArray())
+        if (firstEntry) prompts.edit().putBoolean(elderKey, true).apply()
         try {
             com.example.nonnoapp.core.network.registerPushIfConfigured(app)
         } catch (e: CancellationException) {

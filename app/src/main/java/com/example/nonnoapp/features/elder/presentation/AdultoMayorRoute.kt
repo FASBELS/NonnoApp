@@ -6,8 +6,6 @@ import com.example.nonnoapp.core.ui.components.NonnoConfirmButton
 import com.example.nonnoapp.core.ui.components.screenMotion
 
 import android.Manifest
-import android.app.Activity
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -36,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -59,6 +56,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -75,17 +73,11 @@ fun AdultoMayorRoute(
     val recordatorios by viewModel.recordatorios.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val activity = remember(context) {
-        generateSequence(context) { (it as? ContextWrapper)?.baseContext }
-            .filterIsInstance<Activity>()
-            .firstOrNull()
-    }
     val scope = rememberCoroutineScope()
     var localizando by remember { mutableStateOf(false) }
     var ubicacionJob by remember { mutableStateOf<Job?>(null) }
     var falloUbicacionActual by rememberSaveable { mutableStateOf(false) }
     var permisoDenegado by rememberSaveable { mutableStateOf(false) }
-    var ofrecerAjustes by rememberSaveable { mutableStateOf(false) }
     fun tienePermisoUbicacion() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
@@ -144,65 +136,33 @@ fun AdultoMayorRoute(
                 viewModel.comenzarGrabacion()
             else if (!permitido) viewModel.mensaje(R.string.adulto_permiso_microfono)
         }
-    val ubicacion =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permisos ->
-            permisoDenegado = !tienePermisoUbicacion()
-            ofrecerAjustes =
-                permisoDenegado && permisos.isNotEmpty() &&
-                    activity?.let {
-                        !ActivityCompat.shouldShowRequestPermissionRationale(
-                            it,
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                        ) && !ActivityCompat.shouldShowRequestPermissionRationale(
-                            it,
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                        )
-                    } == true
-            if (!permisoDenegado) obtenerUbicacion()
-        }
-    val ajustesUbicacion =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (tienePermisoUbicacion()) {
-                permisoDenegado = false
-                ofrecerAjustes = false
-                obtenerUbicacion()
-            }
-        }
-    fun solicitarUbicacion() {
-        if (viewModel.ui.value.formulario.enCasa) return
-        falloUbicacionActual = false
-        if (tienePermisoUbicacion()) {
-            permisoDenegado = false
-            ofrecerAjustes = false
-            obtenerUbicacion()
-        } else if (ofrecerAjustes) {
-            ajustesUbicacion.launch(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null),
-                ),
-            )
-        } else {
-            ubicacion.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                ),
-            )
-        }
+    fun actualizarUbicacion() {
+        val form = viewModel.ui.value.formulario
+        if (form.enCasa) return
+        val permitido = tienePermisoUbicacion()
+        permisoDenegado = !permitido
+        if (form.consentimiento != permitido) viewModel.consentimiento(permitido)
+        if (permitido && form.latitud == null) obtenerUbicacion()
     }
-    LaunchedEffect(ui.pantalla, ui.formulario.consentimiento, ui.formulario.enCasa) {
-        if (
-            !ui.formulario.consentimiento ||
-                ui.formulario.enCasa ||
-                ui.pantalla !in setOf(Pantalla.FORMULARIO, Pantalla.REVISION)
-        ) {
-            ubicacionJob?.cancel()
-            localizando = false
+    fun reintentarUbicacion() {
+        if (tienePermisoUbicacion()) actualizarUbicacion()
+        else context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+        )
+    }
+    LaunchedEffect(ui.pantalla, ui.formulario.enCasa, viewModel.borradorId) {
+        ubicacionJob?.cancelAndJoin()
+        falloUbicacionActual = false
+        if (ui.pantalla == Pantalla.FORMULARIO) {
+            if (ui.formulario.enCasa) viewModel.consentimiento(true)
+            else actualizarUbicacion()
         }
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME && viewModel.ui.value.pantalla == Pantalla.FORMULARIO &&
+                viewModel.ui.value.formulario.consentimiento != tienePermisoUbicacion()
+            ) actualizarUbicacion()
             if (evento == Lifecycle.Event.ON_STOP) viewModel.alIrAlFondo()
         }
         lifecycle.addObserver(observer)
@@ -330,18 +290,13 @@ fun AdultoMayorRoute(
                                     onEscuchar = {
                                         ui.formulario.notaVoz?.let(viewModel::reproducir)
                                     },
-                                    consentimiento = { permitido ->
-                                        viewModel.consentimiento(permitido)
-                                        if (permitido && !ui.formulario.enCasa) solicitarUbicacion()
-                                    },
-                                    onUbicacion = ::solicitarUbicacion,
+                                    onUbicacion = ::reintentarUbicacion,
                                     casa = casa,
                                     onMiCasa = viewModel::usarMiCasa,
                                     onUbicacionActual = viewModel::usarUbicacionActual,
                                     falloUbicacionActual = falloUbicacionActual,
                                     onConfigurarCasa = onConfigurarCasa,
                                     permisoUbicacionDenegado = permisoDenegado,
-                                    permisoUbicacionEnAjustes = ofrecerAjustes,
                                     localizando = localizando && !ui.formulario.enCasa,
                                     onCancelar = viewModel::cancelarGrabacion,
                                     volver = ::volver,

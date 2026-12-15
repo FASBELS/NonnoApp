@@ -10,6 +10,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
+data class DemoIdentity(
+    val nombre: String,
+    val policiales: Boolean,
+    val penales: Boolean,
+    val judiciales: Boolean,
+) {
+    val approved get() = !policiales && !penales && !judiciales
+}
+
 class CommunityApiException(val status: Int, path: String = "") :
     IOException(
         when (status) {
@@ -101,6 +110,12 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
     suspend fun sendEmailCode(email: String) {
         request("POST", "/v1/auth/email-code", mapOf("email" to email), false)
     }
+
+    suspend fun demoIdentity(dni: String): DemoIdentity =
+        gson.fromJson(
+            request("POST", "/v1/auth/demo-dni", mapOf("dni" to dni), false),
+            DemoIdentity::class.java,
+        )
 
     suspend fun register(body: Any): AccountSession =
         gson.fromJson(request("POST", "/v1/auth/register", body, false), AccountSession::class.java)

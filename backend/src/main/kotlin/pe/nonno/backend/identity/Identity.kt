@@ -36,6 +36,15 @@ data class Registration @JvmOverloads constructor(
     val dataConsentAccepted: Boolean,
     val photoBase64: String? = null,
     val verificationCode: String = "",
+    val demoDni: String? = null,
+)
+
+data class DemoQuery(val dni: String)
+data class DemoIdentity(
+    val nombre: String,
+    val policiales: Boolean,
+    val penales: Boolean,
+    val judiciales: Boolean,
 )
 
 data class Credentials(val email: String, val password: String)
@@ -137,6 +146,19 @@ class IdentityService @JvmOverloads constructor(
             }
         }
 
+    fun demoIdentity(dni: String): DemoIdentity {
+        if (!dni.matches(Regex("0000000[0-9]"))) throw AuthProblem(400, "INVALID_DEMO_DNI")
+        return connect().use { db ->
+            db.prepareStatement("SELECT nombre, policiales, penales, judiciales FROM dni_simulados WHERE dni = ?").use { query ->
+                query.setString(1, dni)
+                query.executeQuery().use { rows ->
+                    if (!rows.next()) throw AuthProblem(404, "DEMO_DNI_NOT_FOUND")
+                    DemoIdentity(rows.getString(1), rows.getBoolean(2), rows.getBoolean(3), rows.getBoolean(4))
+                }
+            }
+        }
+    }
+
     fun register(input: Registration): SessionBody {
         val role =
             runCatching { Role.valueOf(input.role) }.getOrNull()
@@ -153,6 +175,11 @@ class IdentityService @JvmOverloads constructor(
                 (phone.isNotEmpty() && !phone.matches(Regex("\\+[1-9][0-9]{7,14}")))
         )
             throw AuthProblem(400, "INVALID_REGISTRATION")
+        if (role == Role.VOLUNTEER) {
+            val identity = demoIdentity(input.demoDni ?: throw AuthProblem(400, "DEMO_DNI_REQUIRED"))
+            if (name != identity.nombre || identity.policiales || identity.penales || identity.judiciales)
+                throw AuthProblem(403, "DEMO_NOT_APPROVED")
+        }
         val photo = decodePhoto(input.photoBase64 ?: throw AuthProblem(400, "PHOTO_REQUIRED"))
         verification.consume(email, input.verificationCode)
         val hash = Passwords.hash(input.password)
@@ -489,6 +516,10 @@ fun Route.identityRoutes(service: IdentityService) {
         val body = call.receive<EmailDestination>()
         withContext(Dispatchers.IO) { service.sendCode(body.email) }
         call.respond(mapOf("sent" to true))
+    }
+    post("/v1/auth/demo-dni") {
+        val body = call.receive<DemoQuery>()
+        call.respond(withContext(Dispatchers.IO) { service.demoIdentity(body.dni) })
     }
     post("/v1/auth/register") {
         val body = call.receive<Registration>()

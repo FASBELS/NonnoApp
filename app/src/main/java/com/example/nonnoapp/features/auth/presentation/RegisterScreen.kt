@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nonnoapp.R
+import com.example.nonnoapp.core.network.DemoIdentity
 import com.example.nonnoapp.core.ui.components.AuthBackground
 import com.example.nonnoapp.core.ui.components.AuthFieldIcon
 import com.example.nonnoapp.core.ui.components.NonnoLogo
@@ -73,10 +74,12 @@ data class RegistrationForm(
     val dataConsentAccepted: Boolean,
     val photoBase64: String? = null,
     val verificationCode: String = "",
+    val demoDni: String? = null,
 )
 
 @Composable
 fun RegisterScreen(
+    lookupDni: suspend (String) -> DemoIdentity,
     onRegisterClick: (RegistrationForm) -> Unit,
     onLoginClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -102,7 +105,11 @@ fun RegisterScreen(
 
     val normalizedPhone = phone.trim().replace(" ", "").replace("-", "")
 
-    val validName = fullName.trim().isNotEmpty()
+    val volunteer = role == RegistrationRole.VOLUNTEER
+    var verified by remember(role) { mutableStateOf<Pair<String, DemoIdentity>?>(null) }
+    var preview by remember(role) { mutableStateOf(false) }
+    val displayName = if (volunteer) verified?.second?.nombre.orEmpty() else fullName
+    val validName = displayName.isNotBlank()
 
     val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
 
@@ -216,21 +223,19 @@ fun RegisterScreen(
                     }
                 }
 
-                if (role == RegistrationRole.VOLUNTEER) {
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.volunteer_declaration,
-                            ),
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                if (volunteer) {
+                    DemoDniField(lookupDni) { result, local ->
+                        verified = result
+                        preview = local
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
 
                 OutlinedTextField(
-                    value = fullName,
+                    value = displayName,
+                    readOnly = volunteer,
+                    trailingIcon = if (volunteer) ({ AuthFieldIcon(R.drawable.ic_lock) }) else null,
                     leadingIcon = { AuthFieldIcon(R.drawable.ic_person) },
                     onValueChange = { fullName = it },
                     modifier = fieldModifier,
@@ -246,6 +251,8 @@ fun RegisterScreen(
                     },
                     shape = fieldShape,
                 )
+
+                verified?.second?.let { DemoBackground(it, preview) }
 
                 OutlinedTextField(
                     value = email,
@@ -400,6 +407,7 @@ fun RegisterScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Button(
+                    enabled = !volunteer || (!preview && verified?.second?.approved == true),
                     onClick = {
                         submitted = true
 
@@ -414,7 +422,8 @@ fun RegisterScreen(
                             onRegisterClick(
                                 RegistrationForm(
                                     role = role,
-                                    fullName = fullName.trim(),
+                                    fullName = displayName.trim(),
+                                    demoDni = verified?.first,
                                     email = email.trim(),
                                     phone = normalizedPhone,
                                     password = password,
