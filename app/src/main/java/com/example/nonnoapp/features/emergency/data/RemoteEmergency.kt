@@ -193,8 +193,6 @@ class RemoteEmergency(private val app: NonnoApplication, private val owner: Stri
 
     fun updateInboxCache(rows: List<ReceivedAlert>) { inboxState.value = rows }
 
-    suspend fun receivedAlerts(): List<ReceivedAlert> = refreshInbox()
-
     suspend fun refreshForFallback() {
         try {
             withTimeoutOrNull(700) { refresh() }

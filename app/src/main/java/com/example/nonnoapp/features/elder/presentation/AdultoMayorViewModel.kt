@@ -241,10 +241,6 @@ class AdultoMayorViewModel(
         }
     }
 
-    fun agregarDictado(texto: String) {
-        descripcion((ui.value.formulario.descripcion.trim() + " " + texto.trim()).trim())
-    }
-
     fun refrescar() {
         viewModelScope.launch {
             try {

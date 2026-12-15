@@ -132,7 +132,7 @@ internal fun EmergencyHelpScreen(
                 "Concede el permiso de SMS y elige una SIM. Para enviar SMS necesitas señal y saldo o plan.",
             )
             Text(
-                "4. Pulsa Pedir ayuda cuando lo necesites",
+                "4. Pulsa ¡AUXILIO! una vez para enviar la alerta sin confirmación",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(

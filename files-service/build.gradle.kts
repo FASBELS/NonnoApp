@@ -5,8 +5,6 @@ val ktor = libs.versions.ktorServer.get()
 dependencies {
     implementation("io.ktor:ktor-server-core-jvm:$ktor")
     implementation("io.ktor:ktor-server-auth-jwt-jvm:$ktor")
-    implementation("io.ktor:ktor-server-content-negotiation-jvm:$ktor")
-    implementation("io.ktor:ktor-serialization-gson-jvm:$ktor")
 }
 
 java {

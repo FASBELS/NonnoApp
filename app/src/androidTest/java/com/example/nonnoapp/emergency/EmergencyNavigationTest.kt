@@ -43,7 +43,7 @@ class EmergencyNavigationTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 tap("Emergencias")
-                awaitText("Pedir ayuda")
+                awaitText("¡AUXILIO!")
                 tap("Preparar mi ayuda")
                 awaitText("Mensaje y domicilio")
                 awaitText("2 de 3 pasos listos")
@@ -55,9 +55,8 @@ class EmergencyNavigationTest {
                 awaitText("Bomberos")
                 awaitText("SAMU — Atención médica")
                 goBack(scenario)
-                tap("Pedir ayuda")
-                tap("Enviar aviso")
-                awaitText("Permiso para enviar SMS")
+                tap("¡AUXILIO!")
+                awaitText("Permiso de SMS")
                 tap("Cancelar")
                 scenario.recreate()
                 awaitText("Emergencia")

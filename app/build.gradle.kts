@@ -26,7 +26,13 @@ val mapsApiKey =
         .get()
         .trim()
 
+// Compile only the provider selected for this installation.
+val useGoogleMaps = mapsApiKey.isNotEmpty()
+
 android {
+    sourceSets.getByName("main").kotlin.srcDir(
+        if (useGoogleMaps) "src/google/kotlin" else "src/maplibre/kotlin",
+    )
     namespace = "com.example.nonnoapp"
     compileSdk {
         version = release(37)
@@ -36,12 +42,11 @@ android {
         applicationId = "com.example.nonnoapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 40
-        versionName = "1.4.2"
+        versionCode = 41
+        versionName = "1.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
-        buildConfigField("boolean", "GOOGLE_MAPS_CONFIGURED", mapsApiKey.isNotEmpty().toString())
 
         providers.gradleProperty("nonno.firebaseAppId").orNull?.let { appId ->
             resValue("string", "google_app_id", appId)
@@ -125,8 +130,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.maplibre.android)
-    implementation(libs.google.maps.android)
+    implementation(if (useGoogleMaps) libs.google.maps.android else libs.maplibre.android)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.1")
 
     debugImplementation(libs.androidx.compose.ui.tooling)

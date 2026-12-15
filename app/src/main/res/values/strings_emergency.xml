@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="emergency_widget_alert">Alerta de emergencia</string>
+    <string name="emergency_widget_alert">¡AUXILIO!</string>
     <string name="emergency_widget_calls">Llamadas de emergencia</string>
-    <string name="emergency_widget_send">¡AYÚDAME!</string>
     <string name="emergency_widget_primary">Llamar al contacto</string>
     <string name="emergency_widget_services">Servicios de emergencia</string>
 </resources>

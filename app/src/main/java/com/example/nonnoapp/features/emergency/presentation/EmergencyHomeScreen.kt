@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +20,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import com.example.nonnoapp.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -56,7 +60,7 @@ internal fun EmergencyHomeScreen(
     val context = LocalContext.current
     var showPermissionRationale by remember { mutableStateOf(false) }
     var showPermissionDenied by remember { mutableStateOf(false) }
-    var confirmAlert by rememberSaveable { mutableStateOf(false) }
+    val alertLabel = stringResource(R.string.emergency_widget_alert)
     var activateAfterPermission by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestSmsPermission) {
         if (requestSmsPermission) {
@@ -101,13 +105,13 @@ internal fun EmergencyHomeScreen(
                 }
                 Button(
                     onClick = {
-                        if (basicReady) confirmAlert = true
+                        if (basicReady) onActivate()
                         else onNavigate(EmergencySection.PREPARATION)
                     },
                     enabled = !state.isActivating,
                     modifier =
                         Modifier.fillMaxWidth().heightIn(min = 112.dp).semantics {
-                            contentDescription = if (basicReady) "Pedir ayuda, SOS" else "Preparar mi ayuda"
+                            contentDescription = if (basicReady) alertLabel else "Preparar mi ayuda"
                         },
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(24.dp),
@@ -123,13 +127,21 @@ internal fun EmergencyHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        EmergencyIcon(if (basicReady) EmergencySymbol.BELL else EmergencySymbol.CONTACT,
-                            Modifier.size(32.dp), tint = androidx.compose.ui.graphics.Color.White)
+                        if (basicReady) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_alert_siren),
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        } else {
+                            EmergencyIcon(EmergencySymbol.CONTACT, Modifier.size(32.dp),
+                                tint = androidx.compose.ui.graphics.Color.White)
+                        }
                         Text(
                                 when {
                                     state.isActivating -> "Enviando aviso…"
                                     !basicReady -> "Preparar mi ayuda"
-                                    else -> "Pedir ayuda"
+                                    else -> alertLabel
                                 },
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.headlineSmall,
@@ -224,20 +236,6 @@ internal fun EmergencyHomeScreen(
                 }
             }
         }
-    }
-    if (confirmAlert) {
-        com.example.nonnoapp.core.ui.components.NonnoConfirmDialog(
-            title = "¿Pedir ayuda?",
-            message = if (recipients.isEmpty()) "Avisaremos a tus contactos."
-                else "Avisaremos a " + recipients.take(2).joinToString(" y ") { it.nombre } +
-                    (if (recipients.size > 2) " y ${recipients.size - 2} más" else "") + ".",
-            confirmText = "Sí, pedir ayuda",
-            onConfirm = {
-                confirmAlert = false
-                onActivate()
-            },
-            onDismiss = { confirmAlert = false },
-        )
     }
     if (showPermissionRationale) {
         com.example.nonnoapp.core.ui.components.NonnoConfirmDialog(

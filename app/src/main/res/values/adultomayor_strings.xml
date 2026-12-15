@@ -2,7 +2,6 @@
 <resources>
     <string name="adulto_agenda">Mi agenda</string>
     <string name="adulto_que_necesitas">¿Qué necesitas?</string>
-    <string name="adulto_elige_apoyo">Elige el apoyo que necesitas.</string>
     <string name="adulto_alimentos">Alimentos</string>
     <string name="adulto_medicinas">Medicinas</string>
     <string name="adulto_servicios">Pago de servicios</string>
@@ -11,7 +10,6 @@
     <string name="adulto_categoria">Tipo de apoyo</string>
     <string name="adulto_descripcion">¿Qué ayuda necesitas?</string>
     <string name="adulto_referencia">¿Dónde necesitas el apoyo?</string>
-    <string name="adulto_consentimiento">Autorizo usar la ubicación de mi dispositivo para coordinar esta solicitud.</string>
     <string name="adulto_revisar_campos">Revisa los campos indicados antes de continuar.</string>
     <string name="adulto_audio_duracion">Nota de voz · %1$d segundos</string>
     <string name="adulto_escuchar">Escuchar</string>
@@ -82,7 +80,6 @@
     <string name="adulto_ubicacion_actual">Mi ubicación actual</string>
     <string name="adulto_mi_casa">Mi casa</string>
     <string name="adulto_casa_configurar">Configurar mi casa</string>
-    <string name="adulto_casa_editar">Editar mi casa</string>
     <string name="adulto_casa_ayuda">Guarda la ubicación de tu casa para usarla cuando pidas ayuda desde allí.</string>
     <string name="adulto_casa_elegir_mapa">Elegir en el mapa</string>
     <string name="adulto_casa_cambiar_punto">Cambiar punto en el mapa</string>
@@ -95,10 +92,8 @@
     <string name="adulto_casa_cancelar">Cancelar</string>
     <string name="adulto_casa_error">No pudimos guardar la ubicación. Vuelve a intentarlo.</string>
     <string name="adulto_casa_error_carga">No pudimos leer la ubicación guardada de tu casa. Puedes volver a configurarla.</string>
-    <string name="adulto_casa_consentimiento">Autorizo compartir la ubicación de mi casa para esta solicitud.</string>
     <string name="adulto_permiso_ubicacion_denegado">Ubicación sin permiso. Para enviar la solicitud, permite que NONNO obtenga tu ubicación.</string>
     <string name="adulto_permiso_ubicacion_denegado_con_casa">Permite el acceso a tu ubicación actual o elige Mi casa si necesitas ayuda allí.</string>
-    <string name="adulto_conceder_permiso_ubicacion">Conceder permiso de ubicación</string>
     <string name="adulto_reintentar_ubicacion">Volver a obtener ubicación</string>
     <string name="adulto_ajustes_permiso_ubicacion">Abrir permisos en Ajustes</string>
     <string name="adulto_emergencia">Emergencias</string>

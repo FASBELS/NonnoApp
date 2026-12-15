@@ -28,7 +28,6 @@
     <string name="phone_label">Teléfono</string>
     <string name="confirm_password_label">Confirmar contraseña</string>
     <string name="registration_consent">Acepto el tratamiento de mis datos para gestionar mi cuenta en NONNO</string>
-    <string name="volunteer_declaration">La información de identidad del voluntario es declarativa y no representa una verificación oficial de antecedentes.</string>
     <string name="go_to_login">¿Ya tienes una cuenta? Inicia sesión</string>
 
     <string name="full_name_error">Ingresa tu nombre completo</string>
@@ -38,6 +37,5 @@
     <string name="consent_error">Debes aceptar el tratamiento de datos para continuar</string>
 
     <string name="welcome_logo_description">NONNO, siempre cerca</string>
-    <string name="volunteer_request_sent_at">Enviada el %1$s a las %2$s</string>
     <string name="adulto_voluntario_cancelo">El voluntario canceló su ayuda. Tu solicitud volvió a publicarse para que otro voluntario pueda aceptarla.</string>
 </resources>
