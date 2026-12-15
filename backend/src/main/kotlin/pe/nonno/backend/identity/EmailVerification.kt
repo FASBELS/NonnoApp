@@ -13,6 +13,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 data class EmailDestination(val email: String)
+data class DemoEmailDestination(val email: String, val dni: String)
 
 fun interface VerificationSender {
     fun send(email: String, code: String)
@@ -53,18 +54,19 @@ internal class EmailVerification(
     private val key = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
     private val random = SecureRandom()
 
-    private fun hash(email: String, code: String): String {
+    private fun hash(email: String, code: String, dni: String?): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(key)
-        return Base64.getEncoder().encodeToString(mac.doFinal("verify-email:$email:$code".toByteArray()))
+        val purpose = if (dni == null) "verify-email" else "volunteer-dni:$dni"
+        return Base64.getEncoder().encodeToString(mac.doFinal("$purpose:$email:$code".toByteArray()))
     }
 
-    fun send(address: String) {
+    fun send(address: String, dni: String? = null) {
         val email = address.trim().lowercase()
         if (email.length > 254 || !email.matches(Regex("[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+")))
             throw AuthProblem(400, "INVALID_EMAIL")
         val code = random.nextInt(1_000_000).toString().padStart(6, '0')
-        val digest = hash(email, code)
+        val digest = hash(email, code, dni)
         connect().use { db ->
             db.prepareStatement("""INSERT INTO email_verifications(email,code_hash) VALUES (?,?)
                 ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash,sent_at=now(),attempts=0
@@ -88,7 +90,7 @@ internal class EmailVerification(
         }
     }
 
-    fun consume(email: String, code: String) {
+    fun consume(email: String, code: String, dni: String? = null) {
         if (!code.matches(Regex("[0-9]{6}"))) throw AuthProblem(422, "INVALID_CODE")
         // One atomic update counts failures and invalidates a successful code before any replay.
         val valid = connect().use { db ->
@@ -96,7 +98,7 @@ internal class EmailVerification(
                 SET attempts=attempts+1, code_hash=CASE WHEN code_hash=? THEN '' ELSE code_hash END
                 WHERE email=? AND sent_at>now()-interval '10 minutes' AND attempts<5 AND code_hash<>''
                 RETURNING code_hash=''""").use {
-                it.setString(1, hash(email, code))
+                it.setString(1, hash(email, code, dni))
                 it.setString(2, email)
                 it.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
             }

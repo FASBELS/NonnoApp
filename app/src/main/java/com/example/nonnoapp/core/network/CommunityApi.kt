@@ -107,8 +107,12 @@ class CommunityApi(val client: OkHttpClient, val sessions: SessionStore) {
             AccountSession::class.java,
         )
 
-    suspend fun sendEmailCode(email: String) {
-        request("POST", "/v1/auth/email-code", mapOf("email" to email), false)
+    suspend fun sendEmailCode(email: String, demoDni: String? = null) {
+        if (demoDni == null) {
+            request("POST", "/v1/auth/email-code", mapOf("email" to email), false)
+        } else {
+            request("POST", "/v1/auth/demo-email-code", mapOf("email" to email, "dni" to demoDni), false)
+        }
     }
 
     suspend fun demoIdentity(dni: String): DemoIdentity =

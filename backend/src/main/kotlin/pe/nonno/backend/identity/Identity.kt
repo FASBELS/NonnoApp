@@ -128,6 +128,10 @@ class IdentityService @JvmOverloads constructor(
     private val connect: () -> Connection,
     private val jwt: JwtSettings,
     sender: VerificationSender = GmailSender,
+    private val demoEmails: Map<String, String> = mapOf(
+        "00000001" to System.getenv("NONNO_DNI_00000001_EMAIL").orEmpty(),
+        "00000002" to System.getenv("NONNO_DNI_00000002_EMAIL").orEmpty(),
+    ),
 ) {
     private val verification = EmailVerification(connect, jwt.secret, sender)
 
@@ -159,6 +163,22 @@ class IdentityService @JvmOverloads constructor(
         }
     }
 
+    private fun approvedEmail(dni: String, email: String, name: String? = null): String {
+        val identity = demoIdentity(dni)
+        if ((name != null && name != identity.nombre) ||
+            identity.policiales || identity.penales || identity.judiciales
+        ) throw AuthProblem(403, "DEMO_NOT_APPROVED")
+        val assigned = demoEmails[dni].orEmpty().trim().lowercase()
+        if (assigned.isBlank() || demoEmails.values.count { it.trim().lowercase() == assigned } != 1)
+            throw AuthProblem(503, "DEMO_EMAIL_NOT_CONFIGURED")
+        if (email.trim().lowercase() != assigned) throw AuthProblem(403, "DEMO_EMAIL_MISMATCH")
+        return assigned
+    }
+
+    fun sendDemoCode(dni: String, email: String) {
+        verification.send(approvedEmail(dni, email), dni)
+    }
+
     fun register(input: Registration): SessionBody {
         val role =
             runCatching { Role.valueOf(input.role) }.getOrNull()
@@ -175,13 +195,13 @@ class IdentityService @JvmOverloads constructor(
                 (phone.isNotEmpty() && !phone.matches(Regex("\\+[1-9][0-9]{7,14}")))
         )
             throw AuthProblem(400, "INVALID_REGISTRATION")
-        if (role == Role.VOLUNTEER) {
-            val identity = demoIdentity(input.demoDni ?: throw AuthProblem(400, "DEMO_DNI_REQUIRED"))
-            if (name != identity.nombre || identity.policiales || identity.penales || identity.judiciales)
-                throw AuthProblem(403, "DEMO_NOT_APPROVED")
-        }
+        val dni = if (role == Role.VOLUNTEER) {
+            val number = input.demoDni ?: throw AuthProblem(400, "DEMO_DNI_REQUIRED")
+            approvedEmail(number, email, name)
+            number
+        } else null
         val photo = decodePhoto(input.photoBase64 ?: throw AuthProblem(400, "PHOTO_REQUIRED"))
-        verification.consume(email, input.verificationCode)
+        verification.consume(email, input.verificationCode, dni)
         val hash = Passwords.hash(input.password)
         return try {
             transaction { db ->
@@ -515,6 +535,11 @@ fun Route.identityRoutes(service: IdentityService) {
     post("/v1/auth/email-code") {
         val body = call.receive<EmailDestination>()
         withContext(Dispatchers.IO) { service.sendCode(body.email) }
+        call.respond(mapOf("sent" to true))
+    }
+    post("/v1/auth/demo-email-code") {
+        val body = call.receive<DemoEmailDestination>()
+        withContext(Dispatchers.IO) { service.sendDemoCode(body.dni, body.email) }
         call.respond(mapOf("sent" to true))
     }
     post("/v1/auth/demo-dni") {

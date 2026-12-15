@@ -138,3 +138,18 @@ Para terminar definitivamente después de dos semanas:
 - No se despliega FCM, Firebase ni Google Maps; necesitan credenciales/facturación/configuración externas y pruebas propias.
 - La publicación pública requiere hostname DNS y política de privacidad/retención adecuados para datos personales y ubicaciones.
 - Los $100 dependen de tu cuenta/plan, créditos elegibles, región, tráfico, dominio, impuestos y servicios externos. Verifica el estimador antes de lanzar y vigila el saldo.
+
+## Actualización 1.4.2 para la demostración
+
+Conserva la instalación actual y haz una copia de seguridad con bash backup.sh antes de actualizar. El ZIP privado de esta entrega incluye compose.override.yaml con los dos destinatarios de prueba. Si ya existe un archivo con ese nombre, conserva su configuración y combina las dos variables del servicio backend antes de desplegar. No publiques el ZIP ni el archivo de destinatarios. Si generas otro paquete desde el repositorio, define NONNO_DNI_00000001_EMAIL y NONNO_DNI_00000002_EMAIL en el .env del servidor con dos direcciones diferentes. El override tiene prioridad sobre el .env.
+
+Desde la carpeta del despliegue privado, conserva .env y .secrets, revisa SMTP_USER y SMTP_PASSWORD y ejecuta estos comandos tras extraer el paquete.
+
+```bash
+chmod 600 compose.override.yaml
+docker compose --env-file .env -f compose.yaml -f compose.override.yaml config --quiet
+docker compose --env-file .env -f compose.yaml -f compose.override.yaml up -d --build --wait
+curl -fsS https://nonno-app.duckdns.org/health/ready
+```
+
+Se reutilizan las migraciones V16 y V17. Despliega el backend antes de probar el APK 1.4.2. Las versiones anteriores del cliente no solicitan códigos de voluntario vinculados al DNI. Cada dirección debe estar libre para crear una cuenta nueva. No compartas códigos ni grabes la bandeja de entrada. Para la demo usa cuentas ficticias y evita datos de personas reales.

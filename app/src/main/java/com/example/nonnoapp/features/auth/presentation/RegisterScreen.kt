@@ -260,7 +260,7 @@ fun RegisterScreen(
                     onValueChange = { email = it },
                     modifier = fieldModifier,
                     label = {
-                        Text(stringResource(R.string.email_label))
+                        Text(if (volunteer) "Correo asociado al DNI" else stringResource(R.string.email_label))
                     },
                     singleLine = true,
                     keyboardOptions =
@@ -271,6 +271,8 @@ fun RegisterScreen(
                     supportingText = {
                         if (submitted && !validEmail) {
                             Text(stringResource(R.string.email_error))
+                        } else if (volunteer) {
+                            Text("Usa el correo asignado a tu DNI de prueba para recibir el código.")
                         }
                     },
                     shape = fieldShape,

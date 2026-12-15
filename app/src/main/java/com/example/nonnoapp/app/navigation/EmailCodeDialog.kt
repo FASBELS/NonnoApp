@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 internal fun EmailCodeDialog(
     email: String,
     api: CommunityApi,
+    demoDni: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -25,7 +26,7 @@ internal fun EmailCodeDialog(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Verifica tu correo") },
+        title = { Text(if (demoDni == null) "Verifica tu correo" else "Verifica el correo del DNI") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(email)
@@ -36,11 +37,14 @@ internal fun EmailCodeDialog(
                     error = null
                     scope.launch {
                         try {
-                            api.sendEmailCode(email)
+                            api.sendEmailCode(email, demoDni)
                             code = ""
                             sent = true
                         } catch (e: IOException) {
                             error = when ((e as? CommunityApiException)?.status) {
+                                403 -> "El correo no corresponde al DNI de prueba. Vuelve al formulario y corrígelo."
+                                404 -> "El servicio de verificación no está disponible. Revisa la versión del servidor."
+                                503 -> "No se pudo enviar el código. Revisa la configuración del correo con el administrador."
                                 429 -> "Espera un minuto antes de pedir otro código."
                                 400 -> "Revisa la dirección de correo."
                                 else -> "No pudimos enviar el código. Inténtalo más tarde."

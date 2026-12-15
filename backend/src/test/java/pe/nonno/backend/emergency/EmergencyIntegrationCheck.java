@@ -49,8 +49,9 @@ public final class EmergencyIntegrationCheck {
 
     static SessionBody register(IdentityService identities, Role role, String suffix, String phone) {
         String email = suffix + "@example.test";
-        identities.sendCode(email);
         String dni = role == Role.VOLUNTEER ? (suffix.startsWith("unrelated") ? "00000002" : "00000001") : null;
+        if (dni == null) identities.sendCode(email);
+        else identities.sendDemoCode(dni, email.toUpperCase(Locale.ROOT));
         String name = dni == null ? suffix : identities.demoIdentity(dni).getNombre();
         return identities.register(new Registration(role.name(), name, email, phone, "FakeTestPassword1123", true, testPhoto(), mail.get(email), dni));
     }
@@ -71,7 +72,29 @@ public final class EmergencyIntegrationCheck {
         String volunteerPhone = String.format("9%08d", (numericStamp + 1) % 100_000_000L);
         String unrelatedPhone = String.format("9%08d", (numericStamp + 2) % 100_000_000L);
         String wrongPhone = String.format("9%08d", (numericStamp + 3) % 100_000_000L);
-        IdentityService ids = new IdentityService(CONNECT, new JwtSettings("nonno-test", "nonno-app", SECRET), mail::put);
+        JwtSettings settings = new JwtSettings("nonno-test", "nonno-app", SECRET);
+        String first = "volunteer-" + stamp + "@example.test";
+        String second = "unrelated-" + stamp + "@example.test";
+        IdentityService ids = new IdentityService(CONNECT, settings, mail::put,
+            Map.of("00000001", first, "00000002", second));
+        rejects(403, () -> ids.sendDemoCode("00000001", second), "wrong inbox rejected before sending");
+        rejects(403, () -> ids.sendDemoCode("00000003", first), "blocked DNI cannot request code");
+        rejects(503, () -> new IdentityService(CONNECT, settings, mail::put, Map.of())
+            .sendDemoCode("00000001", first), "missing destination fails closed");
+        check(mail.isEmpty(), "no mail sent to unapproved recipients");
+        String demoName = ids.demoIdentity("00000001").getNombre();
+        rejects(403, () -> ids.register(new Registration("VOLUNTEER", demoName, second, "",
+            "FakeTestPassword1123", true, testPhoto(), "123456", "00000001")), "wrong email rejected at registration");
+        String probe = "probe-" + stamp + "@example.test";
+        IdentityService probeIds = new IdentityService(CONNECT, settings, mail::put, Map.of("00000001", probe));
+        probeIds.sendCode(probe);
+        rejects(422, () -> probeIds.register(new Registration("VOLUNTEER", demoName, probe, "",
+            "FakeTestPassword1123", true, testPhoto(), mail.get(probe), "00000001")), "ordinary code cannot verify a DNI");
+        String other = "other-" + stamp + "@example.test";
+        new IdentityService(CONNECT, settings, mail::put, Map.of("00000002", other)).sendDemoCode("00000002", other);
+        IdentityService reassigned = new IdentityService(CONNECT, settings, mail::put, Map.of("00000001", other));
+        rejects(422, () -> reassigned.register(new Registration("VOLUNTEER", demoName, other, "",
+            "FakeTestPassword1123", true, testPhoto(), mail.get(other), "00000001")), "code cannot move between DNIs");
         rejects(404, () -> ids.demoIdentity("00000007"), "unknown demo DNI");
         rejects(400, () -> ids.demoIdentity("12345678"), "only demo numbers accepted");
         check(ids.demoIdentity("00000004").getPoliciales(), "police flag");

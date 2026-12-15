@@ -181,7 +181,7 @@ fun AppNavigation(
         composable(AppDestinations.REGISTER) { entry ->
             var pending by remember { mutableStateOf<RegistrationForm?>(null) }
             pending?.let { form ->
-                EmailCodeDialog(form.email, app.api, onDismiss = { pending = null }) { code ->
+                EmailCodeDialog(form.email, app.api, demoDni = form.demoDni, onDismiss = { pending = null }) { code ->
                     pending = null
                     authenticate(entry) { app.api.register(form.copy(verificationCode = code)) }
                 }
