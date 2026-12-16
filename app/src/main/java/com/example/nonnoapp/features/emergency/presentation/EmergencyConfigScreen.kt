@@ -30,6 +30,9 @@ internal fun EmergencyConfigScreen(
     saveState: EmergencyEditState = EmergencyEditState.Idle,
     onRequestSmsPermission: () -> Unit = {},
     part: EmergencyConfigPart = EmergencyConfigPart.ALL,
+    title: String? = null,
+    header: @Composable ColumnScope.() -> Unit = {},
+    footer: @Composable ColumnScope.() -> Unit = {},
 ) {
     var mensaje by rememberSaveable { mutableStateOf(currentConfig?.mensaje ?: "") }
     var domicilio by rememberSaveable { mutableStateOf(currentConfig?.referenciaDomicilio ?: "") }
@@ -64,7 +67,7 @@ internal fun EmergencyConfigScreen(
         }
 
     Column(modifier = modifier.fillMaxSize().background(EmergencyBackground)) {
-        EmergencyTopBar(when (part) {
+        EmergencyTopBar(title ?: when (part) {
             EmergencyConfigPart.MESSAGE -> "Mi mensaje de ayuda"
             EmergencyConfigPart.ADDRESS -> "Mi domicilio"
             EmergencyConfigPart.PHONE -> "Permiso y línea de mensajes"
@@ -75,14 +78,10 @@ internal fun EmergencyConfigScreen(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            header()
             if (part == EmergencyConfigPart.ALL || part == EmergencyConfigPart.MESSAGE) {
-                EmergencyIcon(EmergencySymbol.MESSAGE, Modifier.size(32.dp), tint = EmergencyBlue)
-                Text(
-                    text = "Mensaje de emergencia",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
+                SectionTitle(EmergencySymbol.MESSAGE, if (title != null) "2 · Tu mensaje" else "Mensaje de emergencia")
+                if (title == null) Text(
                     text = "Este mensaje se enviará por SMS a tus contactos.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = EmergencyTextSecondary,
@@ -91,7 +90,7 @@ internal fun EmergencyConfigScreen(
                     value = mensaje,
                     enabled = !saving,
                     onValueChange = { mensaje = it },
-                    label = { Text("Escribe tu mensaje de ayuda") },
+                    label = { Text(if (title != null) "Mensaje" else "Escribe tu mensaje de ayuda") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                     maxLines = 5,
@@ -112,20 +111,15 @@ internal fun EmergencyConfigScreen(
                         enabled = !saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
-                        Text("Usar mensaje de ejemplo")
+                        Text(if (title != null) "Poner mensaje listo" else "Usar mensaje de ejemplo")
                     }
                 }
 
             }
 
             if (part == EmergencyConfigPart.ALL || part == EmergencyConfigPart.ADDRESS) {
-                EmergencyIcon(EmergencySymbol.HOME, Modifier.size(32.dp), tint = EmergencyBlue)
-                Text(
-                    text = "¿Dónde vives?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
+                SectionTitle(EmergencySymbol.HOME, if (title != null) "3 · Tu casa" else "¿Dónde vives?")
+                if (title == null) Text(
                     text =
                         "Escribe tu dirección y una referencia fácil de reconocer. Se incluirán en tu mensaje.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -135,7 +129,7 @@ internal fun EmergencyConfigScreen(
                     value = domicilio,
                     enabled = !saving,
                     onValueChange = { domicilio = it },
-                    label = { Text("Dirección o referencia") },
+                    label = { Text(if (title != null) "Dirección y referencia" else "Dirección o referencia") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
@@ -147,9 +141,21 @@ internal fun EmergencyConfigScreen(
                             cursorColor = EmergencyBlue,
                         ),
                 )
-                Text("Se enviará el domicilio guardado; no se obtiene tu ubicación GPS.", style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
+                if (title == null) Text("Se enviará el domicilio guardado; no se obtiene tu ubicación GPS.", style = MaterialTheme.typography.bodyMedium, color = EmergencyTextSecondary)
             }
 
+            if (title != null) {
+                SectionTitle(EmergencySymbol.DEVICE, "4 · Avisos por SMS")
+                if (!lineState.permisoSmsConcedido) {
+                    Button(
+                        onClick = onRequestSmsPermission,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    ) { Text("Permitir SMS") }
+                } else {
+                    Text("✓ SMS permitido", style = MaterialTheme.typography.bodyLarge, color = EmergencyBlue)
+                }
+            }
             if (part == EmergencyConfigPart.ALL) {
                 TextButton(
                     onClick = { showPhoneOptions = !showPhoneOptions },
@@ -157,21 +163,16 @@ internal fun EmergencyConfigScreen(
                 ) {
                     Text(
                         if (showPhoneOptions) "Ocultar opciones del teléfono"
+                        else if (title != null) "Elegir SIM (opcional)"
                         else "Opciones del teléfono y SIM",
                     )
                 }
             }
             if (showPhoneOptions) {
-                EmergencyIcon(EmergencySymbol.DEVICE, Modifier.size(32.dp), tint = EmergencyBlue)
-
-                Text(
-                    text = "Línea SMS",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (title == null) SectionTitle(EmergencySymbol.DEVICE, "Línea SMS")
 
                 SimLineStatusCard(lineState, selectedSubId) { if (!saving) selectedSubId = it }
-                if (!lineState.permisoSmsConcedido) {
+                if (!lineState.permisoSmsConcedido && title == null) {
                     OutlinedButton(onClick = onRequestSmsPermission, enabled = !saving) {
                         Text("Activar permiso SMS")
                     }
@@ -202,7 +203,7 @@ internal fun EmergencyConfigScreen(
 
             if (saveState is EmergencyEditState.Error) EmergencyFormError(saveState.message)
 
-            if (part == EmergencyConfigPart.ALL && (mensaje.isBlank() || domicilio.isBlank())) {
+            if (title == null && part == EmergencyConfigPart.ALL && (mensaje.isBlank() || domicilio.isBlank())) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -227,6 +228,7 @@ internal fun EmergencyConfigScreen(
                     }
                 }
             }
+            footer()
         }
 
         if (saveState is EmergencyEditState.Error) {
@@ -259,7 +261,7 @@ internal fun EmergencyConfigScreen(
                             if (mensaje.isBlank() || domicilio.isBlank()) "Borrador guardado"
                             else "Guardado"
                         mensaje.isBlank() || domicilio.isBlank() -> "Guardar borrador"
-                        else -> "Guardar configuración"
+                        else -> if (title != null) "Guardar" else "Guardar configuración"
                     },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -353,5 +355,14 @@ private fun SimLineStatusCard(
                 )
             }
         }
+    }
+}
+
+/** Icono y título de sección en una sola línea, para que la metáfora acompañe al texto. */
+@Composable
+private fun SectionTitle(symbol: EmergencySymbol, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        EmergencyIcon(symbol, Modifier.size(32.dp), tint = EmergencyBlue)
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }

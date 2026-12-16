@@ -73,7 +73,7 @@ fun EmergencyScreen(
     var backStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     fun navigate(target: EmergencySection) {
         if (section == target) return
-        if (target in setOf(EmergencySection.CONFIG, EmergencySection.MESSAGE, EmergencySection.ADDRESS, EmergencySection.PHONE)) {
+        if (target in setOf(EmergencySection.PREPARATION, EmergencySection.CONFIG, EmergencySection.MESSAGE, EmergencySection.ADDRESS, EmergencySection.PHONE)) {
             viewModel.resetConfigurationEdit()
         }
         backStack = backStack + section.name
@@ -260,21 +260,29 @@ fun EmergencyScreen(
                                 )
 
                             EmergencySection.PREPARATION ->
-                                EmergencySetupScreen(
-                                    state = state,
+                                EmergencyConfigScreen(
+                                    title = "Preparar mi ayuda",
+                                    header = { EmergencySetupHeader(state, ::navigate) },
+                                    footer = {
+                                        EmergencySetupFooter(
+                                            state = state,
+                                            onNavigate = ::navigate,
+                                            onCheck = viewModel::checkConfiguration,
+                                            checking = checking,
+                                            checkMessage = checkMessage,
+                                        )
+                                    },
+                                    currentConfig = state.configuration,
+                                    lineState = state.lineState,
+                                    onSave = { msg, dom, sub -> viewModel.saveConfiguration(msg, dom, sub) },
                                     onBack = ::goBack,
-                                    onNavigate = ::navigate,
-                                    onRequestSms = {
+                                    saveState = configurationSaveState,
+                                    onRequestSmsPermission = {
                                         setupSmsPermission.launch(Manifest.permission.SEND_SMS)
                                     },
-                                    onCheck = viewModel::checkConfiguration,
-                                    checking = checking,
-                                    checkMessage = checkMessage,
-                                )
-
-                            EmergencySection.CONFIG_MENU ->
-                                EmergencyMenuScreen(
-                                    state = state, onBack = ::goBack, onNavigate = ::navigate,
+                                    onRequestSimPermission = {
+                                        simPermission.launch(android.Manifest.permission.READ_PHONE_STATE)
+                                    },
                                 )
 
                             EmergencySection.CONTACTS, EmergencySection.ADD_CONTACT ->

@@ -45,7 +45,6 @@ data class EmergencyUiState(
 )
 
 enum class EmergencySection {
-    CONFIG_MENU,
     MESSAGE,
     ADDRESS,
     PHONE,
@@ -159,14 +158,14 @@ class EmergencyViewModel(
                 val missing = snapshot.preparationSteps().filterNot { it.complete }
                 _configurationCheck.value =
                     if (missing.isEmpty())
-                        "Configuración completa. El envío depende de la señal y saldo o plan. No se enviaron SMS."
+                        "Todo listo. Lo comprobamos sin enviar mensajes."
                     else
-                        "Falta revisar: ${missing.joinToString { it.title.lowercase() }}. No se enviaron SMS."
+                        "Falta: ${missing.joinToString { it.title }}."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 _configurationCheck.value =
-                    "No pudimos comprobar la configuración. Inténtalo de nuevo. No se enviaron SMS."
+                    "No pudimos comprobar. Revisa tu conexión."
             } finally {
                 _checking.value = false
             }

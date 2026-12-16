@@ -38,22 +38,22 @@ internal fun EmergencyUiState.preparationSteps(): List<PreparationStep> =
             EmergencySection.CONTACTS,
         ),
         PreparationStep(
-            "Mensaje de emergencia",
+            "Mensaje",
             !configuration?.mensaje.isNullOrBlank(),
             EmergencySection.CONFIG,
         ),
         PreparationStep(
-            "Referencia de domicilio",
+            "Casa",
             !configuration?.referenciaDomicilio.isNullOrBlank(),
             EmergencySection.CONFIG,
         ),
         PreparationStep(
-            "Permiso para enviar SMS",
+            "Permiso de SMS",
             lineState.permisoSmsConcedido,
             EmergencySection.HOME,
         ),
         PreparationStep(
-            "Línea SMS disponible",
+            "Línea SMS",
             configuration?.subscriptionId?.let { id ->
                 lineState.lineas.any { it.subscriptionId == id }
             } ?: lineState.lineaPredeterminadaDisponible,
