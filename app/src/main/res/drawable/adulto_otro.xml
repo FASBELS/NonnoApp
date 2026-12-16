@@ -1,3 +1,6 @@
+<!-- Otro tipo de ayuda: signo de interrogación dentro de un círculo. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M12,5v14M5,12h14"/>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20z"/>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M9.2,9.2a2.9,2.9 0,1 1,4.3 2.5c-0.9,0.5 -1.5,1.1 -1.5,2.2v0.4"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,16.2a1.25,1.25 0,1 1,0 2.5a1.25,1.25 0,1 1,0 -2.5z"/>
 </vector>

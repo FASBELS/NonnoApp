@@ -552,7 +552,13 @@ internal fun InicioAdultoMayorScreen(
                         ),
                     contentPadding = PaddingValues(16.dp),
                 ) {
-                    Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.adulto_otro), null, Modifier.size(36.dp))
+                        Text(stringResource(R.string.adulto_otro), textAlign = TextAlign.Center)
+                    }
                 }
             }
             if (opciones != null) item { opciones() }
