@@ -17,16 +17,6 @@ import com.example.nonnoapp.core.network.DemoIdentity
 import java.io.IOException
 import kotlinx.coroutines.launch
 
-// Permite enseñar los estados antes del despliegue. Nunca habilita el alta.
-private fun previewIdentity(dni: String) = when (dni) {
-    "00000001" -> DemoIdentity("Carlos Ramírez Torres", false, false, false)
-    "00000002" -> DemoIdentity("Lucía Mendoza Flores", false, false, false)
-    "00000003" -> DemoIdentity("Andrés Vega Ruiz", false, true, false)
-    "00000004" -> DemoIdentity("Mariana López Díaz", true, false, false)
-    "00000005" -> DemoIdentity("Diego Ramos Pérez", false, true, true)
-    else -> null
-}
-
 private val success = Color(0xFF107337)
 
 @Composable
@@ -40,8 +30,7 @@ internal fun DemoDniField(
     var found by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val demoNumber = dni.matches(Regex("0000000[0-9]"))
-    Text("Simulación con datos ficticios · Usa del 00000001 al 00000005.",
-        Modifier.fillMaxWidth().padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+    Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -64,24 +53,20 @@ internal fun DemoDniField(
                 dni = ""
                 onResult(null, false)
             } else if (!demoNumber) {
-                error = "Usa solo un DNI ficticio de la demostración."
+                error = "DNI no encontrado. Revisa el número."
             } else {
                 busy = true
                 error = null
                 scope.launch {
                     try {
                         val result = lookup(dni)
-                        found = true
                         onResult(dni to result, false)
+                        if (result.approved) found = true else dni = ""
                     } catch (e: IOException) {
-                        val local = previewIdentity(dni)
-                        if (e is CommunityApiException && e.status != 404) {
-                            error = e.message
-                        } else if (local == null) {
-                            error = "DNI no encontrado. Revisa el número."
-                        } else {
-                            found = true
-                            onResult(dni to local, true)
+                        error = when {
+                            e is CommunityApiException && e.status == 404 -> "DNI no encontrado. Revisa el número."
+                            e is CommunityApiException -> e.message
+                            else -> "No pudimos verificar el DNI. Revisa tu conexión."
                         }
                     } finally {
                         busy = false
@@ -100,7 +85,7 @@ internal fun DemoDniField(
 internal fun DemoBackground(result: DemoIdentity, preview: Boolean) {
     OutlinedCard(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Antecedentes simulados", style = MaterialTheme.typography.titleMedium)
+            Text("Antecedentes", style = MaterialTheme.typography.titleMedium)
             for ((label, flag) in listOf("Policiales" to result.policiales,
                 "Penales" to result.penales, "Judiciales" to result.judiciales)) {
                 HorizontalDivider()
@@ -112,12 +97,9 @@ internal fun DemoBackground(result: DemoIdentity, preview: Boolean) {
             }
             Text(when {
                 !result.approved -> "Registro no aprobado"
-                preview -> "Sin antecedentes en la simulación"
                 else -> "Puedes continuar el registro"
             }, fontWeight = FontWeight.Bold,
                 color = if (result.approved) success else MaterialTheme.colorScheme.error)
-            if (preview) Text("Vista previa local. Para crear la cuenta, conecta con el servidor actualizado y vuelve a verificar.",
-                style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

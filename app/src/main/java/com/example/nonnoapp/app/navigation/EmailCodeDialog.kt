@@ -42,7 +42,7 @@ internal fun EmailCodeDialog(
                             sent = true
                         } catch (e: IOException) {
                             error = when ((e as? CommunityApiException)?.status) {
-                                403 -> "El correo no corresponde al DNI de prueba. Vuelve al formulario y corrígelo."
+                                403 -> "El correo no corresponde al DNI. Vuelve al formulario y corrígelo."
                                 404 -> "El servicio de verificación no está disponible. Revisa la versión del servidor."
                                 503 -> "No se pudo enviar el código. Revisa la configuración del correo con el administrador."
                                 429 -> "Espera un minuto antes de pedir otro código."

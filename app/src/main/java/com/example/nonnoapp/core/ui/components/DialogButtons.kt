@@ -111,3 +111,30 @@ fun NonnoConfirmDialog(
         }
     }
 }
+
+/** Aviso estándar de un solo botón: título, mensaje corto y «Entendido». */
+@Composable
+fun NonnoNoticeDialog(
+    title: String,
+    message: String?,
+    onDismiss: () -> Unit,
+    buttonText: String = "Entendido",
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(title, Modifier.semantics { heading() }, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp)
+                if (!message.isNullOrBlank()) Text(message, fontSize = 18.sp, lineHeight = 26.sp)
+                NonnoConfirmButton(onDismiss, Modifier.fillMaxWidth()) { Text(buttonText) }
+            }
+        }
+    }
+}

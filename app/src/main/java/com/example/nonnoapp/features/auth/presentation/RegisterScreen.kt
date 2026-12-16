@@ -107,6 +107,7 @@ fun RegisterScreen(
 
     val volunteer = role == RegistrationRole.VOLUNTEER
     var verified by remember(role) { mutableStateOf<Pair<String, DemoIdentity>?>(null) }
+    var rejectedByBackground by remember(role) { mutableStateOf(false) }
     var preview by remember(role) { mutableStateOf(false) }
     val displayName = if (volunteer) verified?.second?.nombre.orEmpty() else fullName
     val validName = displayName.isNotBlank()
@@ -225,8 +226,21 @@ fun RegisterScreen(
 
                 if (volunteer) {
                     DemoDniField(lookupDni) { result, local ->
-                        verified = result
-                        preview = local
+                        if (result != null && !result.second.approved) {
+                            // Con antecedentes no se puede continuar: se avisa y se descarta el DNI.
+                            verified = null
+                            rejectedByBackground = true
+                        } else {
+                            verified = result
+                            preview = local
+                        }
+                    }
+                    if (rejectedByBackground) {
+                        com.example.nonnoapp.core.ui.components.NonnoNoticeDialog(
+                            title = "Cuenta rechazada",
+                            message = "Se rechazó la creación de la cuenta por antecedentes.",
+                            onDismiss = { rejectedByBackground = false },
+                        )
                     }
                 }
 
@@ -272,7 +286,7 @@ fun RegisterScreen(
                         if (submitted && !validEmail) {
                             Text(stringResource(R.string.email_error))
                         } else if (volunteer) {
-                            Text("Usa el correo asignado a tu DNI de prueba para recibir el código.")
+                            Text("Usa el correo asociado a tu DNI para recibir el código.")
                         }
                     },
                     shape = fieldShape,
