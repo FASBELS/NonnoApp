@@ -1,6 +1,20 @@
 package com.example.nonnoapp.features.auth.presentation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.nonnoapp.core.ui.components.NonnoCancelButton
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.example.nonnoapp.R
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -19,6 +33,101 @@ import kotlinx.coroutines.launch
 
 private val success = Color(0xFF107337)
 
+// Interacción visual local. La autorización del registro sigue a cargo del servidor.
+@Composable
+private fun FingerprintDialog(dni: String, name: String, onDismiss: () -> Unit, onComplete: () -> Unit) {
+    var done by remember(dni) { mutableStateOf(false) }
+    LaunchedEffect(done) {
+        if (done) {
+            kotlinx.coroutines.delay(900)
+            onComplete()
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Confirma tus datos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text("DNI  $dni", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                FingerprintButton(dni, done) { done = true }
+                NonnoCancelButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancelar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FingerprintButton(dni: String, done: Boolean, onComplete: () -> Unit) {
+    var running by remember(dni) { mutableStateOf(false) }
+    val progress = remember(dni) { androidx.compose.animation.core.Animatable(0f) }
+    val holdMillis = 1200
+    LaunchedEffect(running) {
+        progress.snapTo(0f)
+        if (running) {
+            progress.animateTo(1f, androidx.compose.animation.core.tween(
+                holdMillis, easing = androidx.compose.animation.core.LinearEasing
+            ))
+        }
+    }
+    val tint = if (done) Color.White else MaterialTheme.colorScheme.onPrimary
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = if (done) success else MaterialTheme.colorScheme.primary),
+        modifier = Modifier.fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!done) onClick(label = "Confirmar mis datos") {
+                    onComplete()
+                    true
+                }
+            }
+            .pointerInput(dni, done) {
+                if (!done) detectTapGestures(onPress = {
+                    running = true
+                    try {
+                        if (withTimeoutOrNull(holdMillis.toLong()) { tryAwaitRelease() } == null) {
+                            onComplete()
+                        }
+                    } finally {
+                        running = false
+                    }
+                })
+            },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(90.dp), contentAlignment = Alignment.Center) {
+                if (done) Text("\u2713", color = tint, fontSize = 54.sp)
+                else Icon(painterResource(R.drawable.ic_fingerprint),
+                    contentDescription = null, modifier = Modifier.size(80.dp), tint = tint)
+                if (running) Canvas(Modifier.fillMaxSize()) {
+                    drawArc(tint, -90f, 360f * progress.value, false,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                    val y = size.height * progress.value
+                    drawLine(tint.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), 10.dp.toPx(), StrokeCap.Round)
+                    drawLine(tint, Offset(0f, y), Offset(size.width, y), 3.dp.toPx(), StrokeCap.Round)
+                }
+            }
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(when {
+                    done -> "Datos confirmados"
+                    running -> "Sigue presionando…"
+                    else -> "Mantén pulsada la huella"
+                }, style = MaterialTheme.typography.titleMedium, color = tint)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun DemoDniField(
     lookup: suspend (String) -> DemoIdentity,
@@ -29,6 +138,14 @@ internal fun DemoDniField(
     var busy by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<DemoIdentity?>(null) }
+    pending?.let { identity ->
+        FingerprintDialog(dni, identity.nombre, onDismiss = { pending = null }) {
+            pending = null
+            found = true
+            onResult(dni to identity, false)
+        }
+    }
     val demoNumber = dni.matches(Regex("0000000[0-9]"))
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -39,7 +156,7 @@ internal fun DemoDniField(
                 dni = value.filter { it in '0'..'9' }.take(8)
                 error = null
             },
-            readOnly = busy || found,
+            readOnly = busy || found || pending != null,
             isError = error != null,
             label = { Text("DNI") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -47,7 +164,7 @@ internal fun DemoDniField(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f),
         )
-        Button(enabled = !busy && dni.length == 8, onClick = {
+        Button(enabled = !busy && pending == null && dni.length == 8, onClick = {
             if (found) {
                 found = false
                 dni = ""
@@ -60,8 +177,12 @@ internal fun DemoDniField(
                 scope.launch {
                     try {
                         val result = lookup(dni)
-                        onResult(dni to result, false)
-                        if (result.approved) found = true else dni = ""
+                        if (result.approved) {
+                            pending = result
+                        } else {
+                            onResult(dni to result, false)
+                            dni = ""
+                        }
                     } catch (e: IOException) {
                         error = when {
                             e is CommunityApiException && e.status == 404 -> "DNI no encontrado. Revisa el número."

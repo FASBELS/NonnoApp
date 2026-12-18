@@ -26,7 +26,7 @@ internal fun EmailCodeDialog(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (demoDni == null) "Verifica tu correo" else "Verifica el correo del DNI") },
+        title = { Text("Verifica tu correo") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(email)
@@ -42,7 +42,7 @@ internal fun EmailCodeDialog(
                             sent = true
                         } catch (e: IOException) {
                             error = when ((e as? CommunityApiException)?.status) {
-                                403 -> "El correo no corresponde al DNI. Vuelve al formulario y corrígelo."
+                                403 -> "Este correo no está autorizado para el registro. Revisa la dirección."
                                 404 -> "El servicio de verificación no está disponible. Revisa la versión del servidor."
                                 503 -> "No se pudo enviar el código. Revisa la configuración del correo con el administrador."
                                 429 -> "Espera un minuto antes de pedir otro código."
