@@ -16,9 +16,9 @@ El comando compila `:backend:installDist` y genera `local/releases/nonno-aws-<fe
 
 1. En AWS Console revisa **Billing → Credits** y confirma el saldo/vencimiento. En una cuenta Free revisa primero qué servicios y tipos EC2 están habilitados; cambia a Paid solo si AWS lo exige y aceptas facturación después de créditos.
 2. En tu navegador abre [DuckDNS](https://www.duckdns.org/) e inicia sesión con uno de los proveedores que ofrece.
-3. En **domains**, escribe un nombre corto y único, por ejemplo `nonno-andre-prueba`; pulsa **add domain**. El hostname completo será `nonno-andre-prueba.duckdns.org`. DuckDNS ofrece subdominios dinámicos gratuitos: no estás comprando un dominio.
+3. En **domains**, escribe un nombre corto y único, por ejemplo `nonno-app`; pulsa **add domain**. El hostname completo será `nonno-app.duckdns.org`. DuckDNS ofrece subdominios dinámicos gratuitos: no estás comprando un dominio.
 4. Guarda el token de DuckDNS de forma privada. No lo compartas ni lo pegues en el chat. Tras crear EC2, en DuckDNS escribe la IPv4 pública de la instancia para ese hostname y actualízalo. Si detienes y reinicias EC2, actualiza la IP porque puede cambiar.
-5. Configura `NONNO_DOMAIN=nonno-andre-prueba.duckdns.org` (el hostname exacto que elegiste) en `.env`. Usa el nombre que creaste; no le agregues `api.`.
+5. Configura `NONNO_DOMAIN=nonno-app.duckdns.org` (el hostname exacto que elegiste) en `.env`. Usa el nombre que creaste; no le agregues `api.`.
 6. En **Billing → Budgets**, configura alertas por correo. Una alarma notifica; no detiene la instancia.
 
 Cuando el hostname resuelva a EC2 y los puertos 80/443 estén abiertos, Caddy pedirá y renovará TLS automáticamente. Let's Encrypt valida el hostname mediante HTTP por el puerto 80. No necesitas Route 53, comprar un dominio, ALB, certificado manual, S3 ni sitio web para esta arquitectura. ([DuckDNS](https://www.duckdns.org/spec.jsp), [validación HTTP de Let's Encrypt](https://letsencrypt.org/docs/challenge-types/))
@@ -68,13 +68,13 @@ Edita `.env` con `nano .env`:
 
 No pegues comandos que impriman secretos en una captura/log. Verifica permisos `chmod 600 .env`. No cambies estas claves mientras haya sesiones/datos que quieras conservar.
 
-En el `curl` de prueba usa tu hostname DuckDNS, por ejemplo `curl -fsS https://nonno-andre-prueba.duckdns.org/health/ready`; no necesitas abrirlo como sitio web. Valida e inicia:
+En el `curl` de prueba usa tu hostname DuckDNS, por ejemplo `curl -fsS https://nonno-app.duckdns.org/health/ready`; no necesitas abrirlo como sitio web. Valida e inicia:
 
 ```bash
 docker compose --env-file .env config --quiet
 docker compose --env-file .env up -d --build --wait
 docker compose --env-file .env ps
-curl -fsS https://nonno-andre-prueba.duckdns.org/health/ready
+curl -fsS https://nonno-app.duckdns.org/health/ready
 ```
 
 Reemplaza el ejemplo por el hostname que creaste. El resultado esperado es `ready`. Revisa incidencias con:
@@ -90,13 +90,13 @@ La primera solicitud de HTTPS puede demorar unos minutos mientras Caddy completa
 Cuando conozcas el hostname DuckDNS final, desde la raíz del repositorio en Windows:
 
 ```powershell
-.\gradlew.bat :app:assembleRelease "-Pnonno.apiUrl=https://nonno-andre-prueba.duckdns.org/"
+.\gradlew.bat :app:assembleRelease "-Pnonno.apiUrl=https://nonno-app.duckdns.org/"
 ```
 
 La salida habitual es `app/build/outputs/apk/release/app-release-unsigned.apk`; para distribuirla fuera de pruebas debes firmarla con la clave de release de la app, que no está en este paquete. La clave de firma se conserva fuera de Git y del servidor AWS. Para ejecutar localmente en Android Studio usa una build debug configurada con el mismo HTTPS:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug "-Pnonno.apiUrl=https://nonno-andre-prueba.duckdns.org/"
+.\gradlew.bat :app:assembleDebug "-Pnonno.apiUrl=https://nonno-app.duckdns.org/"
 ```
 
 Instala en dos teléfonos/emuladores, crea un usuario adulto y un voluntario y comprueba solicitud, aceptación, evento WebSocket, reinicio/reconexión y audio privado. FCM necesita credenciales externas reales; los logs del backend no prueban la entrega de una notificación en el dispositivo.
