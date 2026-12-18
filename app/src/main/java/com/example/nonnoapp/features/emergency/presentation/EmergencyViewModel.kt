@@ -405,6 +405,11 @@ class EmergencyViewModel(
                 val outcome = container.sendAlert(origen, confirmedRecipients, location, resumeOffline)
                 if (outcome.accepted) {
                     _feedback.value = outcome.message
+                    // La alerta salió por la app pero el SMS no: pedir el permiso para el SMS.
+                    if (outcome.fault is FalloValidacion.FaltaPermiso) {
+                        pendingSms = PendingSms(origen, outcome.receivedIds, location, outcome.startedOffline)
+                        _smsPermissionRequired.value = true
+                    }
                 } else {
                     reportError(outcome.message)
                     when (val fault = outcome.fault) {

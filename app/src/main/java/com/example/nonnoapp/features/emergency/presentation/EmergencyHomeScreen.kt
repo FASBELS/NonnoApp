@@ -343,11 +343,14 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit, onPrepare: 
     val context = LocalContext.current
     val failed = alert.destinatarios.filter { it.estado == EstadoDestinatario.ERROR }
     val permissionMissing = failed.any { it.error?.contains("permiso", ignoreCase = true) == true }
+    val total = alert.destinatarios.size
+    val delivered = alert.destinatarios.count { it.estado == EstadoDestinatario.ENTREGA_REPORTADA }
     val (title, color) = when {
-        alert.enProceso -> "Enviando aviso…" to EmergencyAmber
-        failed.isNotEmpty() -> "No se pudo enviar el aviso" to EmergencyRed
-        alert.destinatarios.all { it.estado == EstadoDestinatario.ENTREGA_REPORTADA } -> "Aviso entregado" to EmergencyGreen
-        else -> "Aviso en camino" to EmergencyAmber
+        alert.enProceso -> "Enviando SMS…" to EmergencyAmber
+        failed.size == total -> "El SMS no se pudo enviar" to EmergencyRed
+        failed.isNotEmpty() -> "El SMS no llegó a ${failed.size} de $total contactos" to EmergencyRed
+        delivered == total -> "SMS entregado a ${if (total == 1) "tu contacto" else "tus $total contactos"}" to EmergencyGreen
+        else -> "SMS enviado. Esperando confirmación de entrega" to EmergencyAmber
     }
     Surface(
         modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).fillMaxWidth(),
@@ -380,7 +383,7 @@ private fun ActiveAlertCard(alert: AlertaLocal, onRetry: () -> Unit, onPrepare: 
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyBlue),
                     ) { Text(if (granted) "Permitir SMS en Ajustes" else "Preparar mi ayuda", style = MaterialTheme.typography.titleMedium) }
                 } else {
-                    Text("Llama a tu contacto.", style = MaterialTheme.typography.bodyLarge)
+                    Text("Llama a quien no recibió el SMS.", style = MaterialTheme.typography.bodyLarge)
                 }
                 failed.forEach { dest ->
                     Button(

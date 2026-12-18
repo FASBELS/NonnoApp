@@ -1,5 +1,9 @@
 package com.example.nonnoapp.features.elder.presentation
 
+import androidx.compose.material3.RadioButtonDefaults
+
+import androidx.compose.foundation.BorderStroke
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -193,11 +197,11 @@ internal fun SolicitudFormScreen(
                     Text(
                         stringResource(R.string.adulto_ubicacion_elegir),
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() },
+                        modifier = Modifier.semantics { heading() }.padding(bottom = 12.dp),
                     )
                     Column(
                         Modifier.fillMaxWidth().selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         if (casa != null || form.enCasa) {
                             OpcionDeUbicacion(
@@ -303,8 +307,14 @@ private fun OpcionDeUbicacion(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (seleccionada) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (seleccionada) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surface,
+        contentColor = if (seleccionada) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            if (seleccionada) 3.dp else 2.dp,
+            if (seleccionada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        ),
     ) {
         Row(
             Modifier.fillMaxWidth()
@@ -315,14 +325,22 @@ private fun OpcionDeUbicacion(
                     role = Role.RadioButton,
                     onClick = onClick,
                 )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            RadioButton(selected = seleccionada, onClick = null, enabled = habilitada)
-            Column(Modifier.weight(1f)) {
-                Text(titulo, style = MaterialTheme.typography.titleMedium)
-                if (detalle.isNotBlank()) Text(detalle, style = MaterialTheme.typography.bodyMedium)
+            RadioButton(
+                selected = seleccionada,
+                onClick = null,
+                enabled = habilitada,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = MaterialTheme.colorScheme.primary,
+                    unselectedColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (detalle.isNotBlank()) Text(detalle, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
